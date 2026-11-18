@@ -13,6 +13,8 @@ import { Input } from "@/ui/kit/input";
 import { NativeSelect, NativeSelectOption } from "@/ui/kit/native-select";
 import { messages } from "@/ui/messages";
 import { TypeTag } from "@/ui/documents/TypeTag";
+import { ReadOnlyExplanation } from "@/ui/read-only/ReadOnlyExplanation";
+import { useReadOnlyExplanation } from "@/ui/read-only/ReadOnlyProvider";
 import type { AttachableDocument } from "./attachable-documents";
 
 export type DocumentPickerProps = {
@@ -63,6 +65,8 @@ export function DocumentPicker({
   // Only the arrow keys make an option active; one that leaves the list stops being so.
   const active = activeId !== null && choosable.includes(activeId) ? activeId : null;
   const optionId = (id: string) => `${listId}-${id}`;
+  // At the field: the upload item is gone once the list closes.
+  const uploadExplanation = useReadOnlyExplanation();
 
   // After rendering: a list opened by the same key press is still hidden in the handler.
   useEffect(() => {
@@ -95,6 +99,10 @@ export function DocumentPicker({
 
   function upload() {
     close();
+    if (uploadExplanation.readOnly) {
+      uploadExplanation.show();
+      return;
+    }
     onUpload();
   }
 
@@ -161,31 +169,33 @@ export function DocumentPicker({
 
       <div className="relative min-w-0 flex-[1_1_240px]">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-2.75 size-3.75 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          ref={(element) => {
-            input.current = element;
-            inputRef?.(element);
-          }}
-          role="combobox"
-          aria-label={t.document}
-          aria-autocomplete="list"
-          aria-expanded={open}
-          aria-controls={listId}
-          aria-activedescendant={open && active !== null ? optionId(active) : undefined}
-          autoComplete="off"
-          value={text}
-          placeholder={t.placeholder[type ?? "any"]}
-          className="h-9 rounded-[3px] bg-card pr-3 pl-8.5 text-sm md:text-sm dark:bg-card"
-          onChange={(event) => {
-            setText(event.target.value);
-            setChosenId(null);
-            setOpen(true);
-            setActiveId(null);
-          }}
-          onClick={() => (open ? close() : setOpen(true))}
-          onKeyDown={keyDown}
-          onBlur={close}
-        />
+        <ReadOnlyExplanation explanation={uploadExplanation} className="w-full">
+          <Input
+            ref={(element) => {
+              input.current = element;
+              inputRef?.(element);
+            }}
+            role="combobox"
+            aria-label={t.document}
+            aria-autocomplete="list"
+            aria-expanded={open}
+            aria-controls={listId}
+            aria-activedescendant={open && active !== null ? optionId(active) : undefined}
+            autoComplete="off"
+            value={text}
+            placeholder={t.placeholder[type ?? "any"]}
+            className="h-9 rounded-[3px] bg-card pr-3 pl-8.5 text-sm md:text-sm dark:bg-card"
+            onChange={(event) => {
+              setText(event.target.value);
+              setChosenId(null);
+              setOpen(true);
+              setActiveId(null);
+            }}
+            onClick={() => (open ? close() : setOpen(true))}
+            onKeyDown={keyDown}
+            onBlur={close}
+          />
+        </ReadOnlyExplanation>
         <div
           hidden={!open}
           className="absolute inset-x-0 top-[calc(100%+4px)] z-20 flex flex-col overflow-hidden rounded-[4px] border bg-popover text-sm text-popover-foreground shadow-md"

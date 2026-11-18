@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useState, useTransition } from "react";
+import { useCallback, useId, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import type {
   Application,
@@ -21,6 +21,8 @@ import {
   DropdownMenuTrigger,
 } from "@/ui/kit/dropdown-menu";
 import { messages } from "@/ui/messages";
+import { ReadOnlyExplanation } from "@/ui/read-only/ReadOnlyExplanation";
+import { useReadOnlyExplanation } from "@/ui/read-only/ReadOnlyProvider";
 import { StatusSwatch } from "./StatusSwatch";
 import styles from "./StatusTag.module.css";
 
@@ -69,8 +71,15 @@ export function StatusTag({
     setMenuContainer(trigger?.closest("main") ?? null);
   }, []);
   const tagClass = cn(styles.tag, size === StatusTagSize.Page && styles.page);
+  const explanation = useReadOnlyExplanation();
+  // A read-only user's choice, explained at the tag once the menu has closed.
+  const explainOnClose = useRef(false);
 
   function move(to: ApplicationStatus) {
+    if (explanation.readOnly) {
+      explainOnClose.current = true;
+      return;
+    }
     setFailure(null);
     startSaving(async () => {
       try {
@@ -89,36 +98,46 @@ export function StatusTag({
       {/* Not modal: a modal menu aria-hides the rest of the page while it stays
           focusable. The shield below blocks the page instead. */}
       <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
-        <DropdownMenuTrigger asChild>
-          <button
-            ref={findMenuContainer}
-            type="button"
-            data-status={status}
-            className={tagClass}
-            disabled={saving || !hydrated}
-            aria-label={s.trigger(label, t.name(application))}
-          >
-            <span>{label}</span>
-            <svg
-              aria-hidden
-              focusable="false"
-              width="8"
-              height="8"
-              viewBox="0 0 8 8"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              className="shrink-0 opacity-80"
+        <ReadOnlyExplanation explanation={explanation}>
+          <DropdownMenuTrigger asChild>
+            <button
+              ref={findMenuContainer}
+              type="button"
+              data-status={status}
+              className={tagClass}
+              disabled={saving || !hydrated}
+              aria-label={s.trigger(label, t.name(application))}
             >
-              <path d="M1 2.5l3 3 3-3" />
-            </svg>
-          </button>
-        </DropdownMenuTrigger>
+              <span>{label}</span>
+              <svg
+                aria-hidden
+                focusable="false"
+                width="8"
+                height="8"
+                viewBox="0 0 8 8"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                className="shrink-0 opacity-80"
+              >
+                <path d="M1 2.5l3 3 3-3" />
+              </svg>
+            </button>
+          </DropdownMenuTrigger>
+        </ReadOnlyExplanation>
         <DropdownMenuContent
           container={menuContainer}
           // The shield closes the menu on its click; closing on pointerdown would
           // remove it before the click, which would land on the page behind.
           onPointerDownOutside={(event) => event.preventDefault()}
+          onCloseAutoFocus={(event) => {
+            if (explainOnClose.current) {
+              explainOnClose.current = false;
+              // The popover takes focus now and gives it back to the tag.
+              event.preventDefault();
+              explanation.show();
+            }
+          }}
           className="w-auto min-w-44"
         >
           <DropdownMenuGroup aria-labelledby={menuTitleId}>

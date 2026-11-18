@@ -6,6 +6,11 @@
  *   npm run maintenance -- delete-user <email>
  *     Removes the user's files, then the user; the database deletes their rows.
  *
+ *   npm run maintenance -- seed-demo
+ *     Fills the demo account (DEMO_ACCOUNT_EMAIL, DEMO_ACCOUNT_PASSWORD) with
+ *     invented data, replacing what it holds, and makes it read-only. Creates
+ *     it when there is none; refuses an existing account that is not read-only.
+ *
  *   npm run maintenance -- remove-unreferenced-files
  *     Removes files no document version names, such as those a failed
  *     deletion left behind. Files younger than an hour are left alone: their
@@ -17,22 +22,29 @@ import { createInterface } from "node:readline/promises";
 // CommonJS: no named exports under ESM.
 import nextEnv from "@next/env";
 import {
+  clearAccount,
   deleteUser,
-  findUserId,
+  findUser,
+  importDataset,
   maintenanceTarget,
   referencedStorageKeys,
+  setUpReadOnlyAccount,
   storageOfAllUsers,
 } from "@/adapters/supabase/maintenance";
+import { demoAccount } from "@/app/auth/_utils/demo-account";
 import { unreferencedFileGracePeriodMs, unreferencedFiles } from "@/domain/document/rules";
 import type { StoredFile } from "@/domain/document/storage";
+import { demoDataset } from "./demo/dataset";
 
 const Mode = {
   DeleteUser: "delete-user",
+  SeedDemo: "seed-demo",
   RemoveUnreferencedFiles: "remove-unreferenced-files",
 } as const;
 
 const usage = `Usage:
   npm run maintenance -- ${Mode.DeleteUser} <email>
+  npm run maintenance -- ${Mode.SeedDemo}
   npm run maintenance -- ${Mode.RemoveUnreferencedFiles}`;
 
 function printFiles(files: readonly StoredFile[]) {
@@ -49,11 +61,12 @@ async function confirmed(question: string): Promise<boolean> {
 }
 
 async function deleteUserWithFiles(email: string): Promise<void> {
-  const userId = await findUserId(email);
-  if (userId === null) {
+  const user = await findUser(email);
+  if (user === null) {
     console.log(`No user has the address ${email}.`);
     return;
   }
+  const userId = user.id;
   const storage = storageOfAllUsers();
   const files = await storage.listOwnedBy(userId);
   console.log(`User ${email} (${userId}) has ${files.length} file(s):`);
@@ -67,6 +80,39 @@ async function deleteUserWithFiles(email: string): Promise<void> {
   console.log(`Removed ${files.length} file(s).`);
   await deleteUser(userId);
   console.log(`Deleted user ${email}.`);
+}
+
+async function seedDemo(): Promise<void> {
+  const account = demoAccount();
+  if (account === null) {
+    console.error("Set DEMO_ACCOUNT_EMAIL and DEMO_ACCOUNT_PASSWORD first.");
+    process.exitCode = 1;
+    return;
+  }
+  const existing = await findUser(account.email);
+  if (existing && !existing.readOnly) {
+    // Its data would be replaced: it may be a real account.
+    console.error(`${account.email} is an ordinary account, not read-only. Nothing changed.`);
+    process.exitCode = 1;
+    return;
+  }
+  const dataset = demoDataset(new Date());
+  console.log(
+    existing
+      ? `The read-only account ${account.email} (${existing.id}) exists; everything it holds will be replaced.`
+      : `There is no account ${account.email}; it will be created.`,
+  );
+  console.log(
+    `It will hold ${dataset.applications.length} application(s) and ${dataset.documents.length} document(s), and sign in with DEMO_ACCOUNT_PASSWORD.`,
+  );
+  if (!(await confirmed("Go ahead?"))) {
+    console.log("Nothing changed.");
+    return;
+  }
+  const userId = await setUpReadOnlyAccount(account.email, account.password);
+  await clearAccount(userId);
+  await importDataset(userId, dataset);
+  console.log(`Filled the read-only account ${account.email} (${userId}).`);
 }
 
 async function removeUnreferencedFiles(): Promise<void> {
@@ -99,6 +145,8 @@ console.log(`Target: ${maintenanceTarget()}`);
 
 if (mode === Mode.DeleteUser && argument) {
   await deleteUserWithFiles(argument);
+} else if (mode === Mode.SeedDemo) {
+  await seedDemo();
 } else if (mode === Mode.RemoveUnreferencedFiles) {
   await removeUnreferencedFiles();
 } else {

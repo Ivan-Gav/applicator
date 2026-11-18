@@ -14,7 +14,7 @@ import { dayInZone, isCalendarDay } from "@/lib/calendar-day";
 import { SortDirection } from "@/lib/sort-direction";
 import { cn } from "@/lib/utils";
 import { useHydrated } from "@/ui/hooks/use-hydrated";
-import { filterChipClass, filterChipOffClass, filterChipOnClass } from "@/ui/FilterChip";
+import { filterChipClass, filterChipOffClass, filterChipOnClass } from "@/ui/filter-chip";
 import { messages } from "@/ui/messages";
 import { BreakdownCard } from "./BreakdownCard";
 import { dayTitle } from "./calendar-labels";

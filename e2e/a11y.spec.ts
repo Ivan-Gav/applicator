@@ -66,15 +66,6 @@ test.describe("with a stored session", () => {
     seeded = [];
   });
 
-  test("home page has no accessibility violations", async ({ page }) => {
-    await page.goto(routes.home);
-    await expect(page.getByRole("link", { name: messages.home.openApplications })).toBeVisible();
-
-    const results = await new AxeBuilder({ page }).analyze();
-
-    expect(results.violations).toEqual([]);
-  });
-
   test("dashboard has no accessibility violations", async ({ page }) => {
     await seedApplication(page.request, {
       companyName: uniqueCompany("Dashboard Corp"),

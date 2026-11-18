@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { documentRepositoryForRequest } from "@/adapters/supabase/document.repository";
 import { documentStorageForRequest } from "@/adapters/supabase/document.storage";
-import { requireUser } from "@/app/auth/_utils/require-user";
+import { requireWriter } from "@/app/auth/_utils/require-writer";
 import { routes } from "@/app/routes";
 import {
   checkFileContent,
@@ -98,7 +98,7 @@ function revalidateDocuments() {
 
 /** Stores a new document with the uploaded file as its first version, and resolves with its id. */
 export async function uploadDocument(form: FormData): Promise<NewDocumentOutcome> {
-  const user = await requireUser();
+  const user = await requireWriter();
   const f = documentFormField;
   const details = documentDetailsSchema.safeParse({
     type: form.get(f.type),
@@ -136,7 +136,7 @@ export async function addDocumentVersion(
   documentId: unknown,
   form: FormData,
 ): Promise<DocumentUploadOutcome> {
-  const user = await requireUser();
+  const user = await requireWriter();
   const id = documentIdSchema.safeParse(documentId);
   const label = versionLabelSchema.safeParse(form.get(documentFormField.label));
   if (!id.success || !label.success) {
@@ -164,7 +164,7 @@ export async function addDocumentVersion(
 
 /** Whether the title was valid and the document still there to take it. */
 export async function renameDocument(documentId: unknown, title: unknown): Promise<boolean> {
-  const user = await requireUser();
+  const user = await requireWriter();
   const id = documentIdSchema.safeParse(documentId);
   const parsed = documentTitleSchema.safeParse(title);
   if (!id.success || !parsed.success) {
@@ -183,7 +183,7 @@ export async function renameDocument(documentId: unknown, title: unknown): Promi
  * Resolves with why nothing was deleted, or null.
  */
 export async function deleteDocument(documentId: unknown): Promise<DocumentDeleteFailure | null> {
-  const user = await requireUser();
+  const user = await requireWriter();
   const id = documentIdSchema.safeParse(documentId);
   if (!id.success) {
     return null;

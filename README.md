@@ -66,6 +66,42 @@ npm run maintenance -- delete-user <email>        # the user's files, then the u
 Delete users with the script, not from the Supabase dashboard: the dashboard
 deletes the rows but cannot reach the files.
 
+## Read-only accounts and the demo
+
+An account whose Supabase `app_metadata` holds `"read_only": true` can read
+everything it owns and change nothing: the database policies refuse its
+writes, and every server action that writes refuses it first with
+`ReadOnlyAccountError`. Only the service role can set the flag; the app never
+does. It travels in the access token, so a change takes effect at the next
+token refresh, up to an hour later.
+
+The demo account is one such account. The deployed app signs visitors in to it
+on the server with `DEMO_ACCOUNT_EMAIL` and `DEMO_ACCOUNT_PASSWORD` (see
+`.env.example`); the service role key is not needed there and must not be set.
+The maintenance script creates the account and fills it with invented data,
+replacing what it holds:
+
+```bash
+npm run maintenance -- seed-demo   # needs DEMO_ACCOUNT_* and SUPABASE_SERVICE_ROLE_KEY
+```
+
+It refuses an existing account that is not read-only. The data lives in
+`scripts/demo/dataset.ts`, apart from the code that writes it
+(`importDataset` in `src/adapters/supabase/maintenance.ts`), and is dated back
+from the day it is seeded; reseed to bring it up to date.
+
+**Known limitation:** nothing reseeds the demo on a schedule. Its dates stay
+where the last seed put them, so it slowly goes stale: waiting times grow and
+"Last 30 days" on the dashboard empties out. Run `seed-demo` again to refresh it.
+
+In the demo every control looks and behaves as usual until it would write;
+then nothing is sent and a popover says the demo is read-only. That popover
+only explains: the refusal itself is the server's.
+
+The Playwright setup creates the demo account (read-only, without data) from
+the same `DEMO_ACCOUNT_*` variables, so they must be set for the app and the
+tests alike, in `.env.local` locally.
+
 ## Signing in locally
 
 Sign-in is passwordless: enter an email address on `/sign-in` and open the link

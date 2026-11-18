@@ -1,5 +1,6 @@
 import type { User as SupabaseUser } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
+import { appMetadataKey } from "./auth.constants";
 import { toUser } from "./user.mapper";
 
 const row: SupabaseUser = {
@@ -17,7 +18,26 @@ describe("toUser", () => {
       id: "00000000-0000-4000-8000-00000000000a",
       email: "alice@example.test",
       createdAt: new Date("2026-09-01T08:30:00.000Z"),
+      readOnly: false,
     });
+  });
+
+  it("marks a user read-only when app_metadata says so", () => {
+    const flagged = {
+      ...row,
+      app_metadata: { provider: "email", [appMetadataKey.readOnly]: true },
+    };
+
+    expect(toUser(flagged).readOnly).toBe(true);
+  });
+
+  it("keeps a user writable whose flag is false", () => {
+    const flagged = {
+      ...row,
+      app_metadata: { provider: "email", [appMetadataKey.readOnly]: false },
+    };
+
+    expect(toUser(flagged).readOnly).toBe(false);
   });
 
   it("refuses a user without an email address", () => {

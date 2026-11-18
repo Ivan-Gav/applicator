@@ -1,38 +1,38 @@
 import { expect, test } from "@playwright/test";
-import { routes, signInPath } from "@/app/routes";
+import { routes } from "@/app/routes";
 import { messages } from "@/ui/messages";
-import { authStateFile } from "./support/auth";
 import { isAt } from "./support/urls";
 
-const t = messages.home;
+const home = messages.home;
+const form = messages.applications.form;
+const readOnly = messages.readOnly;
 
-test("the home page offers sign-in to a visitor and the app to a signed-in user", async ({
-  browser,
+// The demo account is set up by the setup project, read-only, as the deployment has it.
+test("a visitor enters the demo from the landing page, is told nothing is saved, and leaves", async ({
+  page,
 }) => {
-  const visitor = await browser.newContext();
-  const visitorPage = await visitor.newPage();
-  await visitorPage.goto(routes.home);
+  await page.goto(routes.home);
+  await page.getByRole("button", { name: home.openDemo }).click();
 
-  await expect(
-    visitorPage.getByRole("heading", { level: 1, name: messages.app.name }),
-  ).toBeVisible();
-  await expect(visitorPage.getByRole("link", { name: t.signIn })).toHaveAttribute(
-    "href",
-    signInPath(),
-  );
-  await expect(visitorPage.getByRole("link", { name: t.openApplications })).toHaveCount(0);
-  await visitor.close();
+  await expect(page).toHaveURL(isAt(routes.applications));
+  await expect(page.getByRole("button", { name: new RegExp(readOnly.band.mode) })).toBeVisible();
 
-  const member = await browser.newContext({ storageState: authStateFile });
-  const memberPage = await member.newPage();
-  await memberPage.goto(routes.home);
+  await page.getByRole("link", { name: messages.applications.add }).click();
+  await expect(page).toHaveURL(isAt(routes.newApplication));
+  // Disabled until hydration, which would overwrite anything typed before it.
+  const create = page.getByRole("button", { name: form.submit });
+  await expect(create).toBeEnabled();
+  await page.getByRole("textbox", { name: form.labels.companyName }).fill("Never Saved GmbH");
+  await page.getByRole("textbox", { name: form.labels.positionTitle }).fill("Engineer");
+  await create.click();
 
-  await expect(memberPage).toHaveURL(isAt(routes.home));
-  await expect(memberPage.getByRole("link", { name: t.signIn })).toHaveCount(0);
-  await memberPage.getByRole("link", { name: t.openApplications }).click();
-  await expect(memberPage).toHaveURL(isAt(routes.applications));
-  await expect(
-    memberPage.getByRole("heading", { level: 1, name: messages.applications.title }),
-  ).toBeVisible();
-  await member.close();
+  const explanation = page.getByRole("dialog", { name: readOnly.title });
+  await expect(explanation).toBeVisible();
+  await expect(explanation).toBeFocused();
+  await expect(page).toHaveURL(isAt(routes.newApplication));
+
+  await page.getByRole("button", { name: readOnly.band.leave }).click();
+
+  await expect(page).toHaveURL(isAt(routes.home));
+  await expect(page.getByRole("heading", { level: 1, name: home.headline })).toBeVisible();
 });

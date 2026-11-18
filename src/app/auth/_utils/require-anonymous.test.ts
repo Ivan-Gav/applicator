@@ -19,6 +19,7 @@ const user: User = {
   id: "00000000-0000-4000-8000-000000000000",
   email: "ivan@example.test",
   createdAt: new Date("2026-09-01T08:30:00.000Z"),
+  readOnly: false,
 };
 
 const signedIn: Authentication = { status: AuthenticationStatus.SignedIn, user };

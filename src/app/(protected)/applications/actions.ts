@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import type { ZodError } from "zod";
 import { applicationRepositoryForRequest } from "@/adapters/supabase/application.repository";
-import { requireUser } from "@/app/auth/_utils/require-user";
+import { requireWriter } from "@/app/auth/_utils/require-writer";
 import { routes } from "@/app/routes";
 import { StatusChangeFailure } from "@/domain/application/model";
 import { statusTransition } from "@/domain/application/rules";
@@ -48,7 +48,7 @@ export async function createApplication(
   input: unknown,
   attachedVersionIds: unknown = [],
 ): Promise<ApplicationRejection> {
-  const user = await requireUser();
+  const user = await requireWriter();
   const parsed = createApplicationSchema.safeParse(input);
   const attached = attachedVersionIdsSchema.safeParse(attachedVersionIds);
   if (!parsed.success || !attached.success) {
@@ -84,7 +84,7 @@ export async function updateApplication(
   input: unknown,
   attachedVersionIds?: unknown,
 ): Promise<ApplicationRejection> {
-  const user = await requireUser();
+  const user = await requireWriter();
   const applicationId = applicationIdSchema.safeParse(id);
   if (!applicationId.success) {
     notFound();
@@ -117,7 +117,7 @@ export async function changeApplicationStatus(
   id: unknown,
   input: unknown,
 ): Promise<StatusChangeFailure | null> {
-  const user = await requireUser();
+  const user = await requireWriter();
   const applicationId = applicationIdSchema.safeParse(id);
   const change = statusChangeSchema.safeParse(input);
   if (!applicationId.success || !change.success) {
@@ -137,7 +137,7 @@ export async function changeApplicationStatus(
 }
 
 export async function archiveApplication(id: unknown): Promise<void> {
-  const user = await requireUser();
+  const user = await requireWriter();
   const applicationId = applicationIdSchema.safeParse(id);
   if (!applicationId.success) {
     return;
@@ -148,7 +148,7 @@ export async function archiveApplication(id: unknown): Promise<void> {
 }
 
 export async function unarchiveApplication(id: unknown): Promise<void> {
-  const user = await requireUser();
+  const user = await requireWriter();
   const applicationId = applicationIdSchema.safeParse(id);
   if (!applicationId.success) {
     return;
@@ -159,7 +159,7 @@ export async function unarchiveApplication(id: unknown): Promise<void> {
 }
 
 export async function deleteApplication(id: unknown): Promise<void> {
-  const user = await requireUser();
+  const user = await requireWriter();
   const applicationId = applicationIdSchema.safeParse(id);
   if (!applicationId.success) {
     return;

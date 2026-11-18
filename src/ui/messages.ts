@@ -18,7 +18,7 @@ import {
   type DocumentType,
   DocumentUploadFailure,
 } from "@/domain/document/model";
-import { SignInFailureReason } from "@/domain/user/model";
+import { DemoEntryFailure, SignInFailureReason } from "@/domain/user/model";
 import type { ApplicationFormField } from "./applications/application-form-fields";
 
 /** Every user-facing string, grouped by screen. */
@@ -29,11 +29,60 @@ export const messages = {
   },
 
   home: {
-    summary:
-      "Keep every job application in one place: where you applied, where it stands, and how long each one has gone without a response.",
-    signIn: "Sign in",
-    openApplications: "Open applications",
-    sourceCode: "Source code on GitHub",
+    headline: "Own your job hunt",
+    lead: "Applicator keeps an eye on every application: where you applied, what you sent and who went quiet. So you strike with a follow-up instead of wading through a spreadsheet.",
+    openDemo: "Open the demo",
+    openingDemo: "Opening the demo…",
+    viewOnGithub: "View on GitHub",
+    note: "Running in demo mode with sample data. Clone the repo to set up your own tracker.",
+    // Why "Open the demo" did nothing.
+    demoFailed: {
+      [DemoEntryFailure.NotConfigured]: "The demo is not available on this server.",
+      [DemoEntryFailure.Refused]: "The demo could not be opened. Try again later.",
+      [DemoEntryFailure.Unavailable]: "The demo is temporarily unavailable. Try again in a moment.",
+    } satisfies Record<DemoEntryFailure, string>,
+    whatItDoes: "What it does",
+    sections: {
+      list: {
+        eyebrow: "01 · The list",
+        title: "Swamped with applications?",
+        text: "Sort and filter them by date, status, company, city and more.",
+      },
+      application: {
+        eyebrow: "02 · Each application",
+        title: "Track every lead",
+        text: "Follow each application’s status, links, contacts and the exact documents you sent.",
+      },
+      dashboard: {
+        eyebrow: "03 · The dashboard",
+        title: "Know your hunting grounds",
+        text: "See your response rate, which job boards work best and where applications stall.",
+      },
+    },
+    // Text inside the illustrations, which are pictures: hidden from assistive technology.
+    visuals: {
+      count: (matching: number, total: number) => `${matching} of ${total}`,
+      waiting: (days: number) => `Waiting ${days} d`,
+      documentsSent: "Documents sent",
+      singleFile: "single file",
+      responseRate: "Response rate",
+      answered: (answered: number, sent: number) => `${answered} of ${sent} got an answer`,
+      stalled: (days: number) => `stalled over ${days} days`,
+    },
+  },
+
+  // The read-only demo: its band in the header, and the popover at every control that would write.
+  readOnly: {
+    band: {
+      mode: "Demo mode",
+      summary: "Read-only, with invented data. Nothing you change is saved.",
+      leave: "Leave demo",
+    },
+    title: "Read-only demo",
+    description:
+      "Nothing you change here is saved. To run your own tracker, clone the repo on GitHub.",
+    viewOnGithub: "View on GitHub",
+    gotIt: "Got it",
   },
 
   nav: {

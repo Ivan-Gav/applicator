@@ -38,6 +38,8 @@ import { awaitingHydrationClass, useHydrated } from "@/ui/hooks/use-hydrated";
 import { Textarea } from "@/ui/kit/textarea";
 import { messages } from "@/ui/messages";
 import type { UploadDocument } from "@/ui/documents/UploadDocumentDialog";
+import { ReadOnlyExplanation } from "@/ui/read-only/ReadOnlyExplanation";
+import { useReadOnlyExplanation } from "@/ui/read-only/ReadOnlyProvider";
 import type { SuggestionSearch } from "@/ui/SuggestionField";
 import type { AttachableDocument } from "./attachable-documents";
 import { CityField } from "./CityField";
@@ -125,6 +127,7 @@ export function ApplicationForm({
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
   const hydrated = useHydrated();
+  const saveExplanation = useReadOnlyExplanation();
   const form = useForm<CreateApplicationInput, unknown, CreateApplication>({
     resolver: zodResolver(createApplicationSchema),
     defaultValues: applicationFormValues(application),
@@ -235,6 +238,10 @@ export function ApplicationForm({
       setPasteBlocked(marked !== undefined);
       if (marked !== undefined) {
         form.setFocus(marked);
+        return;
+      }
+      if (saveExplanation.readOnly) {
+        saveExplanation.show();
         return;
       }
       const submitted = form.getValues();
@@ -575,14 +582,16 @@ export function ApplicationForm({
       )}
 
       <div className="flex flex-wrap items-center gap-2.5 pt-1">
-        <Button
-          type="submit"
-          size="lg"
-          disabled={pending || unchanged || !hydrated}
-          className={cn(actionButton, !hydrated && awaitingHydrationClass)}
-        >
-          {pending ? t.saving : editing ? t.saveChanges : t.submit}
-        </Button>
+        <ReadOnlyExplanation explanation={saveExplanation} side="top">
+          <Button
+            type="submit"
+            size="lg"
+            disabled={pending || unchanged || !hydrated}
+            className={cn(actionButton, !hydrated && awaitingHydrationClass)}
+          >
+            {pending ? t.saving : editing ? t.saveChanges : t.submit}
+          </Button>
+        </ReadOnlyExplanation>
         <Button
           asChild
           variant="outline"

@@ -3,11 +3,17 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { sendMagicLink, signOutCurrentSession } from "@/adapters/supabase/auth";
+import { sendMagicLink, signInWithPassword, signOutCurrentSession } from "@/adapters/supabase/auth";
 import { magicLinkCallbackPath, routes } from "@/app/routes";
-import { MagicLinkRequestStatus, type MagicLinkRequestOutcome } from "@/domain/user/model";
+import {
+  DemoEntryFailure,
+  MagicLinkRequestStatus,
+  type MagicLinkRequestOutcome,
+  PasswordSignInStatus,
+} from "@/domain/user/model";
 import { signInSchema } from "@/domain/user/schema";
 import { sameSitePath } from "@/lib/same-site-path";
+import { demoAccount } from "./_utils/demo-account";
 import { requireUser } from "./_utils/require-user";
 
 async function requestOrigin(): Promise<string> {
@@ -41,10 +47,40 @@ export async function requestMagicLink(
   return sendMagicLink(parsed.data.email, callbackUrl);
 }
 
+// Not behind requireUser(): it creates the session. Signs in as the demo
+// account and redirects to the applications; resolves only with why it could not.
+export async function enterDemo(): Promise<DemoEntryFailure> {
+  const account = demoAccount();
+  if (!account) {
+    console.error(
+      "The demo account is not configured: set DEMO_ACCOUNT_EMAIL and DEMO_ACCOUNT_PASSWORD.",
+    );
+    return DemoEntryFailure.NotConfigured;
+  }
+  switch (await signInWithPassword(account.email, account.password)) {
+    case PasswordSignInStatus.Refused:
+      console.error("Supabase refused the demo account credentials.");
+      return DemoEntryFailure.Refused;
+    case PasswordSignInStatus.Unavailable:
+      return DemoEntryFailure.Unavailable;
+    case PasswordSignInStatus.SignedIn:
+      revalidatePath(routes.home, "layout");
+      redirect(routes.applications);
+  }
+}
+
 // Never a GET: any third-party page could trigger it with an image tag.
 export async function signOut(): Promise<void> {
   await requireUser();
   await signOutCurrentSession();
   revalidatePath(routes.home, "layout");
   redirect(routes.signIn);
+}
+
+// Signs out this session only: other visitors share the demo account.
+export async function leaveDemo(): Promise<void> {
+  await requireUser();
+  await signOutCurrentSession();
+  revalidatePath(routes.home, "layout");
+  redirect(routes.home);
 }

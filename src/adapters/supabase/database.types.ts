@@ -349,6 +349,7 @@ export type Database = {
         };
         Returns: undefined;
       };
+      request_is_read_only: { Args: never; Returns: boolean };
     };
     Enums: {
       [_ in never]: never;

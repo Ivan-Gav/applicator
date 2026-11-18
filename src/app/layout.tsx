@@ -29,6 +29,14 @@ const tomorrow = Tomorrow({
   subsets: ["latin"],
 });
 
+// Only the demo band uses it: loaded when shown, not preloaded on every page.
+const tomorrowBold = Tomorrow({
+  variable: "--font-tomorrow-bold",
+  weight: "700",
+  subsets: ["latin"],
+  preload: false,
+});
+
 const tomorrowWordmark = Tomorrow({
   variable: "--font-tomorrow-wordmark",
   weight: "700",
@@ -45,10 +53,12 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // next-themes sets the theme class on <html> before React hydrates.
+    // data-scroll-behavior: Next.js turns the smooth scrolling off during route changes.
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${atkinson.variable} ${atkinsonMono.variable} ${tomorrow.variable} ${tomorrowWordmark.variable} h-full antialiased`}
+      data-scroll-behavior="smooth"
+      className={`${atkinson.variable} ${atkinsonMono.variable} ${tomorrow.variable} ${tomorrowBold.variable} ${tomorrowWordmark.variable} h-full antialiased motion-safe:scroll-smooth`}
     >
       <body className="app-bg flex min-h-full flex-col">
         <div className="app-skin" aria-hidden="true" />

@@ -3,15 +3,18 @@ import { setupServer } from "msw/node";
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { AuthenticationStatus } from "@/domain/user/model";
-import { authenticate } from "./auth";
+import { AuthenticationStatus, PasswordSignInStatus } from "@/domain/user/model";
+import { authenticate, signInWithPassword } from "./auth";
 import { supabaseErrorCode } from "./auth.constants";
 import {
   fakeAnonKey,
   fakeSupabaseUrl,
+  issuedSession,
   requestWith,
   requestWithSession,
+  sessionCookie,
   supabaseUser,
+  tokenEndpoint,
   userEndpoint,
 } from "./proxy-session.fixtures";
 
@@ -54,6 +57,7 @@ describe("authenticate", () => {
         id: supabaseUser.id,
         email: supabaseUser.email,
         createdAt: new Date(supabaseUser.created_at),
+        readOnly: false,
       },
     });
   });
@@ -74,5 +78,49 @@ describe("authenticate", () => {
     withCookiesOf(requestWithSession(3600));
 
     expect(await authenticate()).toEqual({ status: AuthenticationStatus.Unavailable });
+  });
+});
+
+describe("signInWithPassword", () => {
+  const email = "demo@example.test";
+  const password = "demo-password";
+
+  it("stores the session Supabase issues", async () => {
+    let sent: unknown;
+    server.use(
+      http.post(tokenEndpoint, async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ ...issuedSession(), user: supabaseUser });
+      }),
+    );
+    const request = requestWith();
+    withCookiesOf(request);
+
+    expect(await signInWithPassword(email, password)).toBe(PasswordSignInStatus.SignedIn);
+    expect(sent).toMatchObject({ email, password });
+    expect(request.cookies.get(sessionCookie)).toBeDefined();
+  });
+
+  it("reports refused credentials, storing no session", async () => {
+    server.use(
+      http.post(tokenEndpoint, () =>
+        HttpResponse.json(
+          { code: 400, error_code: supabaseErrorCode.invalidCredentials },
+          { status: 400 },
+        ),
+      ),
+    );
+    const request = requestWith();
+    withCookiesOf(request);
+
+    expect(await signInWithPassword(email, password)).toBe(PasswordSignInStatus.Refused);
+    expect(request.cookies.get(sessionCookie)).toBeUndefined();
+  });
+
+  it("reports unavailable when Supabase cannot be reached", async () => {
+    server.use(http.post(tokenEndpoint, () => HttpResponse.error()));
+    withCookiesOf(requestWith());
+
+    expect(await signInWithPassword(email, password)).toBe(PasswordSignInStatus.Unavailable);
   });
 });

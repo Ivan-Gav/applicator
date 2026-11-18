@@ -1,17 +1,17 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { messages } from "@/ui/messages";
-import { AppHeader } from "./AppHeader";
+import { AppHeader, type AppHeaderProps } from "./AppHeader";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/list" }));
 
-function showHeader() {
+function showHeader(props: Partial<AppHeaderProps> = {}) {
   render(
     <AppHeader
       homeHref="/list"
       navItems={[{ href: "/list", label: messages.nav.applications }]}
-      email="jane@example.com"
-      signOut={vi.fn()}
+      account={{ email: "jane@example.com", signOut: vi.fn() }}
+      {...props}
     />,
   );
   return screen.getByRole("banner");
@@ -42,5 +42,24 @@ describe("AppHeader", () => {
       "submit",
     );
     expect(within(header).getByRole("switch", { name: messages.nav.darkTheme })).toBeVisible();
+  });
+
+  it("shows only the app's name, not as a link, and the theme on the page the logo would lead to", () => {
+    const header = showHeader({ homeHref: undefined, navItems: undefined, account: null });
+
+    expect(header).toHaveTextContent(messages.app.name);
+    expect(within(header).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(header).queryByRole("navigation")).not.toBeInTheDocument();
+    expect(
+      within(header).queryByRole("button", { name: messages.nav.signOut }),
+    ).not.toBeInTheDocument();
+    expect(header).not.toHaveTextContent("jane@example.com");
+    expect(within(header).getByRole("switch", { name: messages.nav.darkTheme })).toBeVisible();
+  });
+
+  it("holds the band under the bar, inside the header", () => {
+    const header = showHeader({ band: <p>Band</p> });
+
+    expect(within(header).getByText("Band")).toBeVisible();
   });
 });

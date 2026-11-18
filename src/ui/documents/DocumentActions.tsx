@@ -35,6 +35,8 @@ import { DownloadIcon } from "@/ui/icons/DownloadIcon";
 import { RenameIcon } from "@/ui/icons/RenameIcon";
 import { VersionAddIcon } from "@/ui/icons/VersionAddIcon";
 import { messages } from "@/ui/messages";
+import { ReadOnlyExplanation } from "@/ui/read-only/ReadOnlyExplanation";
+import { explainInstead, useReadOnlyExplanation } from "@/ui/read-only/ReadOnlyProvider";
 import type { DocumentUseRow } from "./document-row-data";
 import { InUseDialogContent } from "./InUseDialog";
 import { UploadForm } from "./UploadForm";
@@ -116,21 +118,25 @@ export function AddVersionDialog({
 }) {
   const [open, setOpen] = useState(false);
   const trigger = useIconTrigger();
+  const explanation = useReadOnlyExplanation();
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <IconTooltip label={t.actions.addVersion}>
-        <DialogTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t.actions.label(t.actions.addVersion, title)}
-            {...trigger}
-          >
-            <VersionAddIcon className={iconSize} />
-          </Button>
-        </DialogTrigger>
-      </IconTooltip>
+      <ReadOnlyExplanation explanation={explanation} align="end">
+        <IconTooltip label={t.actions.addVersion}>
+          <DialogTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t.actions.label(t.actions.addVersion, title)}
+              onClick={(event) => explainInstead(event, explanation)}
+              {...trigger}
+            >
+              <VersionAddIcon className={iconSize} />
+            </Button>
+          </DialogTrigger>
+        </IconTooltip>
+      </ReadOnlyExplanation>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t.versionDialog.title(title)}</DialogTitle>
@@ -154,6 +160,7 @@ function RenameDialog({
   const [open, setOpen] = useState(false);
   const [rejected, setRejected] = useState(false);
   const [saving, startSaving] = useTransition();
+  const explanation = useReadOnlyExplanation();
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -185,18 +192,21 @@ function RenameDialog({
         setRejected(false);
       }}
     >
-      <IconTooltip label={t.actions.rename}>
-        <DialogTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t.actions.label(t.actions.rename, title)}
-            {...trigger}
-          >
-            <RenameIcon className={iconSize} />
-          </Button>
-        </DialogTrigger>
-      </IconTooltip>
+      <ReadOnlyExplanation explanation={explanation} align="end">
+        <IconTooltip label={t.actions.rename}>
+          <DialogTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t.actions.label(t.actions.rename, title)}
+              onClick={(event) => explainInstead(event, explanation)}
+              {...trigger}
+            >
+              <RenameIcon className={iconSize} />
+            </Button>
+          </DialogTrigger>
+        </IconTooltip>
+      </ReadOnlyExplanation>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t.renameDialog.title}</DialogTitle>
@@ -246,6 +256,7 @@ function DeleteDialog({
   const [open, setOpen] = useState(false);
   const trigger = useIconTrigger(destructiveIconButtonClass);
   const [deleting, startDeleting] = useTransition();
+  const explanation = useReadOnlyExplanation();
 
   // The dialog stays open until the deletion settles.
   function confirm() {
@@ -264,18 +275,21 @@ function DeleteDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
-      <IconTooltip label={t.actions.delete}>
-        <AlertDialogTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t.actions.label(t.actions.delete, title)}
-            {...trigger}
-          >
-            <DeleteIcon className={iconSize} />
-          </Button>
-        </AlertDialogTrigger>
-      </IconTooltip>
+      <ReadOnlyExplanation explanation={explanation} align="end">
+        <IconTooltip label={t.actions.delete}>
+          <AlertDialogTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t.actions.label(t.actions.delete, title)}
+              onClick={(event) => explainInstead(event, explanation)}
+              {...trigger}
+            >
+              <DeleteIcon className={iconSize} />
+            </Button>
+          </AlertDialogTrigger>
+        </IconTooltip>
+      </ReadOnlyExplanation>
       {uses.length > 0 ? (
         <InUseDialogContent title={title} uses={uses} onClose={() => setOpen(false)} />
       ) : (

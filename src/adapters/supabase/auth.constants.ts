@@ -39,4 +39,11 @@ export const supabaseErrorCode = {
   refreshTokenNotFound: "refresh_token_not_found",
   badJwt: "bad_jwt",
   emailExists: "email_exists",
+  invalidCredentials: "invalid_credentials",
+} as const;
+
+// Keys this app sets in a user's app_metadata, which only the service role can
+// write. request_is_read_only() in the migrations reads the same key.
+export const appMetadataKey = {
+  readOnly: "read_only",
 } as const;

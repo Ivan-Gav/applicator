@@ -7,13 +7,8 @@ import { useTransition } from "react";
 import { longWaitDays } from "@/domain/application/list";
 import type { ApplicationStatus } from "@/domain/application/model";
 import { cn } from "@/lib/utils";
-import {
-  FilterChip,
-  type FilterToggle,
-  filterChipClass,
-  filterChipOffClass,
-  filterChipOnClass,
-} from "@/ui/FilterChip";
+import { FilterChip, type FilterToggle } from "@/ui/FilterChip";
+import { filterChipClass, filterChipOffClass, filterChipOnClass } from "@/ui/filter-chip";
 import { awaitingHydrationClass, useHydrated } from "@/ui/hooks/use-hydrated";
 import {
   DropdownMenu,

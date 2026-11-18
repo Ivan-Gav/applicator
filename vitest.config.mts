@@ -27,6 +27,7 @@ export default defineConfig({
             "src/app/**/*.test.ts",
             "src/test/**/*.test.ts",
             "src/*.test.ts",
+            "scripts/**/*.test.ts",
           ],
         },
       },

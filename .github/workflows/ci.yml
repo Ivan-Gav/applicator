@@ -56,6 +56,10 @@ jobs:
     name: E2E
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # The local values from .env.example; the Playwright setup creates the account.
+    env:
+      DEMO_ACCOUNT_EMAIL: demo@example.test
+      DEMO_ACCOUNT_PASSWORD: local-demo-password
     steps:
       - name: Checkout
         uses: actions/checkout@v7

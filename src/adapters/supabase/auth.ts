@@ -9,6 +9,7 @@ import {
   AuthenticationStatus,
   MagicLinkRequestStatus,
   type MagicLinkRequestOutcome,
+  PasswordSignInStatus,
   SignInFailureReason,
 } from "@/domain/user/model";
 import { authCookiePrefix, callbackParam, supabaseErrorCode } from "./auth.constants";
@@ -66,6 +67,26 @@ export async function sendMagicLink(
     default:
       return { status: MagicLinkRequestStatus.Unavailable };
   }
+}
+
+/** Signs in with an address and password, writing the session cookies. */
+export async function signInWithPassword(
+  email: string,
+  password: string,
+): Promise<PasswordSignInStatus> {
+  const supabase = await createSupabaseServerClient();
+  let error: AuthError | null;
+  try {
+    ({ error } = await supabase.auth.signInWithPassword({ email, password }));
+  } catch {
+    return PasswordSignInStatus.Unavailable;
+  }
+  if (!error) {
+    return PasswordSignInStatus.SignedIn;
+  }
+  return error.code === supabaseErrorCode.invalidCredentials
+    ? PasswordSignInStatus.Refused
+    : PasswordSignInStatus.Unavailable;
 }
 
 function failureReason(error: AuthError): SignInFailureReason {

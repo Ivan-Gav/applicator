@@ -2,6 +2,8 @@ export type User = {
   id: string;
   email: string;
   createdAt: Date;
+  // May read its data and change none of it, as the demo account.
+  readOnly: boolean;
 };
 
 // The values travel in the sign-in URL: stable identifiers, not display text.
@@ -55,3 +57,21 @@ export type MagicLinkRequestOutcome =
   | { status: typeof MagicLinkRequestStatus.InvalidEmail }
   | { status: typeof MagicLinkRequestStatus.RateLimited; retryAfterSeconds: number | null }
   | { status: typeof MagicLinkRequestStatus.Unavailable };
+
+export const PasswordSignInStatus = {
+  SignedIn: "signed_in",
+  // The address and password do not name an account.
+  Refused: "refused",
+  Unavailable: "unavailable",
+} as const;
+export type PasswordSignInStatus = (typeof PasswordSignInStatus)[keyof typeof PasswordSignInStatus];
+
+// Why the demo account could not be entered.
+export const DemoEntryFailure = {
+  // Its credentials are not configured on this deployment.
+  NotConfigured: "not_configured",
+  // Supabase refused its credentials.
+  Refused: "refused",
+  Unavailable: "unavailable",
+} as const;
+export type DemoEntryFailure = (typeof DemoEntryFailure)[keyof typeof DemoEntryFailure];

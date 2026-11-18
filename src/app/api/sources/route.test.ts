@@ -17,6 +17,7 @@ const sessionUser = {
   id: "00000000-0000-4000-8000-00000000000a",
   email: "ivan@example.test",
   createdAt: new Date("2026-09-01T00:00:00.000Z"),
+  readOnly: false,
 };
 const otherUser = "00000000-0000-4000-8000-00000000000b";
 

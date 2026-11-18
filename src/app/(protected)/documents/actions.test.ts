@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { documentRepositoryForRequest } from "@/adapters/supabase/document.repository";
 import { documentStorageForRequest } from "@/adapters/supabase/document.storage";
+import { isReadOnlyAccount, ReadOnlyAccountError } from "@/app/auth/_utils/read-only-account-error";
 import { requireUser } from "@/app/auth/_utils/require-user";
 import { routes, signInPath } from "@/app/routes";
 import { maxDocumentFileBytes } from "@/domain/document/format";
@@ -27,6 +28,7 @@ const sessionUser = {
   id: "00000000-0000-4000-8000-00000000000a",
   email: "ivan@example.test",
   createdAt: new Date("2026-09-01T00:00:00.000Z"),
+  readOnly: false,
 };
 const otherUser = "00000000-0000-4000-8000-00000000000b";
 const missingId = "00000000-0000-4000-8000-0000000000ff";
@@ -335,5 +337,34 @@ describe("deleteDocument", () => {
     expect(after).not.toHaveBeenCalled();
     expect(await repository.find(sessionUser.id, document.id)).not.toBeNull();
     expect(storage.keys()).toHaveLength(1);
+  });
+});
+
+describe("a read-only user", () => {
+  // Each action with arguments that would change the seeded document.
+  const writes: [string, (id: string) => Promise<unknown>][] = [
+    ["uploadDocument", () => uploadDocument(form({ ...details, [f.file]: pdf() }))],
+    [
+      "addDocumentVersion",
+      (id) => addDocumentVersion(id, form({ [f.label]: "", [f.file]: pdf() })),
+    ],
+    ["renameDocument", (id) => renameDocument(id, "Renamed")],
+    ["deleteDocument", (id) => deleteDocument(id)],
+  ];
+
+  it.each(writes)("is refused by %s before anything is read or stored", async (_, write) => {
+    const document = await uploaded();
+    const files = await storage.listOwnedBy(sessionUser.id);
+    vi.mocked(requireUser).mockResolvedValue({ ...sessionUser, readOnly: true });
+
+    const refusal = write(document.id);
+
+    await expect(refusal).rejects.toBeInstanceOf(ReadOnlyAccountError);
+    await expect(refusal).rejects.toSatisfy(isReadOnlyAccount);
+    expect(documentRepositoryForRequest).not.toHaveBeenCalled();
+    expect(documentStorageForRequest).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
+    await expect(repository.list(sessionUser.id)).resolves.toEqual([document]);
+    await expect(storage.listOwnedBy(sessionUser.id)).resolves.toEqual(files);
   });
 });

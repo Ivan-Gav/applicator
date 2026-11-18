@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applicationRepositoryForRequest } from "@/adapters/supabase/application.repository";
+import { isReadOnlyAccount, ReadOnlyAccountError } from "@/app/auth/_utils/read-only-account-error";
 import { requireUser } from "@/app/auth/_utils/require-user";
 import { routes, signInPath } from "@/app/routes";
 import { type Application, StatusChangeFailure } from "@/domain/application/model";
@@ -37,6 +38,7 @@ const sessionUser = {
   id: "00000000-0000-4000-8000-00000000000a",
   email: "ivan@example.test",
   createdAt: new Date("2026-09-01T00:00:00.000Z"),
+  readOnly: false,
 };
 const intruder = "00000000-0000-4000-8000-00000000000b";
 const missingId = "00000000-0000-4000-8000-0000000000ff";
@@ -488,5 +490,30 @@ describe("deleteApplication", () => {
     await expect(deleteApplication(created.id)).rejects.toBeInstanceOf(Redirected);
 
     await expect(stored(created.id)).resolves.toEqual(created);
+  });
+});
+
+describe("a read-only user", () => {
+  // Each action with arguments that would change the seeded application.
+  const writes: [string, (id: string) => Promise<unknown>][] = [
+    ["createApplication", () => createApplication(valid)],
+    ["updateApplication", (id) => updateApplication(id, { positionTitle: "Changed" })],
+    ["changeApplicationStatus", (id) => changeApplicationStatus(id, { status: "offer" })],
+    ["archiveApplication", (id) => archiveApplication(id)],
+    ["unarchiveApplication", (id) => unarchiveApplication(id)],
+    ["deleteApplication", (id) => deleteApplication(id)],
+  ];
+
+  it.each(writes)("is refused by %s before anything is read or stored", async (_, write) => {
+    const created = await seed();
+    vi.mocked(requireUser).mockResolvedValue({ ...sessionUser, readOnly: true });
+
+    const refusal = write(created.id);
+
+    await expect(refusal).rejects.toBeInstanceOf(ReadOnlyAccountError);
+    await expect(refusal).rejects.toSatisfy(isReadOnlyAccount);
+    expect(applicationRepositoryForRequest).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
+    await expect(repository.listActive(sessionUser.id)).resolves.toEqual([created]);
   });
 });

@@ -11,6 +11,11 @@ import {
   sharedUser,
   signInWithMagicLink,
 } from "./support/auth";
+import { ensureDemoAccount } from "./support/demo";
+
+setup("set up the demo account", async () => {
+  await expect(ensureDemoAccount()).resolves.toBeUndefined();
+});
 
 for (const { user, stateFile } of [
   { user: sharedUser, stateFile: authStateFile },

@@ -19,7 +19,7 @@ export const fakeAnonKey = "anon-key";
 const appOrigin = "http://localhost:3000";
 
 export const sessionCookie = sessionCookieName(fakeSupabaseUrl);
-const tokenEndpoint = new URL(authTokenPath, fakeSupabaseUrl).href;
+export const tokenEndpoint = new URL(authTokenPath, fakeSupabaseUrl).href;
 export const userEndpoint = new URL(authUserPath, fakeSupabaseUrl).href;
 
 const user = { id: "00000000-0000-4000-8000-000000000000", aud: "authenticated" };
@@ -104,3 +104,8 @@ export const tokenRefresh = {
       return HttpResponse.error();
     }),
 };
+
+/** What POST /auth/v1/token returns when it issues a session. */
+export function issuedSession() {
+  return session(stored, 3600);
+}
