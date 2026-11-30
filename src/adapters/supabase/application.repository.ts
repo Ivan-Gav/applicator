@@ -9,7 +9,7 @@ import type {
 } from "@/domain/application/model";
 import type { ApplicationRepository, DistinctValueField } from "@/domain/application/repository";
 import type { CreateApplication, UpdateApplication } from "@/domain/application/schema";
-import { mostCommonFirst } from "@/lib/most-common-first";
+import { sortMostCommonFirst } from "@/lib/most-common-first";
 import {
   applicationWithHistoryToDomain,
   attachedVersionToDomain,
@@ -25,10 +25,10 @@ import { createSupabaseServerClient } from "./client";
 import type { Database } from "./database.types";
 
 // SQLSTATEs replace_application_documents raises for what it refuses.
-const foreignKeyViolation = "23503";
-const uniqueViolation = "23505";
+const FOREIGN_KEY_VIOLATION = "23503";
+const UNIQUE_VIOLATION = "23505";
 
-function failure(operation: string, error: { message: string; code?: string }): Error {
+function toStorageError(operation: string, error: { message: string; code?: string }): Error {
   return new Error(`Supabase ${operation} failed: ${error.message}`, { cause: error });
 }
 
@@ -47,16 +47,16 @@ export class SupabaseApplicationRepository implements ApplicationRepository {
     return this.list(userId, true);
   }
 
-  private async list(userId: string, archived: boolean): Promise<Application[]> {
+  private async list(userId: string, isArchived: boolean): Promise<Application[]> {
     const query = this.client.from("application").select().eq("user_id", userId);
-    const { data, error } = await (archived
+    const { data, error } = await (isArchived
       ? query.not("archived_at", "is", null)
       : query.is("archived_at", null)
     )
       .order("created_at", { ascending: false })
       .order("id", { ascending: false });
     if (error) {
-      throw failure("application list", error);
+      throw toStorageError("application list", error);
     }
     return data.map(toDomain);
   }
@@ -71,7 +71,7 @@ export class SupabaseApplicationRepository implements ApplicationRepository {
       .order("occurred_at", { referencedTable: "status_event", ascending: true })
       .order("created_at", { referencedTable: "status_event", ascending: true });
     if (error) {
-      throw failure("application list with history", error);
+      throw toStorageError("application list with history", error);
     }
     return data.map(applicationWithHistoryToDomain);
   }
@@ -84,7 +84,7 @@ export class SupabaseApplicationRepository implements ApplicationRepository {
       .eq("id", id)
       .maybeSingle();
     if (error) {
-      throw failure("application find", error);
+      throw toStorageError("application find", error);
     }
     return data && toDomain(data);
   }
@@ -96,7 +96,7 @@ export class SupabaseApplicationRepository implements ApplicationRepository {
       .select()
       .single();
     if (error) {
-      throw failure("application insert", error);
+      throw toStorageError("application insert", error);
     }
     return toDomain(data);
   }
@@ -110,7 +110,7 @@ export class SupabaseApplicationRepository implements ApplicationRepository {
       .select()
       .maybeSingle();
     if (error) {
-      throw failure("application update", error);
+      throw toStorageError("application update", error);
     }
     return data && toDomain(data);
   }
@@ -128,7 +128,7 @@ export class SupabaseApplicationRepository implements ApplicationRepository {
       .eq("status", from)
       .select("id");
     if (error) {
-      throw failure("application transition", error);
+      throw toStorageError("application transition", error);
     }
     return data.length > 0;
   }
@@ -141,7 +141,7 @@ export class SupabaseApplicationRepository implements ApplicationRepository {
       .eq("id", id)
       .is("archived_at", null);
     if (error) {
-      throw failure("application archive", error);
+      throw toStorageError("application archive", error);
     }
   }
 
@@ -152,7 +152,7 @@ export class SupabaseApplicationRepository implements ApplicationRepository {
       .eq("user_id", userId)
       .eq("id", id);
     if (error) {
-      throw failure("application unarchive", error);
+      throw toStorageError("application unarchive", error);
     }
   }
 
@@ -163,11 +163,11 @@ export class SupabaseApplicationRepository implements ApplicationRepository {
       .eq("user_id", userId)
       .eq("id", id);
     if (error) {
-      throw failure("application delete", error);
+      throw toStorageError("application delete", error);
     }
   }
 
-  async statusHistory(userId: string, applicationId: string): Promise<StatusEvent[]> {
+  async listStatusHistory(userId: string, applicationId: string): Promise<StatusEvent[]> {
     const { data, error } = await this.client
       .from("status_event")
       .select()
@@ -176,12 +176,12 @@ export class SupabaseApplicationRepository implements ApplicationRepository {
       .order("occurred_at", { ascending: true })
       .order("created_at", { ascending: true });
     if (error) {
-      throw failure("status history", error);
+      throw toStorageError("status history", error);
     }
     return data.map(statusEventToDomain);
   }
 
-  async attachedVersions(userId: string, applicationId: string): Promise<AttachedVersion[]> {
+  async listAttachedVersions(userId: string, applicationId: string): Promise<AttachedVersion[]> {
     const { data, error } = await this.client
       .from("application_document")
       .select("document_id, document_version_id")
@@ -189,7 +189,7 @@ export class SupabaseApplicationRepository implements ApplicationRepository {
       .eq("application_id", applicationId)
       .order("position", { ascending: true });
     if (error) {
-      throw failure("attached versions", error);
+      throw toStorageError("attached versions", error);
     }
     return data.map(attachedVersionToDomain);
   }
@@ -204,11 +204,11 @@ export class SupabaseApplicationRepository implements ApplicationRepository {
       p_application_id: applicationId,
       p_version_ids: [...versionIds],
     });
-    if (error?.code === foreignKeyViolation || error?.code === uniqueViolation) {
+    if (error?.code === FOREIGN_KEY_VIOLATION || error?.code === UNIQUE_VIOLATION) {
       return false;
     }
     if (error) {
-      throw failure("attached versions replace", error);
+      throw toStorageError("attached versions replace", error);
     }
     return true;
   }
@@ -221,24 +221,24 @@ export class SupabaseApplicationRepository implements ApplicationRepository {
       .order("created_at", { ascending: false })
       .order("id", { ascending: false });
     if (error) {
-      throw failure("document uses", error);
+      throw toStorageError("document uses", error);
     }
     return data.flatMap(documentUsesToDomain);
   }
 
-  async distinctValues(userId: string, field: DistinctValueField): Promise<string[]> {
+  async listDistinctValues(userId: string, field: DistinctValueField): Promise<string[]> {
     const { data, error } = await this.client
       .from("application")
       .select("company_name, source")
       .eq("user_id", userId);
     if (error) {
-      throw failure("distinct values", error);
+      throw toStorageError("distinct values", error);
     }
-    return mostCommonFirst(data.map((row) => row[distinctValueColumns[field]]));
+    return sortMostCommonFirst(data.map((row) => row[distinctValueColumns[field]]));
   }
 }
 
 /** A repository acting as the user of the current request. */
-export async function applicationRepositoryForRequest(): Promise<ApplicationRepository> {
+export async function createApplicationRepositoryForRequest(): Promise<ApplicationRepository> {
   return new SupabaseApplicationRepository(await createSupabaseServerClient());
 }

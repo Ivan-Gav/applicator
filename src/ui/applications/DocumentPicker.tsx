@@ -1,21 +1,58 @@
 "use client";
 
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import {
+  type ChangeEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { isAttached } from "@/domain/application/attachments";
 import type { AttachedVersion } from "@/domain/application/model";
 import { isOfferedForAttaching } from "@/domain/document/list";
 import { type DocumentType, documentTypes } from "@/domain/document/model";
 import { cn } from "@/lib/utils";
+import { TypeTag } from "@/ui/documents/TypeTag";
 import { SearchIcon } from "@/ui/icons/SearchIcon";
 import { UploadCircleIcon } from "@/ui/icons/UploadCircleIcon";
 import { Button } from "@/ui/kit/button";
 import { Input } from "@/ui/kit/input";
 import { NativeSelect, NativeSelectOption } from "@/ui/kit/native-select";
 import { messages } from "@/ui/messages";
-import { TypeTag } from "@/ui/documents/TypeTag";
 import { ReadOnlyExplanation } from "@/ui/read-only/ReadOnlyExplanation";
 import { useReadOnlyExplanation } from "@/ui/read-only/ReadOnlyProvider";
 import type { AttachableDocument } from "./attachable-documents";
+
+const t = messages.applications.form.documents;
+
+// The upload option ends the list of options the arrow keys move through.
+const UPLOAD_OPTION_ID = "upload";
+
+// The field keeps focus and the keyboard; a click on an option only chooses.
+function handleOptionMouseDown(event: MouseEvent<HTMLElement>) {
+  event.preventDefault();
+}
+
+type NextOptionIndexOptions = {
+  key: "ArrowDown" | "ArrowUp";
+  /** -1 while no option is active. */
+  currentIndex: number;
+  optionCount: number;
+};
+
+function getNextOptionIndex({ key, currentIndex, optionCount }: NextOptionIndexOptions): number {
+  let nextIndex: number;
+  if (key === "ArrowDown") {
+    nextIndex = currentIndex + 1;
+  } else if (currentIndex === -1) {
+    nextIndex = optionCount - 1;
+  } else {
+    nextIndex = currentIndex - 1;
+  }
+  return Math.min(Math.max(nextIndex, 0), optionCount - 1);
+}
 
 export type DocumentPickerProps = {
   /** Newest upload first, as the list shows them. */
@@ -27,11 +64,6 @@ export type DocumentPickerProps = {
   /** Called with the field, to give it focus back. */
   inputRef?: (input: HTMLInputElement | null) => void;
 };
-
-const t = messages.applications.form.documents;
-
-// The upload item ends the list of options the arrow keys move through.
-const uploadItem = "upload";
 
 /**
  * A type select, a search field listing the documents to attach, and Add.
@@ -46,109 +78,158 @@ export function DocumentPicker({
   inputRef,
 }: DocumentPickerProps) {
   const listId = useId();
-  const input = useRef<HTMLInputElement | null>(null);
+  const fieldRef = useRef<HTMLInputElement | null>(null);
   const [type, setType] = useState<DocumentType | null>(null);
   const [text, setText] = useState("");
   const [chosenId, setChosenId] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const chosen = documents.find((document) => document.id === chosenId) ?? null;
+  // At the field: the upload option is gone once the list closes.
+  const uploadExplanation = useReadOnlyExplanation();
+  const chosenDocument = documents.find((document) => document.id === chosenId) ?? null;
   // A chosen document's title in the field searches nothing: the whole list shows.
-  const search = chosen !== null && text === chosen.title ? "" : text;
-  const offered = documents.filter((document) => isOfferedForAttaching(document, type, search));
-  const choosable = [
-    ...offered
+  const search = chosenDocument !== null && text === chosenDocument.title ? "" : text;
+  const offeredDocuments = documents.filter((document) =>
+    isOfferedForAttaching(document, type, search),
+  );
+  const choosableIds = [
+    ...offeredDocuments
       .filter((document) => !isAttached(attached, document.id))
       .map((document) => document.id),
-    uploadItem,
+    UPLOAD_OPTION_ID,
   ];
   // Only the arrow keys make an option active; one that leaves the list stops being so.
-  const active = activeId !== null && choosable.includes(activeId) ? activeId : null;
-  const optionId = (id: string) => `${listId}-${id}`;
-  // At the field: the upload item is gone once the list closes.
-  const uploadExplanation = useReadOnlyExplanation();
+  const currentActiveId = activeId !== null && choosableIds.includes(activeId) ? activeId : null;
 
   // After rendering: a list opened by the same key press is still hidden in the handler.
   useEffect(() => {
-    if (open && active !== null) {
-      document.getElementById(`${listId}-${active}`)?.scrollIntoView?.({ block: "nearest" });
+    if (isOpen && currentActiveId !== null) {
+      document
+        .getElementById(`${listId}-${currentActiveId}`)
+        ?.scrollIntoView?.({ block: "nearest" });
     }
-  }, [open, active, listId]);
+  }, [isOpen, currentActiveId, listId]);
 
-  function close() {
-    setOpen(false);
+  function getOptionId(id: string) {
+    return `${listId}-${id}`;
+  }
+
+  function closeList() {
+    setIsOpen(false);
     setActiveId(null);
   }
 
-  function choose(document: AttachableDocument) {
-    setChosenId(document.id);
-    setText(document.title);
-    close();
-  }
-
-  function add() {
-    if (chosen === null || isAttached(attached, chosen.id)) {
-      return;
-    }
-    onAdd(chosen);
+  function clearChoice() {
     setChosenId(null);
     setText("");
-    close();
-    input.current?.focus();
   }
 
-  function upload() {
-    close();
-    if (uploadExplanation.readOnly) {
+  function chooseDocument(document: AttachableDocument) {
+    setChosenId(document.id);
+    setText(document.title);
+    closeList();
+  }
+
+  function addChosenDocument() {
+    if (chosenDocument === null || isAttached(attached, chosenDocument.id)) {
+      return;
+    }
+    onAdd(chosenDocument);
+    clearChoice();
+    closeList();
+    fieldRef.current?.focus();
+  }
+
+  function startUpload() {
+    closeList();
+    if (uploadExplanation.isReadOnly) {
       uploadExplanation.show();
       return;
     }
     onUpload();
   }
 
-  function pick(id: string) {
+  function pickOption(id: string) {
     const document = documents.find((candidate) => candidate.id === id);
-    if (id === uploadItem) {
-      upload();
-    } else if (document) {
-      choose(document);
+    if (id === UPLOAD_OPTION_ID) {
+      startUpload();
+    } else if (document !== undefined) {
+      chooseDocument(document);
     }
   }
 
-  function changeType(value: string) {
-    const next = documentTypes.find((candidate) => candidate === value) ?? null;
-    setType(next);
-    if (chosen !== null && next !== null && chosen.type !== next) {
-      setChosenId(null);
-      setText("");
+  function setFieldElement(element: HTMLInputElement | null) {
+    fieldRef.current = element;
+    inputRef?.(element);
+  }
+
+  function handleTypeChange(event: ChangeEvent<HTMLSelectElement>) {
+    const nextType = documentTypes.find((candidate) => candidate === event.target.value) ?? null;
+    setType(nextType);
+    if (chosenDocument !== null && nextType !== null && chosenDocument.type !== nextType) {
+      clearChoice();
     }
   }
 
-  function keyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+  function handleTextChange(event: ChangeEvent<HTMLInputElement>) {
+    setText(event.target.value);
+    setChosenId(null);
+    setIsOpen(true);
+    setActiveId(null);
+  }
+
+  function handleFieldClick() {
+    if (isOpen) {
+      closeList();
+    } else {
+      setIsOpen(true);
+    }
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    const { key } = event;
+    if (key === "ArrowDown" || key === "ArrowUp") {
       event.preventDefault();
-      setOpen(true);
-      const index = active === null ? -1 : choosable.indexOf(active);
-      const next =
-        event.key === "ArrowDown" ? index + 1 : index === -1 ? choosable.length - 1 : index - 1;
-      setActiveId(choosable[Math.min(Math.max(next, 0), choosable.length - 1)] ?? null);
-    } else if (event.key === "Enter") {
+      setIsOpen(true);
+      const currentIndex = currentActiveId === null ? -1 : choosableIds.indexOf(currentActiveId);
+      const nextIndex = getNextOptionIndex({
+        key,
+        currentIndex,
+        optionCount: choosableIds.length,
+      });
+      setActiveId(choosableIds[nextIndex] ?? null);
+    } else if (key === "Enter") {
       // Chooses or adds instead of submitting the application form.
       event.preventDefault();
-      if (open && active !== null) {
-        pick(active);
+      if (isOpen && currentActiveId !== null) {
+        pickOption(currentActiveId);
       } else {
-        add();
+        addChosenDocument();
       }
-    } else if (event.key === "Escape") {
+    } else if (key === "Escape") {
       event.preventDefault();
-      if (open) {
-        close();
+      if (isOpen) {
+        closeList();
       } else {
-        setChosenId(null);
-        setText("");
+        clearChoice();
       }
     }
+  }
+
+  function handleDocumentChoose(document: AttachableDocument) {
+    chooseDocument(document);
+  }
+
+  function handleBlur() {
+    closeList();
+  }
+
+  function handleUploadOptionClick() {
+    startUpload();
+  }
+
+  function handleAddClick() {
+    addChosenDocument();
   }
 
   return (
@@ -156,7 +237,7 @@ export function DocumentPicker({
       <NativeSelect
         aria-label={t.type}
         value={type ?? ""}
-        onChange={(event) => changeType(event.target.value)}
+        onChange={handleTypeChange}
         className={cn("w-44 shrink-0", type === null && "[&>select]:text-muted-foreground")}
       >
         <NativeSelectOption value="">{t.anyType}</NativeSelectOption>
@@ -171,86 +252,59 @@ export function DocumentPicker({
         <SearchIcon className="pointer-events-none absolute top-1/2 left-2.75 size-3.75 -translate-y-1/2 text-muted-foreground" />
         <ReadOnlyExplanation explanation={uploadExplanation} className="w-full">
           <Input
-            ref={(element) => {
-              input.current = element;
-              inputRef?.(element);
-            }}
+            ref={setFieldElement}
             role="combobox"
             aria-label={t.document}
             aria-autocomplete="list"
-            aria-expanded={open}
+            aria-expanded={isOpen}
             aria-controls={listId}
-            aria-activedescendant={open && active !== null ? optionId(active) : undefined}
+            aria-activedescendant={
+              isOpen && currentActiveId !== null ? getOptionId(currentActiveId) : undefined
+            }
             autoComplete="off"
             value={text}
             placeholder={t.placeholder[type ?? "any"]}
             className="h-9 rounded-[3px] bg-card pr-3 pl-8.5 text-sm md:text-sm dark:bg-card"
-            onChange={(event) => {
-              setText(event.target.value);
-              setChosenId(null);
-              setOpen(true);
-              setActiveId(null);
-            }}
-            onClick={() => (open ? close() : setOpen(true))}
-            onKeyDown={keyDown}
-            onBlur={close}
+            onChange={handleTextChange}
+            onClick={handleFieldClick}
+            onKeyDown={handleKeyDown}
+            onBlur={handleBlur}
           />
         </ReadOnlyExplanation>
         <div
-          hidden={!open}
+          hidden={!isOpen}
           className="absolute inset-x-0 top-[calc(100%+4px)] z-20 flex flex-col overflow-hidden rounded-[4px] border bg-popover text-sm text-popover-foreground shadow-md"
         >
-          {offered.length === 0 && (
+          {offeredDocuments.length === 0 && (
             <p className="px-3 py-3 text-muted-foreground">
               {search.trim() === "" ? t.noDocuments : t.nothingMatches(search)}
             </p>
           )}
           <div id={listId} role="listbox" aria-label={t.options}>
-            <div className={cn("max-h-85 overflow-y-auto", offered.length > 0 && "py-1")}>
-              {offered.map((document) => {
-                const taken = isAttached(attached, document.id);
-                return (
-                  // The field keeps focus and the keyboard; a click only chooses.
-                  // eslint-disable-next-line jsx-a11y/click-events-have-key-events
-                  <div
-                    key={document.id}
-                    id={optionId(document.id)}
-                    role="option"
-                    tabIndex={-1}
-                    aria-selected={document.id === active}
-                    aria-disabled={taken ? true : undefined}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => {
-                      if (!taken) {
-                        choose(document);
-                      }
-                    }}
-                    className={cn(
-                      "grid h-8.5 cursor-default grid-cols-[120px_minmax(0,1fr)_auto] items-center gap-x-3 px-3",
-                      taken ? "opacity-45" : "hover:bg-accent",
-                      document.id === active && "bg-accent shadow-[inset_3px_0_0_var(--ring)]",
-                    )}
-                  >
-                    <TypeTag type={document.type} compact />
-                    <span className="truncate">{document.title}</span>
-                    <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">
-                      {taken ? t.attached : document.uploadedOn}
-                    </span>
-                  </div>
-                );
-              })}
+            <div className={cn("max-h-85 overflow-y-auto", offeredDocuments.length > 0 && "py-1")}>
+              {offeredDocuments.map((document) => (
+                <DocumentOption
+                  key={document.id}
+                  id={getOptionId(document.id)}
+                  document={document}
+                  isTaken={isAttached(attached, document.id)}
+                  isActive={document.id === currentActiveId}
+                  onChoose={handleDocumentChoose}
+                />
+              ))}
             </div>
             {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events */}
             <div
-              id={optionId(uploadItem)}
+              id={getOptionId(UPLOAD_OPTION_ID)}
               role="option"
               tabIndex={-1}
-              aria-selected={active === uploadItem}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={upload}
+              aria-selected={currentActiveId === UPLOAD_OPTION_ID}
+              onMouseDown={handleOptionMouseDown}
+              onClick={handleUploadOptionClick}
               className={cn(
                 "flex h-10 cursor-default items-center gap-2.25 border-t px-3 font-semibold hover:bg-accent",
-                active === uploadItem && "bg-accent shadow-[inset_3px_0_0_var(--ring)]",
+                currentActiveId === UPLOAD_OPTION_ID &&
+                  "bg-accent shadow-[inset_3px_0_0_var(--ring)]",
               )}
             >
               <UploadCircleIcon className="size-4.5" />
@@ -263,12 +317,55 @@ export function DocumentPicker({
       <Button
         type="button"
         size="lg"
-        disabled={chosen === null}
-        onClick={add}
+        disabled={chosenDocument === null}
+        onClick={handleAddClick}
         className="rounded-[3px] px-3.5 font-semibold"
       >
         {t.add}
       </Button>
+    </div>
+  );
+}
+
+type DocumentOptionProps = {
+  id: string;
+  document: AttachableDocument;
+  /** Already attached: listed, but not choosable. */
+  isTaken: boolean;
+  isActive: boolean;
+  onChoose: (document: AttachableDocument) => void;
+};
+
+function DocumentOption({ id, document, isTaken, isActive, onChoose }: DocumentOptionProps) {
+  const { type, title, uploadedOn } = document;
+
+  function handleClick() {
+    if (!isTaken) {
+      onChoose(document);
+    }
+  }
+
+  return (
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events
+    <div
+      id={id}
+      role="option"
+      tabIndex={-1}
+      aria-selected={isActive}
+      aria-disabled={isTaken ? true : undefined}
+      onMouseDown={handleOptionMouseDown}
+      onClick={handleClick}
+      className={cn(
+        "grid h-8.5 cursor-default grid-cols-[120px_minmax(0,1fr)_auto] items-center gap-x-3 px-3",
+        isTaken ? "opacity-45" : "hover:bg-accent",
+        isActive && "bg-accent shadow-[inset_3px_0_0_var(--ring)]",
+      )}
+    >
+      <TypeTag type={type} isCompact />
+      <span className="truncate">{title}</span>
+      <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">
+        {isTaken ? t.attached : uploadedOn}
+      </span>
     </div>
   );
 }

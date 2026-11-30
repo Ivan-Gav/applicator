@@ -3,8 +3,11 @@
 import { type FormEvent, useId, useState, useTransition } from "react";
 import { DocumentDeleteFailure, type DocumentUploadOutcome } from "@/domain/document/model";
 import { documentFormField, documentTitleSchema } from "@/domain/document/schema";
-import { cn } from "@/lib/utils";
-import { awaitingHydrationClass, useHydrated } from "@/ui/hooks/use-hydrated";
+import { DESTRUCTIVE_ICON_BUTTON_CLASS, ICON_BUTTON_CLASS } from "@/ui/icon-button";
+import { IconTooltip } from "@/ui/IconTooltip";
+import { DeleteIcon } from "@/ui/icons/DeleteIcon";
+import { DownloadIcon } from "@/ui/icons/DownloadIcon";
+import { RenameIcon } from "@/ui/icons/RenameIcon";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -20,7 +23,6 @@ import {
   Dialog,
   DialogClose,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -28,29 +30,27 @@ import {
 } from "@/ui/kit/dialog";
 import { Field, FieldError, FieldLabel } from "@/ui/kit/field";
 import { Input } from "@/ui/kit/input";
-import { destructiveIconButtonClass, iconButtonClass } from "@/ui/icon-button";
-import { IconTooltip } from "@/ui/IconTooltip";
-import { DeleteIcon } from "@/ui/icons/DeleteIcon";
-import { DownloadIcon } from "@/ui/icons/DownloadIcon";
-import { RenameIcon } from "@/ui/icons/RenameIcon";
-import { VersionAddIcon } from "@/ui/icons/VersionAddIcon";
 import { messages } from "@/ui/messages";
 import { ReadOnlyExplanation } from "@/ui/read-only/ReadOnlyExplanation";
 import { explainInstead, useReadOnlyExplanation } from "@/ui/read-only/ReadOnlyProvider";
 import type { DocumentUseRow } from "./document-row-data";
-import { InUseDialogContent } from "./InUseDialog";
-import { UploadForm } from "./UploadForm";
+import { InUseDialogContent } from "./InUseDialogContent";
+import { useIconTrigger } from "./use-icon-trigger";
 
-/** The actions on one document, bound to it. */
+const t = messages.documents;
+const ICON_SIZE_CLASS = "size-5";
+
+/** The actions on a document, each taking the document it acts on first. */
 export type DocumentActionHandlers = {
-  addVersion: (form: FormData) => Promise<DocumentUploadOutcome>;
+  addVersion: (documentId: string, form: FormData) => Promise<DocumentUploadOutcome>;
   /** Whether the title was taken. */
-  rename: (title: string) => Promise<boolean>;
+  rename: (documentId: string, title: string) => Promise<boolean>;
   /** Resolves with why nothing was deleted, or null. */
-  delete: () => Promise<DocumentDeleteFailure | null>;
+  delete: (documentId: string) => Promise<DocumentDeleteFailure | null>;
 };
 
 export type DocumentRowActionsProps = {
+  documentId: string;
   title: string;
   /** Where the chosen version is saved from. */
   downloadHref: string;
@@ -61,11 +61,9 @@ export type DocumentRowActionsProps = {
   actions: Pick<DocumentActionHandlers, "rename" | "delete">;
 };
 
-const t = messages.documents;
-const iconSize = "size-5";
-
 /** Download, rename and delete, as icon buttons. */
 export function DocumentRowActions({
+  documentId,
   title,
   downloadHref,
   versionCount,
@@ -78,14 +76,15 @@ export function DocumentRowActions({
     <div className="flex flex-col items-end gap-1">
       <div className="flex items-center gap-1">
         <IconTooltip label={t.actions.download}>
-          <Button asChild variant="ghost" size="icon" className={iconButtonClass}>
+          <Button asChild variant="ghost" size="icon" className={ICON_BUTTON_CLASS}>
             <a href={downloadHref} aria-label={t.actions.label(t.actions.download, title)}>
-              <DownloadIcon className={iconSize} />
+              <DownloadIcon className={ICON_SIZE_CLASS} />
             </a>
           </Button>
         </IconTooltip>
-        <RenameDialog title={title} rename={actions.rename} />
+        <RenameDialog documentId={documentId} title={title} rename={actions.rename} />
         <DeleteDialog
+          documentId={documentId}
           title={title}
           versionCount={versionCount}
           uses={uses}
@@ -93,7 +92,7 @@ export function DocumentRowActions({
           onFailure={setFailure}
         />
       </div>
-      {failure && (
+      {failure !== null && (
         <p role="alert" className="text-sm text-destructive">
           {failure}
         </p>
@@ -102,96 +101,49 @@ export function DocumentRowActions({
   );
 }
 
-/** An icon trigger's props: disabled until hydration, which its handler needs, yet keeping its look. */
-function useIconTrigger(className = iconButtonClass) {
-  const hydrated = useHydrated();
-  return { disabled: !hydrated, className: cn(className, !hydrated && awaitingHydrationClass) };
-}
-
-/** Adds a version through the upload form, as an icon button. */
-export function AddVersionDialog({
-  title,
-  addVersion,
-}: {
-  title: string;
-  addVersion: DocumentActionHandlers["addVersion"];
-}) {
-  const [open, setOpen] = useState(false);
-  const trigger = useIconTrigger();
-  const explanation = useReadOnlyExplanation();
-
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <ReadOnlyExplanation explanation={explanation} align="end">
-        <IconTooltip label={t.actions.addVersion}>
-          <DialogTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t.actions.label(t.actions.addVersion, title)}
-              onClick={(event) => explainInstead(event, explanation)}
-              {...trigger}
-            >
-              <VersionAddIcon className={iconSize} />
-            </Button>
-          </DialogTrigger>
-        </IconTooltip>
-      </ReadOnlyExplanation>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{t.versionDialog.title(title)}</DialogTitle>
-          <DialogDescription>{t.versionDialog.description}</DialogDescription>
-        </DialogHeader>
-        <UploadForm submit={addVersion} onStored={() => setOpen(false)} withDetails={false} />
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function RenameDialog({
-  title,
-  rename,
-}: {
+type RenameDialogProps = {
+  documentId: string;
   title: string;
   rename: DocumentActionHandlers["rename"];
-}) {
+};
+
+function RenameDialog({ documentId, title, rename }: RenameDialogProps) {
   const id = useId();
-  const trigger = useIconTrigger();
-  const [open, setOpen] = useState(false);
-  const [rejected, setRejected] = useState(false);
-  const [saving, startSaving] = useTransition();
+  const triggerProps = useIconTrigger();
+  const [isOpen, setIsOpen] = useState(false);
+  const [isRejected, setIsRejected] = useState(false);
+  const [isSaving, startSaving] = useTransition();
   const explanation = useReadOnlyExplanation();
 
-  function save(event: FormEvent<HTMLFormElement>) {
+  function handleOpenChange(isOpening: boolean) {
+    setIsOpen(isOpening);
+    setIsRejected(false);
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const entered = documentTitleSchema.safeParse(
+    const enteredTitle = documentTitleSchema.safeParse(
       new FormData(event.currentTarget).get(documentFormField.title),
     );
-    if (!entered.success) {
-      setRejected(true);
+    if (!enteredTitle.success) {
+      setIsRejected(true);
       return;
     }
     startSaving(async () => {
       try {
-        const renamed = await rename(entered.data);
-        setRejected(!renamed);
-        if (renamed) {
-          setOpen(false);
+        const isRenamed = await rename(documentId, enteredTitle.data);
+        setIsRejected(!isRenamed);
+        if (isRenamed) {
+          setIsOpen(false);
         }
       } catch {
-        setRejected(true);
+        setIsRejected(true);
       }
     });
   }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        setRejected(false);
-      }}
-    >
+    <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <ReadOnlyExplanation explanation={explanation} align="end">
         <IconTooltip label={t.actions.rename}>
           <DialogTrigger asChild>
@@ -200,9 +152,9 @@ function RenameDialog({
               size="icon"
               aria-label={t.actions.label(t.actions.rename, title)}
               onClick={(event) => explainInstead(event, explanation)}
-              {...trigger}
+              {...triggerProps}
             >
-              <RenameIcon className={iconSize} />
+              <RenameIcon className={ICON_SIZE_CLASS} />
             </Button>
           </DialogTrigger>
         </IconTooltip>
@@ -211,27 +163,27 @@ function RenameDialog({
         <DialogHeader>
           <DialogTitle>{t.renameDialog.title}</DialogTitle>
         </DialogHeader>
-        <form noValidate onSubmit={save} className="flex flex-col gap-4">
-          <Field data-invalid={rejected}>
+        <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <Field data-invalid={isRejected}>
             <FieldLabel htmlFor={`${id}-title`}>{t.form.title}</FieldLabel>
             <Input
               id={`${id}-title`}
               name={documentFormField.title}
               defaultValue={title}
               maxLength={200}
-              aria-invalid={rejected}
-              aria-describedby={rejected ? `${id}-error` : undefined}
+              aria-invalid={isRejected}
+              aria-describedby={isRejected ? `${id}-error` : undefined}
             />
-            {rejected && <FieldError id={`${id}-error`}>{t.renameDialog.rejected}</FieldError>}
+            {isRejected && <FieldError id={`${id}-error`}>{t.renameDialog.rejected}</FieldError>}
           </Field>
           <DialogFooter>
             <DialogClose asChild>
-              <Button type="button" variant="outline" disabled={saving}>
+              <Button type="button" variant="outline" disabled={isSaving}>
                 {t.renameDialog.cancel}
               </Button>
             </DialogClose>
-            <Button type="submit" disabled={saving}>
-              {saving ? t.renameDialog.saving : t.renameDialog.submit}
+            <Button type="submit" disabled={isSaving}>
+              {isSaving ? t.renameDialog.saving : t.renameDialog.submit}
             </Button>
           </DialogFooter>
         </form>
@@ -240,41 +192,56 @@ function RenameDialog({
   );
 }
 
-function DeleteDialog({
-  title,
-  versionCount,
-  uses,
-  remove,
-  onFailure,
-}: {
+type DeleteDialogProps = {
+  documentId: string;
   title: string;
   versionCount: number | null;
   uses: readonly DocumentUseRow[];
   remove: DocumentActionHandlers["delete"];
   onFailure: (message: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const trigger = useIconTrigger(destructiveIconButtonClass);
-  const [deleting, startDeleting] = useTransition();
+};
+
+function DeleteDialog({
+  documentId,
+  title,
+  versionCount,
+  uses,
+  remove,
+  onFailure,
+}: DeleteDialogProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const triggerProps = useIconTrigger(DESTRUCTIVE_ICON_BUTTON_CLASS);
+  const [isDeleting, startDeleting] = useTransition();
   const explanation = useReadOnlyExplanation();
 
   // The dialog stays open until the deletion settles.
-  function confirm() {
+  function handleConfirmDelete() {
     startDeleting(async () => {
       try {
-        const refused = await remove();
-        if (refused === DocumentDeleteFailure.InUse) {
+        const refusal = await remove(documentId);
+        if (refusal === DocumentDeleteFailure.InUse) {
           onFailure(t.actions.inUse);
         }
       } catch {
         onFailure(t.actions.failed);
       }
-      setOpen(false);
+      setIsOpen(false);
     });
   }
 
+  function handleClose() {
+    setIsOpen(false);
+  }
+
+  // A click outside cancels, as Cancel does, unless the deletion is under way.
+  function handleOverlayClick() {
+    if (!isDeleting) {
+      setIsOpen(false);
+    }
+  }
+
   return (
-    <AlertDialog open={open} onOpenChange={setOpen}>
+    <AlertDialog open={isOpen} onOpenChange={setIsOpen}>
       <ReadOnlyExplanation explanation={explanation} align="end">
         <IconTooltip label={t.actions.delete}>
           <AlertDialogTrigger asChild>
@@ -283,24 +250,17 @@ function DeleteDialog({
               size="icon"
               aria-label={t.actions.label(t.actions.delete, title)}
               onClick={(event) => explainInstead(event, explanation)}
-              {...trigger}
+              {...triggerProps}
             >
-              <DeleteIcon className={iconSize} />
+              <DeleteIcon className={ICON_SIZE_CLASS} />
             </Button>
           </AlertDialogTrigger>
         </IconTooltip>
       </ReadOnlyExplanation>
       {uses.length > 0 ? (
-        <InUseDialogContent title={title} uses={uses} onClose={() => setOpen(false)} />
+        <InUseDialogContent title={title} uses={uses} onClose={handleClose} />
       ) : (
-        <AlertDialogContent
-          // A click outside cancels, as Cancel does, unless the deletion is under way.
-          onOverlayClick={() => {
-            if (!deleting) {
-              setOpen(false);
-            }
-          }}
-        >
+        <AlertDialogContent onOverlayClick={handleOverlayClick}>
           <AlertDialogHeader>
             <AlertDialogTitle>{t.deleteDialog.title}</AlertDialogTitle>
             <AlertDialogDescription>
@@ -309,8 +269,8 @@ function DeleteDialog({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t.deleteDialog.cancel}</AlertDialogCancel>
-            <Button variant="destructive" disabled={deleting} onClick={confirm}>
-              {deleting ? t.deleteDialog.deleting : t.deleteDialog.confirm}
+            <Button variant="destructive" disabled={isDeleting} onClick={handleConfirmDelete}>
+              {isDeleting ? t.deleteDialog.deleting : t.deleteDialog.confirm}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -1,37 +1,37 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
-import { statusTransition } from "@/domain/application/rules";
+import { buildStatusTransition } from "@/domain/application/rules";
 import { type CreateApplicationInput, createApplicationSchema } from "@/domain/application/schema";
 import type { NewDocumentVersion } from "@/domain/document/model";
 import { InMemoryApplicationRepository } from "@/test/in-memory-application.repository";
 import { InMemoryDocumentRepository } from "@/test/in-memory-document.repository";
 import { CreateRefusal, createTrackerServer, ToolName } from "./tracker-server";
 
-const owner = "00000000-0000-4000-8000-00000000000a";
-const someoneElse = "00000000-0000-4000-8000-00000000000b";
+const OWNER = "00000000-0000-4000-8000-00000000000a";
+const SOMEONE_ELSE = "00000000-0000-4000-8000-00000000000b";
 
 // UTC+14: noon UTC is already the next day there.
-const ownerZone = "Pacific/Kiritimati";
+const OWNER_ZONE = "Pacific/Kiritimati";
 const firstDay = new Date("2026-09-01T12:00:00Z");
-const firstDayThere = "2026-09-02";
+const FIRST_DAY_THERE = "2026-09-02";
 const laterDay = new Date("2026-09-15T12:00:00Z");
-const laterDayThere = "2026-09-16";
+const LATER_DAY_THERE = "2026-09-16";
 
 function aVersion(fileName: string): NewDocumentVersion {
   return { fileName, format: "pdf", sizeBytes: 1024, label: null, storageKey: `key/${fileName}` };
 }
 
-async function connectedTracker() {
+async function connectTracker() {
   let now = firstDay;
-  const clock = () => now;
-  const documents = new InMemoryDocumentRepository(clock);
-  const applications = new InMemoryApplicationRepository(clock, (userId, versionId) =>
+  const getNow = () => now;
+  const documents = new InMemoryDocumentRepository(getNow);
+  const applications = new InMemoryApplicationRepository(getNow, (userId, versionId) =>
     documents.findVersion(userId, versionId),
   );
   const server = createTrackerServer({
-    userId: owner,
-    timeZone: ownerZone,
+    userId: OWNER,
+    timeZone: OWNER_ZONE,
     applications,
     documents,
   });
@@ -39,7 +39,7 @@ async function connectedTracker() {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
 
-  async function call(name: string, args: Record<string, unknown> = {}) {
+  async function callTool(name: string, args: Record<string, unknown> = {}) {
     const result = await client.callTool({ name, arguments: args });
     const [content] = result.content as { type: string; text: string }[];
     return {
@@ -48,14 +48,14 @@ async function connectedTracker() {
     };
   }
 
-  async function stored(userId: string, input: CreateApplicationInput) {
+  async function storeApplication(userId: string, input: CreateApplicationInput) {
     return applications.create(userId, createApplicationSchema.parse(input));
   }
 
   return {
     client,
-    call,
-    stored,
+    call: callTool,
+    stored: storeApplication,
     applications,
     documents,
     setNow: (instant: Date) => {
@@ -66,7 +66,7 @@ async function connectedTracker() {
 
 describe("the tool list", () => {
   it("offers the four tools, only one of which writes", async () => {
-    const tracker = await connectedTracker();
+    const tracker = await connectTracker();
 
     const { tools } = await tracker.client.listTools();
 
@@ -81,17 +81,17 @@ describe("the tool list", () => {
 
 describe("the applications tool", () => {
   it("returns every application of the owner, archived ones too, unknown fields left out", async () => {
-    const tracker = await connectedTracker();
-    const initech = await tracker.stored(owner, {
+    const tracker = await connectTracker();
+    const initech = await tracker.stored(OWNER, {
       companyName: "Initech",
       positionTitle: "Platform Engineer",
       status: "applied",
       appliedAt: firstDay,
       workMode: "remote",
     });
-    const globex = await tracker.stored(owner, { companyName: "Globex", positionTitle: "SRE" });
-    await tracker.applications.archive(owner, globex.id, laterDay);
-    await tracker.stored(someoneElse, { companyName: "Hooli", positionTitle: "Engineer" });
+    const globex = await tracker.stored(OWNER, { companyName: "Globex", positionTitle: "SRE" });
+    await tracker.applications.archive(OWNER, globex.id, laterDay);
+    await tracker.stored(SOMEONE_ELSE, { companyName: "Hooli", positionTitle: "Engineer" });
 
     const { isError, value } = await tracker.call(ToolName.ListApplications);
 
@@ -105,8 +105,8 @@ describe("the applications tool", () => {
           status: "draft",
           channel: "direct",
         },
-        statusChangedAt: firstDayThere,
-        archivedAt: laterDayThere,
+        statusChangedAt: FIRST_DAY_THERE,
+        archivedAt: LATER_DAY_THERE,
       },
       {
         id: initech.id,
@@ -114,22 +114,22 @@ describe("the applications tool", () => {
           companyName: "Initech",
           positionTitle: "Platform Engineer",
           status: "applied",
-          appliedAt: firstDayThere,
+          appliedAt: FIRST_DAY_THERE,
           workMode: "remote",
           channel: "direct",
         },
-        statusChangedAt: firstDayThere,
+        statusChangedAt: FIRST_DAY_THERE,
       },
     ]);
   });
 
   it("filters by company name, ignoring case, accents and punctuation", async () => {
-    const tracker = await connectedTracker();
-    const zurich = await tracker.stored(owner, {
+    const tracker = await connectTracker();
+    const zurich = await tracker.stored(OWNER, {
       companyName: "Zürich Versicherung",
       positionTitle: "Backend Developer",
     });
-    await tracker.stored(owner, { companyName: "Initech", positionTitle: "Zurich office lead" });
+    await tracker.stored(OWNER, { companyName: "Initech", positionTitle: "Zurich office lead" });
 
     const { value } = await tracker.call(ToolName.ListApplications, { company: "ZURICH" });
 
@@ -139,19 +139,19 @@ describe("the applications tool", () => {
 
 describe("the one-application tool", () => {
   it("returns every field, the status history and the document versions sent", async () => {
-    const tracker = await connectedTracker();
+    const tracker = await connectTracker();
     const cv = await tracker.documents.create(
-      owner,
+      OWNER,
       { type: "cv", title: "CV", language: "en" },
       aVersion("cv-v1.pdf"),
     );
     tracker.setNow(laterDay);
-    const sentVersion = await tracker.documents.addVersion(owner, cv.id, {
+    const sentVersion = await tracker.documents.addVersion(OWNER, cv.id, {
       ...aVersion("cv-v2.pdf"),
       label: "backend-heavy",
     });
     tracker.setNow(firstDay);
-    const created = await tracker.stored(owner, {
+    const created = await tracker.stored(OWNER, {
       companyName: "Initech",
       positionTitle: "Platform Engineer",
       status: "applied",
@@ -161,9 +161,9 @@ describe("the one-application tool", () => {
       salary: { advertised: { min: 75_000, max: 90_000 }, currency: "EUR", period: "year" },
       contact: { name: "Jane Doe", email: "jane@example.com" },
     });
-    await tracker.applications.replaceAttachedVersions(owner, created.id, [sentVersion?.id ?? ""]);
-    const moved = statusTransition(created, "interview", laterDay);
-    await tracker.applications.recordStatusTransition(owner, "applied", moved);
+    await tracker.applications.replaceAttachedVersions(OWNER, created.id, [sentVersion?.id ?? ""]);
+    const moved = buildStatusTransition(created, "interview", laterDay);
+    await tracker.applications.recordStatusTransition(OWNER, "applied", moved);
 
     const { isError, value } = await tracker.call(ToolName.GetApplication, { id: created.id });
 
@@ -175,17 +175,17 @@ describe("the one-application tool", () => {
         positionTitle: "Platform Engineer",
         seniority: "senior",
         status: "interview",
-        appliedAt: firstDayThere,
+        appliedAt: FIRST_DAY_THERE,
         channel: "direct",
         notes: "Go and Kubernetes.",
         salary: { advertised: { min: 75_000, max: 90_000 }, currency: "EUR", period: "year" },
         contact: { name: "Jane Doe", email: "jane@example.com" },
       },
-      statusChangedAt: laterDayThere,
-      lastContactAt: laterDayThere,
+      statusChangedAt: LATER_DAY_THERE,
+      lastContactAt: LATER_DAY_THERE,
       statusHistory: [
-        { status: "applied", occurredAt: firstDayThere },
-        { status: "interview", occurredAt: laterDayThere },
+        { status: "applied", occurredAt: FIRST_DAY_THERE },
+        { status: "interview", occurredAt: LATER_DAY_THERE },
       ],
       documentsSent: [
         {
@@ -196,15 +196,15 @@ describe("the one-application tool", () => {
           language: "en",
           fileName: "cv-v2.pdf",
           label: "backend-heavy",
-          uploadedAt: laterDayThere,
+          uploadedAt: LATER_DAY_THERE,
         },
       ],
     });
   });
 
   it("says so when the owner has no application with the id", async () => {
-    const tracker = await connectedTracker();
-    const others = await tracker.stored(someoneElse, {
+    const tracker = await connectTracker();
+    const others = await tracker.stored(SOMEONE_ELSE, {
       companyName: "Hooli",
       positionTitle: "Dev",
     });
@@ -217,25 +217,25 @@ describe("the one-application tool", () => {
 
 describe("the documents tool", () => {
   it("returns the owner's documents by type, each with its versions newest first", async () => {
-    const tracker = await connectedTracker();
+    const tracker = await connectTracker();
     const letter = await tracker.documents.create(
-      owner,
+      OWNER,
       { type: "cover_letter", title: "Letter, Initech", language: null },
       aVersion("letter.pdf"),
     );
     const cv = await tracker.documents.create(
-      owner,
+      OWNER,
       { type: "cv", title: "CV", language: "de" },
       aVersion("lebenslauf-v1.pdf"),
     );
     tracker.setNow(laterDay);
-    const newest = await tracker.documents.addVersion(owner, cv.id, {
+    const newest = await tracker.documents.addVersion(OWNER, cv.id, {
       ...aVersion("lebenslauf-v2.docx"),
       format: "docx",
       label: "short",
     });
     await tracker.documents.create(
-      someoneElse,
+      SOMEONE_ELSE,
       { type: "cv", title: "Not mine", language: "en" },
       aVersion("other.pdf"),
     );
@@ -254,13 +254,13 @@ describe("the documents tool", () => {
             fileName: "lebenslauf-v2.docx",
             format: "docx",
             label: "short",
-            uploadedAt: laterDayThere,
+            uploadedAt: LATER_DAY_THERE,
           },
           {
             id: cv.versions[0]?.id,
             fileName: "lebenslauf-v1.pdf",
             format: "pdf",
-            uploadedAt: firstDayThere,
+            uploadedAt: FIRST_DAY_THERE,
           },
         ],
       },
@@ -273,7 +273,7 @@ describe("the documents tool", () => {
             id: letter.versions[0]?.id,
             fileName: "letter.pdf",
             format: "pdf",
-            uploadedAt: firstDayThere,
+            uploadedAt: FIRST_DAY_THERE,
           },
         ],
       },
@@ -296,14 +296,14 @@ describe("the create tool", () => {
   };
 
   it("stores the application and returns it in the shape it was sent in", async () => {
-    const tracker = await connectedTracker();
+    const tracker = await connectTracker();
 
     const { isError, value } = await tracker.call(ToolName.CreateApplication, {
       application: sent,
     });
 
     expect(isError).toBe(false);
-    const [stored] = await tracker.applications.listActive(owner);
+    const [stored] = await tracker.applications.listActive(OWNER);
     expect(stored).toMatchObject({
       companyName: "Initech",
       status: "applied",
@@ -315,12 +315,12 @@ describe("the create tool", () => {
     expect(value).toEqual({
       id: stored?.id,
       application: { ...sent, channel: "direct" },
-      statusChangedAt: firstDayThere,
+      statusChangedAt: FIRST_DAY_THERE,
     });
   });
 
   it("accepts the application object another tool returned", async () => {
-    const tracker = await connectedTracker();
+    const tracker = await connectTracker();
     await tracker.call(ToolName.CreateApplication, { application: sent });
     const [listed] = (await tracker.call(ToolName.ListApplications)).value as {
       application: Record<string, unknown>;
@@ -335,12 +335,12 @@ describe("the create tool", () => {
   });
 
   it("refuses, returning what exists, when the company has been applied to, archived or not", async () => {
-    const tracker = await connectedTracker();
-    const earlier = await tracker.stored(owner, {
+    const tracker = await connectTracker();
+    const earlier = await tracker.stored(OWNER, {
       companyName: "Initech GmbH",
       positionTitle: "Backend Developer",
     });
-    await tracker.applications.archive(owner, earlier.id, laterDay);
+    await tracker.applications.archive(OWNER, earlier.id, laterDay);
 
     const { isError, value } = await tracker.call(ToolName.CreateApplication, {
       application: { ...sent, companyName: "initech  GmbH." },
@@ -349,14 +349,14 @@ describe("the create tool", () => {
     expect(isError).toBe(true);
     expect(value).toEqual({
       refusal: CreateRefusal.Duplicate,
-      existing: [expect.objectContaining({ id: earlier.id, archivedAt: laterDayThere })],
+      existing: [expect.objectContaining({ id: earlier.id, archivedAt: LATER_DAY_THERE })],
     });
-    expect(await tracker.applications.listWithStatusHistory(owner)).toHaveLength(1);
+    expect(await tracker.applications.listWithStatusHistory(OWNER)).toHaveLength(1);
   });
 
   it("does not count another user's application to the company", async () => {
-    const tracker = await connectedTracker();
-    await tracker.stored(someoneElse, { companyName: "Initech", positionTitle: "Engineer" });
+    const tracker = await connectTracker();
+    await tracker.stored(SOMEONE_ELSE, { companyName: "Initech", positionTitle: "Engineer" });
 
     const { isError } = await tracker.call(ToolName.CreateApplication, { application: sent });
 
@@ -364,7 +364,7 @@ describe("the create tool", () => {
   });
 
   it("refuses what the form would refuse, naming every problem", async () => {
-    const tracker = await connectedTracker();
+    const tracker = await connectTracker();
 
     const { isError, value } = await tracker.call(ToolName.CreateApplication, {
       application: {
@@ -387,6 +387,6 @@ describe("the create tool", () => {
       ],
       unknownKeys: ["id"],
     });
-    expect(await tracker.applications.listWithStatusHistory(owner)).toEqual([]);
+    expect(await tracker.applications.listWithStatusHistory(OWNER)).toEqual([]);
   });
 });

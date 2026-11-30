@@ -29,7 +29,7 @@ export class InMemoryDocumentRepository implements DocumentRepository {
   }
 
   find(userId: string, id: string): Promise<Document | null> {
-    const entry = this.entry(userId, id);
+    const entry = this.findEntry(userId, id);
     return Promise.resolve(entry ? structuredClone(entry.document) : null);
   }
 
@@ -43,7 +43,7 @@ export class InMemoryDocumentRepository implements DocumentRepository {
 
   create(userId: string, details: DocumentDetails, version: NewDocumentVersion): Promise<Document> {
     const id = randomUUID();
-    const document: Document = { ...details, id, versions: [this.version(id, version)] };
+    const document: Document = { ...details, id, versions: [this.buildStoredVersion(id, version)] };
     this.stored.push({ userId, document });
     return Promise.resolve(structuredClone(document));
   }
@@ -53,17 +53,17 @@ export class InMemoryDocumentRepository implements DocumentRepository {
     documentId: string,
     version: NewDocumentVersion,
   ): Promise<DocumentVersion | null> {
-    const entry = this.entry(userId, documentId);
+    const entry = this.findEntry(userId, documentId);
     if (!entry) {
       return Promise.resolve(null);
     }
-    const added = this.version(documentId, version);
+    const added = this.buildStoredVersion(documentId, version);
     entry.document = { ...entry.document, versions: [added, ...entry.document.versions] };
     return Promise.resolve(structuredClone(added));
   }
 
   rename(userId: string, id: string, title: string): Promise<boolean> {
-    const entry = this.entry(userId, id);
+    const entry = this.findEntry(userId, id);
     if (entry) {
       entry.document = { ...entry.document, title };
     }
@@ -71,7 +71,7 @@ export class InMemoryDocumentRepository implements DocumentRepository {
   }
 
   delete(userId: string, id: string): Promise<StorageKey[] | null> {
-    const entry = this.entry(userId, id);
+    const entry = this.findEntry(userId, id);
     if (!entry) {
       return Promise.resolve([]);
     }
@@ -84,15 +84,15 @@ export class InMemoryDocumentRepository implements DocumentRepository {
   }
 
   /** Every stored document with its owner, for assertions on what was written. */
-  all(): Stored[] {
+  listAllStored(): Stored[] {
     return structuredClone(this.stored);
   }
 
-  private entry(userId: string, id: string): Stored | undefined {
+  private findEntry(userId: string, id: string): Stored | undefined {
     return this.stored.find((entry) => entry.userId === userId && entry.document.id === id);
   }
 
-  private version(documentId: string, version: NewDocumentVersion): DocumentVersion {
+  private buildStoredVersion(documentId: string, version: NewDocumentVersion): DocumentVersion {
     return { ...version, id: randomUUID(), documentId, uploadedAt: this.now() };
   }
 }

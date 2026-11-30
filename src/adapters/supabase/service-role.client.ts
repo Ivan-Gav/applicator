@@ -4,7 +4,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./database.types";
-import { supabaseUrl } from "./env";
+import { getSupabaseUrl } from "./env";
 
 export function createServiceRoleClient() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -13,7 +13,7 @@ export function createServiceRoleClient() {
       "SUPABASE_SERVICE_ROLE_KEY is not set; it is needed for the E2E setup and the maintenance script only.",
     );
   }
-  return createClient<Database>(supabaseUrl(), key, {
+  return createClient<Database>(getSupabaseUrl(), key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }

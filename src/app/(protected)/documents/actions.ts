@@ -2,14 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
-import { documentRepositoryForRequest } from "@/adapters/supabase/document.repository";
-import { documentStorageForRequest } from "@/adapters/supabase/document.storage";
+import { createDocumentRepositoryForRequest } from "@/adapters/supabase/document.repository";
+import { createDocumentStorageForRequest } from "@/adapters/supabase/document.storage";
 import { requireWriter } from "@/app/auth/_utils/require-writer";
 import { routes } from "@/app/routes";
 import {
   checkFileContent,
   type DocumentFormat,
-  fileContentCheckBytes,
+  FILE_CONTENT_CHECK_BYTES,
   formatDetails,
 } from "@/domain/document/format";
 import {
@@ -30,7 +30,7 @@ import type { DocumentStorage, StorageKey } from "@/domain/document/storage";
 
 const stored: DocumentUploadOutcome = { failure: null };
 
-function refused(failure: DocumentUploadFailure): { failure: DocumentUploadFailure } {
+function toRefusal(failure: DocumentUploadFailure): { failure: DocumentUploadFailure } {
   return { failure };
 }
 
@@ -39,11 +39,11 @@ type CheckedFile =
   | { ok: false; failure: DocumentUploadFailure };
 
 /** The file of an upload form, if it passes the checks, or why it does not. */
-async function checkedFile(entry: FormDataEntryValue | null): Promise<CheckedFile> {
+async function checkUploadedFile(entry: FormDataEntryValue | null): Promise<CheckedFile> {
   if (!(entry instanceof File)) {
     return { ok: false, failure: DocumentUploadFailure.Invalid };
   }
-  const leadingBytes = new Uint8Array(await entry.slice(0, fileContentCheckBytes).arrayBuffer());
+  const leadingBytes = new Uint8Array(await entry.slice(0, FILE_CONTENT_CHECK_BYTES).arrayBuffer());
   const check = checkFileContent(entry.name, entry.size, leadingBytes);
   return check.ok ? { ok: true, file: entry, format: check.format } : check;
 }
@@ -99,24 +99,24 @@ function revalidateDocuments() {
 /** Stores a new document with the uploaded file as its first version, and resolves with its id. */
 export async function uploadDocument(form: FormData): Promise<NewDocumentOutcome> {
   const user = await requireWriter();
-  const f = documentFormField;
+  const formField = documentFormField;
   const details = documentDetailsSchema.safeParse({
-    type: form.get(f.type),
-    title: form.get(f.title),
-    language: form.get(f.language),
+    type: form.get(formField.type),
+    title: form.get(formField.title),
+    language: form.get(formField.language),
   });
-  const label = versionLabelSchema.safeParse(form.get(f.label));
+  const label = versionLabelSchema.safeParse(form.get(formField.label));
   if (!details.success || !label.success) {
-    return refused(DocumentUploadFailure.Invalid);
+    return toRefusal(DocumentUploadFailure.Invalid);
   }
-  const upload = await checkedFile(form.get(f.file));
+  const upload = await checkUploadedFile(form.get(formField.file));
   if (!upload.ok) {
-    return refused(upload.failure);
+    return toRefusal(upload.failure);
   }
 
   const [repository, storage] = await Promise.all([
-    documentRepositoryForRequest(),
-    documentStorageForRequest(),
+    createDocumentRepositoryForRequest(),
+    createDocumentStorageForRequest(),
   ]);
   const documentId = await storeVersion(
     storage,
@@ -127,7 +127,7 @@ export async function uploadDocument(form: FormData): Promise<NewDocumentOutcome
   );
   revalidateDocuments();
   return documentId === null
-    ? refused(DocumentUploadFailure.Missing)
+    ? toRefusal(DocumentUploadFailure.Missing)
     : { failure: null, documentId };
 }
 
@@ -140,16 +140,16 @@ export async function addDocumentVersion(
   const id = documentIdSchema.safeParse(documentId);
   const label = versionLabelSchema.safeParse(form.get(documentFormField.label));
   if (!id.success || !label.success) {
-    return refused(DocumentUploadFailure.Invalid);
+    return toRefusal(DocumentUploadFailure.Invalid);
   }
-  const upload = await checkedFile(form.get(documentFormField.file));
+  const upload = await checkUploadedFile(form.get(documentFormField.file));
   if (!upload.ok) {
-    return refused(upload.failure);
+    return toRefusal(upload.failure);
   }
 
   const [repository, storage] = await Promise.all([
-    documentRepositoryForRequest(),
-    documentStorageForRequest(),
+    createDocumentRepositoryForRequest(),
+    createDocumentStorageForRequest(),
   ]);
   const added = await storeVersion(
     storage,
@@ -159,7 +159,7 @@ export async function addDocumentVersion(
     async (version) => (await repository.addVersion(user.id, id.data, version))?.documentId ?? null,
   );
   revalidateDocuments();
-  return added === null ? refused(DocumentUploadFailure.Missing) : stored;
+  return added === null ? toRefusal(DocumentUploadFailure.Missing) : stored;
 }
 
 /** Whether the title was valid and the document still there to take it. */
@@ -170,10 +170,10 @@ export async function renameDocument(documentId: unknown, title: unknown): Promi
   if (!id.success || !parsed.success) {
     return false;
   }
-  const repository = await documentRepositoryForRequest();
-  const renamed = await repository.rename(user.id, id.data, parsed.data);
+  const repository = await createDocumentRepositoryForRequest();
+  const isRenamed = await repository.rename(user.id, id.data, parsed.data);
   revalidateDocuments();
-  return renamed;
+  return isRenamed;
 }
 
 /**
@@ -189,8 +189,8 @@ export async function deleteDocument(documentId: unknown): Promise<DocumentDelet
     return null;
   }
   const [repository, storage] = await Promise.all([
-    documentRepositoryForRequest(),
-    documentStorageForRequest(),
+    createDocumentRepositoryForRequest(),
+    createDocumentStorageForRequest(),
   ]);
   const keys = await repository.delete(user.id, id.data);
   revalidateDocuments();

@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { ApplicationJsonReading } from "@/domain/application/json";
-import { applicationFormValues, formValuesFromJson } from "./application-form-values";
+import { toApplicationFormValues, jsonReadingToFormValues } from "./application-form-values";
 
-function reading(overrides: Partial<ApplicationJsonReading>): ApplicationJsonReading {
+function buildReading(overrides: Partial<ApplicationJsonReading>): ApplicationJsonReading {
   return { values: {}, rejected: [], unknownKeys: [], ...overrides };
 }
 
-describe("formValuesFromJson", () => {
-  const blank = applicationFormValues();
+describe("jsonReadingToFormValues", () => {
+  const blank = toApplicationFormValues();
 
   it("is a new form with each accepted value in its field", () => {
-    const filled = formValuesFromJson(
-      reading({
+    const filled = jsonReadingToFormValues(
+      buildReading({
         values: {
           companyName: "Initech",
           workMode: "remote",
@@ -31,14 +31,14 @@ describe("formValuesFromJson", () => {
   });
 
   it("starts the applied day at midnight in this runtime's time zone", () => {
-    const filled = formValuesFromJson(reading({ values: { appliedAt: "2026-09-01" } }));
+    const filled = jsonReadingToFormValues(buildReading({ values: { appliedAt: "2026-09-01" } }));
 
     expect(filled.appliedAt).toEqual(new Date(2026, 8, 1));
   });
 
   it("leaves a field whose value was rejected as a new form starts it", () => {
-    const filled = formValuesFromJson(
-      reading({
+    const filled = jsonReadingToFormValues(
+      buildReading({
         values: { companyName: "Initech" },
         rejected: [
           { field: "workMode", value: "Full-time" },
@@ -52,8 +52,8 @@ describe("formValuesFromJson", () => {
   });
 
   it("leaves a rejected currency empty rather than at the default", () => {
-    const filled = formValuesFromJson(
-      reading({ rejected: [{ field: "salary.currency", value: "$" }] }),
+    const filled = jsonReadingToFormValues(
+      buildReading({ rejected: [{ field: "salary.currency", value: "$" }] }),
     );
 
     expect(filled.salary?.currency).toBe("");

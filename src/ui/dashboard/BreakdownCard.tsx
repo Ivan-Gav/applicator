@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { type Breakdown, type BreakdownRow, cappedRows } from "@/domain/application/dashboard";
+import { type Breakdown, type BreakdownRow, capRows } from "@/domain/application/dashboard";
 import { cn } from "@/lib/utils";
 import { messages } from "@/ui/messages";
-import { DashboardCard, Figure } from "./DashboardCard";
+import { DashboardCard } from "./DashboardCard";
+import { Figure } from "./Figure";
 import palette from "./palette.module.css";
 
 const t = messages.dashboard.breakdown;
@@ -16,11 +17,11 @@ export type BreakdownCardProps = {
   breakdown: Breakdown;
   /** Applications sent in the period, which shares are of. */
   sent: number;
-  showsShares: boolean;
+  shouldShowShares: boolean;
   /** Lists this many values, then the rest summed, until shown all. Without it, every value. */
   cap?: number;
   /** Rows in two columns, for a card as wide as the page. */
-  twoColumns?: boolean;
+  hasTwoColumns?: boolean;
 };
 
 export function BreakdownCard({
@@ -28,89 +29,93 @@ export function BreakdownCard({
   word,
   breakdown,
   sent,
-  showsShares,
+  shouldShowShares,
   cap,
-  twoColumns = false,
+  hasTwoColumns = false,
 }: BreakdownCardProps) {
-  const [expanded, setExpanded] = useState(false);
-  const capped =
-    cap === undefined ? { shown: breakdown.rows, other: null } : cappedRows(breakdown, cap, sent);
-  const shown = expanded ? { shown: breakdown.rows, other: null } : capped;
-  const bar = (count: number) => Math.max(2, (count / Math.max(1, breakdown.largest)) * 100);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const { rows, distinct, largest, notSpecified } = breakdown;
+  const cappedView =
+    cap === undefined ? { shown: rows, other: null } : capRows(breakdown, cap, sent);
+  const { shown: shownRows, other } = isExpanded ? { shown: rows, other: null } : cappedView;
+
+  function getBarWidth(count: number): number {
+    return Math.max(2, (count / Math.max(1, largest)) * 100);
+  }
 
   return (
     <DashboardCard title={title} className="gap-3">
       <div className="pt-1 pb-1.5">
-        <Figure value={breakdown.distinct} word={word(breakdown.distinct)} />
+        <Figure value={distinct} word={word(distinct)} />
       </div>
-      {(breakdown.rows.length > 0 || breakdown.notSpecified) && (
-        <ul className={twoColumns ? "columns-[340px_2] gap-x-12" : "flex flex-col"}>
-          {shown.shown.map((row) => (
-            <Row key={row.label} row={row} width={bar(row.count)} showsShare={showsShares} />
+      {(rows.length > 0 || notSpecified !== null) && (
+        <ul className={hasTwoColumns ? "columns-[340px_2] gap-x-12" : "flex flex-col"}>
+          {shownRows.map((row) => (
+            <BreakdownBar
+              key={row.label}
+              row={row}
+              width={getBarWidth(row.count)}
+              shouldShowShare={shouldShowShares}
+            />
           ))}
-          {shown.other && (
-            <Row
-              row={{
-                label: t.otherCities(shown.other.values),
-                count: shown.other.count,
-                share: shown.other.share,
-              }}
-              width={bar(shown.other.count)}
-              showsShare={showsShares}
-              rest
+          {other !== null && (
+            <BreakdownBar
+              row={{ label: t.otherCities(other.values), count: other.count, share: other.share }}
+              width={getBarWidth(other.count)}
+              shouldShowShare={shouldShowShares}
+              isRest
             />
           )}
-          {breakdown.notSpecified && (
-            <Row
-              row={{ ...breakdown.notSpecified, label: t.notSpecified }}
-              width={bar(breakdown.notSpecified.count)}
-              showsShare={showsShares}
-              rest
+          {notSpecified !== null && (
+            <BreakdownBar
+              row={{ ...notSpecified, label: t.notSpecified }}
+              width={getBarWidth(notSpecified.count)}
+              shouldShowShare={shouldShowShares}
+              isRest
             />
           )}
         </ul>
       )}
-      {capped.other && (
+      {cappedView.other !== null && (
         <button
           type="button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
+          aria-expanded={isExpanded}
+          onClick={() => setIsExpanded(!isExpanded)}
           className="self-start rounded-xs py-0.5 text-[13px] font-semibold underline underline-offset-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          {expanded ? t.showFewer : t.showAll(breakdown.distinct)}
+          {isExpanded ? t.showFewer : t.showAll(distinct)}
         </button>
       )}
     </DashboardCard>
   );
 }
 
-function Row({
-  row,
-  width,
-  showsShare,
-  rest = false,
-}: {
+type BreakdownBarProps = {
   row: BreakdownRow;
   width: number;
-  showsShare: boolean;
+  shouldShowShare: boolean;
   /** "Other" or "Not specified": muted and hatched. */
-  rest?: boolean;
-}) {
+  isRest?: boolean;
+};
+
+function BreakdownBar({ row, width, shouldShowShare, isRest = false }: BreakdownBarProps) {
+  const { label, count, share } = row;
+
   return (
     <li
-      title={t.rowTitle(row.label, row.count)}
+      title={t.rowTitle(label, count)}
       className="mb-1 grid min-h-7 break-inside-avoid grid-cols-[minmax(0,128px)_minmax(0,1fr)_30px_40px] items-center gap-x-2.5"
     >
-      <span className={cn("truncate text-sm", rest && "text-muted-foreground")}>{row.label}</span>
+      <span className={cn("truncate text-sm", isRest && "text-muted-foreground")}>{label}</span>
       <span className="flex">
         <span
-          className={cn("h-2.5 rounded-r-[3px]", rest ? palette.hatched : "bg-(--series-sent)")}
+          className={cn("h-2.5 rounded-r-[3px]", isRest ? palette.hatched : "bg-(--series-sent)")}
           style={{ width: `${width}%` }}
         />
       </span>
-      <span className="text-right font-mono text-[13px]">{row.count}</span>
+      <span className="text-right font-mono text-[13px]">{count}</span>
       <span className="text-right font-mono text-xs text-muted-foreground">
-        {showsShare && row.share !== null ? messages.dashboard.summary.share(row.share) : null}
+        {shouldShowShare && share !== null ? messages.dashboard.summary.share(share) : null}
       </span>
     </li>
   );

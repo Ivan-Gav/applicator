@@ -13,24 +13,24 @@ export type HeroActionsProps = {
 };
 
 const t = messages.home;
-const heroButton = "h-12 gap-2.5 rounded-[3px] px-5.5 text-[15px] font-semibold";
+const HERO_BUTTON_CLASS = "h-12 gap-2.5 rounded-[3px] px-5.5 text-[15px] font-semibold";
 
 export function HeroActions({ enterDemo, repositoryHref }: HeroActionsProps) {
   // The server action itself, so the form also works before hydration.
-  const [failure, openDemo, opening] = useActionState<DemoEntryFailure | null>(enterDemo, null);
+  const [failure, openDemo, isOpening] = useActionState<DemoEntryFailure | null>(enterDemo, null);
 
   return (
     <div className="flex flex-col items-center gap-3">
       <div className="flex flex-wrap justify-center gap-3">
         <form action={openDemo}>
-          <Button type="submit" disabled={opening} className={heroButton}>
-            {opening ? t.openingDemo : t.openDemo}
+          <Button type="submit" disabled={isOpening} className={HERO_BUTTON_CLASS}>
+            {isOpening ? t.openingDemo : t.openDemo}
           </Button>
         </form>
         <Button
           asChild
           variant="outline"
-          className={`${heroButton} border-input bg-transparent dark:bg-transparent`}
+          className={`${HERO_BUTTON_CLASS} border-input bg-transparent dark:bg-transparent`}
         >
           <a href={repositoryHref}>
             <GithubIcon className="size-4.5" />
@@ -38,7 +38,7 @@ export function HeroActions({ enterDemo, repositoryHref }: HeroActionsProps) {
           </a>
         </Button>
       </div>
-      {failure && (
+      {failure !== null && (
         <p role="alert" className="text-sm text-destructive">
           {t.demoFailed[failure]}
         </p>

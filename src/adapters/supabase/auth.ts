@@ -19,9 +19,9 @@ import {
   SignInFailureReason,
 } from "@/domain/user/model";
 import {
-  authCookiePrefix,
+  AUTH_COOKIE_PREFIX,
   callbackParam,
-  oauthAuthorizationIdParam,
+  OAUTH_AUTHORIZATION_ID_PARAM,
   oauthAuthorizationIdPattern,
   supabaseErrorCode,
   userMetadataKey,
@@ -33,7 +33,7 @@ export type SignInCompletion = { ok: true } | { ok: false; reason: SignInFailure
 
 const succeeded: SignInCompletion = { ok: true };
 
-function failed(reason: SignInFailureReason): SignInCompletion {
+function toFailedCompletion(reason: SignInFailureReason): SignInCompletion {
   return { ok: false, reason };
 }
 
@@ -44,7 +44,7 @@ const retryAfterPattern = /after (\d+) seconds?/;
 // costs a round trip.
 const authCodePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function retryAfterSeconds(message: string): number | null {
+function readRetryAfterSeconds(message: string): number | null {
   const match = retryAfterPattern.exec(message);
   return match?.[1] === undefined ? null : Number(match[1]);
 }
@@ -72,7 +72,7 @@ export async function sendMagicLink(
     case supabaseErrorCode.overRequestRateLimit:
       return {
         status: MagicLinkRequestStatus.RateLimited,
-        retryAfterSeconds: retryAfterSeconds(error.message),
+        retryAfterSeconds: readRetryAfterSeconds(error.message),
       };
     case supabaseErrorCode.emailAddressInvalid:
     case supabaseErrorCode.validationFailed:
@@ -102,7 +102,7 @@ export async function signInWithPassword(
     : PasswordSignInStatus.Unavailable;
 }
 
-function failureReason(error: AuthError): SignInFailureReason {
+function toFailureReason(error: AuthError): SignInFailureReason {
   if (isAuthRetryableFetchError(error)) {
     return SignInFailureReason.Unavailable;
   }
@@ -122,9 +122,9 @@ async function exchangeCodeForSession(code: string): Promise<SignInCompletion> {
   const supabase = await createSupabaseServerClient();
   try {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    return error ? failed(failureReason(error)) : succeeded;
+    return error ? toFailedCompletion(toFailureReason(error)) : succeeded;
   } catch {
-    return failed(SignInFailureReason.Unavailable);
+    return toFailedCompletion(SignInFailureReason.Unavailable);
   }
 }
 
@@ -133,9 +133,9 @@ async function verifyMagicLinkToken(tokenHash: string): Promise<SignInCompletion
   const supabase = await createSupabaseServerClient();
   try {
     const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "magiclink" });
-    return error ? failed(failureReason(error)) : succeeded;
+    return error ? toFailedCompletion(toFailureReason(error)) : succeeded;
   } catch {
-    return failed(SignInFailureReason.Unavailable);
+    return toFailedCompletion(SignInFailureReason.Unavailable);
   }
 }
 
@@ -146,7 +146,7 @@ export async function completeSignInFromCallback(
   // was used already (mail scanners open links on delivery) or was
   // superseded by a newer one.
   if (params.has(callbackParam.error)) {
-    return failed(
+    return toFailedCompletion(
       params.get(callbackParam.errorCode) === supabaseErrorCode.otpExpired
         ? SignInFailureReason.LinkExpired
         : SignInFailureReason.LinkInvalid,
@@ -157,7 +157,7 @@ export async function completeSignInFromCallback(
   if (code !== null) {
     return authCodePattern.test(code)
       ? exchangeCodeForSession(code)
-      : failed(SignInFailureReason.LinkInvalid);
+      : toFailedCompletion(SignInFailureReason.LinkInvalid);
   }
 
   const tokenHash = params.get(callbackParam.tokenHash);
@@ -165,7 +165,7 @@ export async function completeSignInFromCallback(
     return verifyMagicLinkToken(tokenHash);
   }
 
-  return failed(SignInFailureReason.LinkInvalid);
+  return toFailedCompletion(SignInFailureReason.LinkInvalid);
 }
 
 const signedOut: Authentication = { status: AuthenticationStatus.SignedOut };
@@ -199,7 +199,7 @@ export async function signOutCurrentSession(): Promise<void> {
 
   const cookieStore = await cookies();
   for (const { name } of cookieStore.getAll()) {
-    if (name.startsWith(authCookiePrefix)) {
+    if (name.startsWith(AUTH_COOKIE_PREFIX)) {
       cookieStore.delete(name);
     }
   }
@@ -219,10 +219,10 @@ export async function saveUserTimeZone(timeZone: string): Promise<boolean> {
 }
 
 /** The consent request a page was opened for, or null when its parameter names none. */
-export function authorizationIdOf(
+export function readAuthorizationId(
   params: Record<string, string | string[] | undefined>,
 ): string | null {
-  const value = params[oauthAuthorizationIdParam];
+  const value = params[OAUTH_AUTHORIZATION_ID_PARAM];
   // The SDK puts the id into a URL path unescaped.
   return typeof value === "string" && oauthAuthorizationIdPattern.test(value) ? value : null;
 }

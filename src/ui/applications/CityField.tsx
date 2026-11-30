@@ -3,9 +3,11 @@
 import type { AriaAttributes, Ref } from "react";
 import type { CityMatch } from "@/domain/city/model";
 import { cityMatchesSchema } from "@/domain/city/schema";
-import { placeDetails } from "@/domain/city/search";
+import { describePlace } from "@/domain/city/search";
 import { messages } from "@/ui/messages";
 import { SuggestionField, type SuggestionSearch } from "@/ui/SuggestionField";
+
+const t = messages.applications.form.city;
 
 export type CityFieldProps = {
   id: string;
@@ -21,32 +23,47 @@ export type CityFieldProps = {
   onBlur?: () => void;
 } & Pick<AriaAttributes, "aria-invalid" | "aria-describedby">;
 
-const t = messages.applications.form.city;
-
 const parseMatches = (answer: unknown) => cityMatchesSchema.parse(answer);
 
 /**
  * A text field that suggests cities of the reference list as one types. Any
  * text is accepted; picking a suggestion also fills in its country.
  */
-export function CityField({ onPick, ...field }: CityFieldProps) {
+export function CityField({ onPick, ...fieldProps }: CityFieldProps) {
+  function handlePick({ name, country }: CityMatch) {
+    onPick(name, country);
+  }
+
   return (
     <SuggestionField<CityMatch>
-      {...field}
+      {...fieldProps}
       parse={parseMatches}
-      keyOf={(match) => match.id}
+      getKey={(match) => match.id}
       listLabel={t.matches}
-      announce={t.found}
-      onPick={(match) => onPick(match.name, match.country)}
+      formatAnnouncement={t.found}
+      onPick={handlePick}
       renderSuggestion={(match, shownWith) => (
-        <>
-          <span className="font-medium">{t.option(match.name, match.matchedName)}</span>
-          <span className="sr-only">,</span>{" "}
-          <span className="block text-xs text-muted-foreground">
-            {t.place(placeDetails(match, shownWith))}
-          </span>
-        </>
+        <CitySuggestion match={match} shownWith={shownWith} />
       )}
     />
+  );
+}
+
+type CitySuggestionProps = {
+  match: CityMatch;
+  shownWith: readonly CityMatch[];
+};
+
+function CitySuggestion({ match, shownWith }: CitySuggestionProps) {
+  const { name, matchedName } = match;
+
+  return (
+    <>
+      <span className="font-medium">{t.option(name, matchedName)}</span>
+      <span className="sr-only">,</span>{" "}
+      <span className="block text-xs text-muted-foreground">
+        {t.place(describePlace(match, shownWith))}
+      </span>
+    </>
   );
 }

@@ -25,15 +25,15 @@ const parseSources = (answer: unknown) => sourceSuggestionsSchema.parse(answer);
  * A text field that lists the known sources when opened, like a select, and
  * suggests known and already used ones as one types. Any text is accepted.
  */
-export function SourceField({ onChange, ...field }: SourceFieldProps) {
+export function SourceField({ onChange, ...fieldProps }: SourceFieldProps) {
   return (
     <SuggestionField<string>
-      {...field}
+      {...fieldProps}
       parse={parseSources}
-      keyOf={(source) => source}
+      getKey={(source) => source}
       listLabel={t.matches}
-      announce={t.found}
-      listsOnOpen
+      formatAnnouncement={t.found}
+      shouldListOnOpen
       onChange={onChange}
       onPick={onChange}
       renderSuggestion={(source) => source}

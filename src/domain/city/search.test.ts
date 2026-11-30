@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { City } from "./model";
 import type { CityMatch } from "./model";
-import { alternateNameMatches, cityIndex, placeDetails, searchCities } from "./search";
+import { findAlternateNameMatches, buildCityIndex, describePlace, searchCities } from "./search";
 
-function aCity(overrides: Partial<City> & Pick<City, "id" | "name">): City {
+function buildCity(overrides: Partial<City> & Pick<City, "id" | "name">): City {
   return {
     countryCode: "DE",
     country: "Germany",
@@ -15,36 +15,36 @@ function aCity(overrides: Partial<City> & Pick<City, "id" | "name">): City {
   };
 }
 
-const munich = aCity({
+const munich = buildCity({
   id: 1,
   name: "Munich",
   region: "Bavaria",
   population: 1_260_000,
   alternateNames: ["Munchen", "München", "Muenchen", "Monaco di Baviera", "Мюнхен"],
 });
-const cologne = aCity({
+const cologne = buildCity({
   id: 2,
   name: "Köln",
   region: "North Rhine-Westphalia",
   population: 1_024_000,
   alternateNames: ["Cologne", "Koeln"],
 });
-const muenster = aCity({ id: 3, name: "Münster", population: 315_000 });
-const frankfurtMain = aCity({
+const muenster = buildCity({ id: 3, name: "Münster", population: 315_000 });
+const frankfurtMain = buildCity({
   id: 4,
   name: "Frankfurt am Main",
   region: "Hesse",
   population: 650_000,
   alternateNames: ["Frankfurt"],
 });
-const frankfurtOder = aCity({
+const frankfurtOder = buildCity({
   id: 5,
   name: "Frankfurt (Oder)",
   region: "Brandenburg",
   population: 57_000,
   alternateNames: ["Frankfurt"],
 });
-const brestFrance = aCity({
+const brestFrance = buildCity({
   id: 6,
   name: "Brest",
   countryCode: "FR",
@@ -52,7 +52,7 @@ const brestFrance = aCity({
   region: "Brittany",
   population: 140_000,
 });
-const brestBelarus = aCity({
+const brestBelarus = buildCity({
   id: 7,
   name: "Brest",
   countryCode: "BY",
@@ -60,19 +60,19 @@ const brestBelarus = aCity({
   region: "Brest Region",
   population: 340_000,
 });
-const walldorfBaden = aCity({
+const walldorfBaden = buildCity({
   id: 8,
   name: "Walldorf",
   region: "Baden-Württemberg",
   population: 14_800,
 });
-const walldorfThuringia = aCity({
+const walldorfThuringia = buildCity({
   id: 9,
   name: "Walldorf",
   region: "Thuringia",
   population: 2_300,
 });
-const neustadtWeinstrasse = aCity({
+const neustadtWeinstrasse = buildCity({
   id: 10,
   name: "Neustadt an der Weinstraße",
   region: "Rhineland-Palatinate",
@@ -80,7 +80,7 @@ const neustadtWeinstrasse = aCity({
   alternateNames: ["Neustadt"],
 });
 // Goes by "Neustadt" too, its historical German name.
-const baiaMare = aCity({
+const baiaMare = buildCity({
   id: 11,
   name: "Baia Mare",
   countryCode: "RO",
@@ -89,7 +89,7 @@ const baiaMare = aCity({
   alternateNames: ["Neustadt", "Frauenbach"],
 });
 
-const index = cityIndex([
+const index = buildCityIndex([
   munich,
   cologne,
   muenster,
@@ -103,15 +103,15 @@ const index = cityIndex([
   baiaMare,
 ]);
 
-const limit = 10;
+const LIMIT = 10;
 
-function namesFound(search: string) {
-  return searchCities(index, search, limit).map(({ id }) => id);
+function findNames(search: string) {
+  return searchCities(index, search, LIMIT).map(({ id }) => id);
 }
 
 describe("searchCities", () => {
   it("finds a city by its German and its English name, as the one canonical entry", () => {
-    expect(searchCities(index, "München", limit)).toEqual([
+    expect(searchCities(index, "München", LIMIT)).toEqual([
       {
         id: munich.id,
         name: "Munich",
@@ -121,15 +121,15 @@ describe("searchCities", () => {
         matchedName: "München",
       },
     ]);
-    expect(searchCities(index, "Munich", limit)).toEqual([
+    expect(searchCities(index, "Munich", LIMIT)).toEqual([
       expect.objectContaining({ id: munich.id, name: "Munich", matchedName: null }),
     ]);
-    expect(namesFound("Cologne")).toEqual([cologne.id]);
-    expect(namesFound("Köln")).toEqual([cologne.id]);
+    expect(findNames("Cologne")).toEqual([cologne.id]);
+    expect(findNames("Köln")).toEqual([cologne.id]);
   });
 
   it("finds a city by its Cyrillic name", () => {
-    expect(searchCities(index, "мюнх", limit)).toEqual([
+    expect(searchCities(index, "мюнх", LIMIT)).toEqual([
       expect.objectContaining({ id: munich.id, name: "Munich", matchedName: "Мюнхен" }),
     ]);
   });
@@ -137,12 +137,12 @@ describe("searchCities", () => {
   it.each(["münchen", "MÜNCHEN", "munchen", "  Munchen "])(
     "ignores accents, case and outer spaces in %j",
     (search) => {
-      expect(namesFound(search)).toEqual([munich.id]);
+      expect(findNames(search)).toEqual([munich.id]);
     },
   );
 
   it("keeps same-named cities of different countries apart", () => {
-    expect(searchCities(index, "Brest", limit)).toEqual([
+    expect(searchCities(index, "Brest", LIMIT)).toEqual([
       expect.objectContaining({ id: brestBelarus.id, country: "Belarus" }),
       expect.objectContaining({ id: brestFrance.id, country: "France" }),
     ]);
@@ -150,32 +150,32 @@ describe("searchCities", () => {
 
   it("puts exact names first, then names starting with the search, then words within, each by population", () => {
     // "Mün": Munich via "München" and Münster start with it; Munich is larger.
-    expect(namesFound("mün")).toEqual([munich.id, muenster.id]);
+    expect(findNames("mün")).toEqual([munich.id, muenster.id]);
     // "Frankfurt" is an exact alternate name of both, so the larger leads.
-    expect(namesFound("frankfurt")).toEqual([frankfurtMain.id, frankfurtOder.id]);
+    expect(findNames("frankfurt")).toEqual([frankfurtMain.id, frankfurtOder.id]);
     // A word inside the name: "Weinstraße", "Oder".
-    expect(namesFound("weinstr")).toEqual([neustadtWeinstrasse.id]);
-    expect(namesFound("oder")).toEqual([frankfurtOder.id]);
+    expect(findNames("weinstr")).toEqual([neustadtWeinstrasse.id]);
+    expect(findNames("oder")).toEqual([frankfurtOder.id]);
   });
 
   it("puts cities whose own name matches before those found by another name only", () => {
     // Baia Mare is larger, but only its historical name is "Neustadt".
-    expect(namesFound("neustadt")).toEqual([neustadtWeinstrasse.id, baiaMare.id]);
+    expect(findNames("neustadt")).toEqual([neustadtWeinstrasse.id, baiaMare.id]);
   });
 
   it("reports the other name it was found by as typed, accents included", () => {
-    expect(searchCities(index, "München", limit)[0]?.matchedName).toBe("München");
-    expect(searchCities(index, "Munchen", limit)[0]?.matchedName).toBe("Munchen");
+    expect(searchCities(index, "München", LIMIT)[0]?.matchedName).toBe("München");
+    expect(searchCities(index, "Munchen", LIMIT)[0]?.matchedName).toBe("Munchen");
   });
 
   it("prefers the canonical name to report when it matches as well as an alternate", () => {
-    expect(searchCities(index, "Köln", limit)[0]?.matchedName).toBeNull();
-    expect(searchCities(index, "Koeln", limit)[0]?.matchedName).toBe("Koeln");
+    expect(searchCities(index, "Köln", LIMIT)[0]?.matchedName).toBeNull();
+    expect(searchCities(index, "Koeln", LIMIT)[0]?.matchedName).toBe("Koeln");
   });
 
   it("finds nothing for a name the list does not know, or a blank search", () => {
-    expect(namesFound("Waldbronn")).toEqual([]);
-    expect(namesFound("   ")).toEqual([]);
+    expect(findNames("Waldbronn")).toEqual([]);
+    expect(findNames("   ")).toEqual([]);
   });
 
   it("returns at most `limit` cities", () => {
@@ -183,41 +183,41 @@ describe("searchCities", () => {
   });
 });
 
-describe("alternateNameMatches", () => {
+describe("findAlternateNameMatches", () => {
   it("finds a city stored by its canonical name by another of its names, from a word's start", () => {
-    expect(alternateNameMatches(index, "Munich", "Germany", "мюнх")).toBe(true);
-    expect(alternateNameMatches(index, "munich", "DE", "baviera")).toBe(true);
+    expect(findAlternateNameMatches(index, "Munich", "Germany", "мюнх")).toBe(true);
+    expect(findAlternateNameMatches(index, "munich", "DE", "baviera")).toBe(true);
   });
 
   it("does not match inside a word", () => {
-    expect(alternateNameMatches(index, "Munich", "Germany", "nchen")).toBe(false);
+    expect(findAlternateNameMatches(index, "Munich", "Germany", "nchen")).toBe(false);
   });
 
   it("needs a country the list knows", () => {
-    expect(alternateNameMatches(index, "Munich", null, "München")).toBe(false);
-    expect(alternateNameMatches(index, "Munich", "Deutschland", "München")).toBe(false);
+    expect(findAlternateNameMatches(index, "Munich", null, "München")).toBe(false);
+    expect(findAlternateNameMatches(index, "Munich", "Deutschland", "München")).toBe(false);
   });
 
   it("needs the city in that country", () => {
-    expect(alternateNameMatches(index, "Munich", "France", "München")).toBe(false);
+    expect(findAlternateNameMatches(index, "Munich", "France", "München")).toBe(false);
   });
 
   it("needs the city stored by its canonical name", () => {
-    expect(alternateNameMatches(index, "München", "Germany", "Monaco")).toBe(false);
+    expect(findAlternateNameMatches(index, "München", "Germany", "Monaco")).toBe(false);
   });
 
   it("gives no other names to a name that several cities of the country share", () => {
-    const twins = cityIndex([
-      aCity({ id: 20, name: "Altdorf", region: "Bavaria", alternateNames: ["Alt"] }),
-      aCity({ id: 21, name: "Altdorf", region: "Bavaria", alternateNames: ["Old"] }),
+    const twins = buildCityIndex([
+      buildCity({ id: 20, name: "Altdorf", region: "Bavaria", alternateNames: ["Alt"] }),
+      buildCity({ id: 21, name: "Altdorf", region: "Bavaria", alternateNames: ["Old"] }),
     ]);
 
-    expect(alternateNameMatches(twins, "Altdorf", "Germany", "Old")).toBe(false);
+    expect(findAlternateNameMatches(twins, "Altdorf", "Germany", "Old")).toBe(false);
   });
 });
 
-describe("placeDetails", () => {
-  function aMatch(overrides: Partial<CityMatch> & Pick<CityMatch, "id">): CityMatch {
+describe("describePlace", () => {
+  function buildMatch(overrides: Partial<CityMatch> & Pick<CityMatch, "id">): CityMatch {
     return {
       name: "Altdorf",
       country: "Germany",
@@ -229,21 +229,21 @@ describe("placeDetails", () => {
   }
 
   it("gives region and country", () => {
-    const match = aMatch({ id: 1, district: "Lower Bavaria" });
+    const match = buildMatch({ id: 1, district: "Lower Bavaria" });
 
-    expect(placeDetails(match, [match])).toEqual(["Bavaria", "Germany"]);
+    expect(describePlace(match, [match])).toEqual(["Bavaria", "Germany"]);
   });
 
   it("adds the district when another match shares name and region", () => {
-    const lower = aMatch({ id: 1, district: "Lower Bavaria" });
-    const middle = aMatch({ id: 2, district: "Middle Franconia" });
+    const lower = buildMatch({ id: 1, district: "Lower Bavaria" });
+    const middle = buildMatch({ id: 2, district: "Middle Franconia" });
 
-    expect(placeDetails(lower, [lower, middle])).toEqual(["Lower Bavaria", "Bavaria", "Germany"]);
+    expect(describePlace(lower, [lower, middle])).toEqual(["Lower Bavaria", "Bavaria", "Germany"]);
   });
 
   it("leaves out what is unknown", () => {
-    const match = aMatch({ id: 1, region: null });
+    const match = buildMatch({ id: 1, region: null });
 
-    expect(placeDetails(match, [match])).toEqual(["Germany"]);
+    expect(describePlace(match, [match])).toEqual(["Germany"]);
   });
 });

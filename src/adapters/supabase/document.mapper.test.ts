@@ -7,7 +7,7 @@ import {
   toVersionRow,
 } from "./document.mapper";
 
-function versionRow(overrides: Partial<DocumentVersionRow> = {}): DocumentVersionRow {
+function buildVersionRow(overrides: Partial<DocumentVersionRow> = {}): DocumentVersionRow {
   return {
     id: "00000000-0000-4000-8000-0000000000e1",
     user_id: "00000000-0000-4000-8000-00000000000a",
@@ -22,7 +22,9 @@ function versionRow(overrides: Partial<DocumentVersionRow> = {}): DocumentVersio
   };
 }
 
-function documentRow(overrides: Partial<DocumentWithVersionsRow> = {}): DocumentWithVersionsRow {
+function buildDocumentRow(
+  overrides: Partial<DocumentWithVersionsRow> = {},
+): DocumentWithVersionsRow {
   return {
     id: "00000000-0000-4000-8000-0000000000d1",
     user_id: "00000000-0000-4000-8000-00000000000a",
@@ -31,7 +33,7 @@ function documentRow(overrides: Partial<DocumentWithVersionsRow> = {}): Document
     language: "de",
     created_at: "2026-09-01T09:00:00+00:00",
     updated_at: "2026-10-01T09:00:00+00:00",
-    versions: [versionRow()],
+    versions: [buildVersionRow()],
     ...overrides,
   };
 }
@@ -39,10 +41,10 @@ function documentRow(overrides: Partial<DocumentWithVersionsRow> = {}): Document
 describe("toDomain", () => {
   it("maps a document and its versions, newest first, with no storage artifacts", () => {
     const document = toDomain(
-      documentRow({
+      buildDocumentRow({
         versions: [
-          versionRow(),
-          versionRow({
+          buildVersionRow(),
+          buildVersionRow({
             id: "00000000-0000-4000-8000-0000000000e2",
             storage_key: "00000000-0000-4000-8000-00000000000a/f2",
             file_name: "letter.docx",
@@ -85,15 +87,15 @@ describe("toDomain", () => {
   });
 
   it.each([
-    ["type", documentRow({ type: "passport" }), /document.type/],
+    ["type", buildDocumentRow({ type: "passport" }), /document.type/],
     [
       "language the domain does not offer yet",
-      documentRow({ language: "fr" }),
+      buildDocumentRow({ language: "fr" }),
       /document.language/,
     ],
     [
       "media type",
-      documentRow({ versions: [versionRow({ media_type: "text/html" })] }),
+      buildDocumentRow({ versions: [buildVersionRow({ media_type: "text/html" })] }),
       /media_type/,
     ],
   ])("refuses an unknown %s", (_, row, message) => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { sameSitePath } from "./same-site-path";
+import { toSameSitePath } from "./same-site-path";
 
-describe("sameSitePath", () => {
+describe("toSameSitePath", () => {
   it.each([
     "/",
     "/applications",
@@ -11,7 +11,7 @@ describe("sameSitePath", () => {
     "/sign-in?redirectTo=%2Fapplications",
     "/documents/cv%20final.pdf",
   ])("accepts the same-site path %j", (path) => {
-    expect(sameSitePath(path)).toBe(path);
+    expect(toSameSitePath(path)).toBe(path);
   });
 
   it.each([
@@ -34,13 +34,13 @@ describe("sameSitePath", () => {
     ["leading space", " /applications"],
     ["empty string", ""],
   ])("refuses a %s", (_, value) => {
-    expect(sameSitePath(value)).toBeNull();
+    expect(toSameSitePath(value)).toBeNull();
   });
 
   it.each([null, undefined, 42, ["/applications"], { path: "/applications" }])(
     "refuses the non-string %j",
     (value) => {
-      expect(sameSitePath(value)).toBeNull();
+      expect(toSameSitePath(value)).toBeNull();
     },
   );
 });

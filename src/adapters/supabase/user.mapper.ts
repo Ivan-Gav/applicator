@@ -13,7 +13,7 @@ export function toUser(row: SupabaseUser): User {
     id: row.id,
     email: row.email,
     createdAt: new Date(row.created_at),
-    readOnly: row.app_metadata[appMetadataKey.readOnly] === true,
+    isReadOnly: row.app_metadata[appMetadataKey.readOnly] === true,
     // Written by the user's own session, so anything may be there.
     timeZone: isTimeZone(timeZone) ? timeZone : null,
   };

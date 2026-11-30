@@ -3,7 +3,7 @@ export type User = {
   email: string;
   createdAt: Date;
   // May read its data and change none of it, as the demo account.
-  readOnly: boolean;
+  isReadOnly: boolean;
   /** The IANA zone the user's browser last reported; null until one has. */
   timeZone: string | null;
 };

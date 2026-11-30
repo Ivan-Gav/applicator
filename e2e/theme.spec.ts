@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { routes } from "@/app/routes";
 import { messages } from "@/ui/messages";
-import { authStateFile } from "./support/auth";
+import { AUTH_STATE_FILE } from "./support/auth";
 
-test.use({ storageState: authStateFile, colorScheme: "dark" });
+test.use({ storageState: AUTH_STATE_FILE, colorScheme: "dark" });
 
 const darkClass = /(^|\s)dark(\s|$)/;
 

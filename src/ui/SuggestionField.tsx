@@ -2,7 +2,9 @@
 
 import {
   type AriaAttributes,
+  type ChangeEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   type Ref,
   useEffect,
@@ -13,6 +15,9 @@ import {
 import { cn } from "@/lib/utils";
 import { Input } from "@/ui/kit/input";
 
+const TYPING_PAUSE_MS = 200;
+const stepByKey: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
+
 export type SuggestionSearch = {
   /** Where suggestions are searched: a GET request answering with a JSON list. */
   action: string;
@@ -20,79 +25,76 @@ export type SuggestionSearch = {
   name: string;
 };
 
-export type SuggestionFieldProps<Suggestion> = {
+export type SuggestionFieldProps<TSuggestion> = {
   id: string;
   ref?: Ref<HTMLInputElement>;
   /** The text the form holds, "" for none. */
   value: string;
   search: SuggestionSearch;
   /** The search's answer as suggestions; throws on any other shape. */
-  parse: (answer: unknown) => Suggestion[];
+  parse: (answer: unknown) => TSuggestion[];
   /** Unique among the suggestions of one answer. */
-  keyOf: (suggestion: Suggestion) => string | number;
+  getKey: (suggestion: TSuggestion) => string | number;
   /** One suggestion as listed, beside the others shown with it. */
-  renderSuggestion: (suggestion: Suggestion, shownWith: readonly Suggestion[]) => ReactNode;
+  renderSuggestion: (suggestion: TSuggestion, shownWith: readonly TSuggestion[]) => ReactNode;
   /** The suggestion list's accessible name. */
   listLabel: string;
   /** Read out when suggestions arrive. */
-  announce: (count: number) => string;
+  formatAnnouncement: (count: number) => string;
   /**
    * Whether a click or ArrowDown opens the suggestions of a blank search, as a
    * select would, and emptying the text shows them again.
    */
-  listsOnOpen?: boolean;
+  shouldListOnOpen?: boolean;
   /** The text changed by typing. */
   onChange: (text: string) => void;
   /** A suggestion was picked. */
-  onPick: (suggestion: Suggestion) => void;
+  onPick: (suggestion: TSuggestion) => void;
   onBlur?: () => void;
 } & Pick<AriaAttributes, "aria-invalid" | "aria-describedby">;
 
-const typingPause = 200;
-const steps: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
-
 /** A text field that suggests values from a search as one types. Any text is accepted. */
-export function SuggestionField<Suggestion>({
+export function SuggestionField<TSuggestion>({
   id,
   ref,
   value,
   search,
   parse,
-  keyOf,
+  getKey,
   renderSuggestion,
   listLabel,
-  announce,
-  listsOnOpen = false,
+  formatAnnouncement,
+  shouldListOnOpen = false,
   onChange,
   onPick,
   onBlur,
-  ...aria
-}: SuggestionFieldProps<Suggestion>) {
+  ...ariaAttributes
+}: SuggestionFieldProps<TSuggestion>) {
   const listId = useId();
-  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
-  const [active, setActive] = useState(0);
-  const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const request = useRef<AbortController>(undefined);
-  const expanded = suggestions.length > 0;
+  const [suggestions, setSuggestions] = useState<TSuggestion[]>([]);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const pauseTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const requestRef = useRef<AbortController>(undefined);
+  const isExpanded = suggestions.length > 0;
 
   useEffect(
     () => () => {
-      clearTimeout(pause.current);
-      request.current?.abort();
+      clearTimeout(pauseTimerRef.current);
+      requestRef.current?.abort();
     },
     [],
   );
 
   // Drops the search under way and the suggestions shown.
-  function close() {
-    clearTimeout(pause.current);
-    request.current?.abort();
+  function closeSuggestions() {
+    clearTimeout(pauseTimerRef.current);
+    requestRef.current?.abort();
     setSuggestions([]);
   }
 
-  async function suggest(query: string) {
+  async function fetchSuggestions(query: string) {
     const controller = new AbortController();
-    request.current = controller;
+    requestRef.current = controller;
     try {
       const url = new URL(search.action, window.location.href);
       url.searchParams.set(search.name, query);
@@ -101,51 +103,66 @@ export function SuggestionField<Suggestion>({
         throw new Error(`Suggestion search answered ${response.status}`);
       }
       setSuggestions(parse(await response.json()));
-      setActive(0);
+      setActiveIndex(0);
     } catch {
       // Suggestions only help; without them the typed text stands.
     }
   }
 
-  function type(text: string) {
-    onChange(text);
-    close();
-    const query = text.trim();
-    if (query !== "" || listsOnOpen) {
-      pause.current = setTimeout(() => void suggest(query), typingPause);
-    }
-  }
-
   // Lists the suggestions of a blank search, whatever the text.
-  function open() {
-    if (listsOnOpen && !expanded) {
-      close();
-      void suggest("");
+  function openSuggestions() {
+    if (shouldListOnOpen && !isExpanded) {
+      closeSuggestions();
+      void fetchSuggestions("");
     }
   }
 
-  function pick(suggestion: Suggestion) {
-    close();
+  function pickSuggestion(suggestion: TSuggestion) {
+    closeSuggestions();
     onPick(suggestion);
   }
 
-  function keyDown(event: KeyboardEvent<HTMLInputElement>) {
-    const step = steps[event.key];
-    const highlighted = suggestions[active];
-    if (event.key === "ArrowDown" && listsOnOpen && !expanded) {
+  function handleChange(event: ChangeEvent<HTMLInputElement>) {
+    const text = event.target.value;
+    onChange(text);
+    closeSuggestions();
+    const query = text.trim();
+    if (query !== "" || shouldListOnOpen) {
+      pauseTimerRef.current = setTimeout(() => void fetchSuggestions(query), TYPING_PAUSE_MS);
+    }
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    const step = stepByKey[event.key];
+    const highlightedSuggestion = suggestions[activeIndex];
+    if (event.key === "ArrowDown" && shouldListOnOpen && !isExpanded) {
       event.preventDefault();
-      open();
-    } else if (step !== undefined && expanded) {
+      openSuggestions();
+    } else if (step !== undefined && isExpanded) {
       event.preventDefault();
-      setActive((active + step + suggestions.length) % suggestions.length);
-    } else if (event.key === "Enter" && highlighted !== undefined) {
+      setActiveIndex((activeIndex + step + suggestions.length) % suggestions.length);
+    } else if (event.key === "Enter" && highlightedSuggestion !== undefined) {
       // Picks instead of submitting the form.
       event.preventDefault();
-      pick(highlighted);
-    } else if (event.key === "Escape" && expanded) {
+      pickSuggestion(highlightedSuggestion);
+    } else if (event.key === "Escape" && isExpanded) {
       event.preventDefault();
-      close();
+      closeSuggestions();
     }
+  }
+
+  function handleClick() {
+    openSuggestions();
+  }
+
+  function handleBlur() {
+    closeSuggestions();
+    onBlur?.();
+  }
+
+  // The input keeps focus and the keyboard; a click on a suggestion only picks.
+  function handleSuggestionMouseDown(event: MouseEvent<HTMLLIElement>) {
+    event.preventDefault();
   }
 
   return (
@@ -155,43 +172,39 @@ export function SuggestionField<Suggestion>({
         ref={ref}
         role="combobox"
         aria-autocomplete="list"
-        aria-expanded={expanded}
+        aria-expanded={isExpanded}
         aria-controls={listId}
-        aria-activedescendant={expanded ? `${listId}-${active}` : undefined}
+        aria-activedescendant={isExpanded ? `${listId}-${activeIndex}` : undefined}
         autoComplete="off"
         value={value}
-        onChange={(event) => type(event.target.value)}
-        onKeyDown={keyDown}
-        onClick={open}
-        onBlur={() => {
-          close();
-          onBlur?.();
-        }}
-        {...aria}
+        onChange={handleChange}
+        onKeyDown={handleKeyDown}
+        onClick={handleClick}
+        onBlur={handleBlur}
+        {...ariaAttributes}
       />
       <p aria-live="polite" className="sr-only">
-        {expanded ? announce(suggestions.length) : ""}
+        {isExpanded ? formatAnnouncement(suggestions.length) : ""}
       </p>
       <ul
         id={listId}
         role="listbox"
         aria-label={listLabel}
-        hidden={!expanded}
+        hidden={!isExpanded}
         className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-[3px] border bg-popover p-1 text-sm text-popover-foreground shadow-md"
       >
         {suggestions.map((suggestion, index) => (
-          // The input keeps focus and the keyboard; a click only picks.
           // eslint-disable-next-line jsx-a11y/click-events-have-key-events
           <li
-            key={keyOf(suggestion)}
+            key={getKey(suggestion)}
             id={`${listId}-${index}`}
             role="option"
-            aria-selected={index === active}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => pick(suggestion)}
+            aria-selected={index === activeIndex}
+            onMouseDown={handleSuggestionMouseDown}
+            onClick={() => pickSuggestion(suggestion)}
             className={cn(
               "cursor-default rounded-xs px-2 py-1.5",
-              index === active && "bg-accent text-accent-foreground",
+              index === activeIndex && "bg-accent text-accent-foreground",
             )}
           >
             {renderSuggestion(suggestion, suggestions)}

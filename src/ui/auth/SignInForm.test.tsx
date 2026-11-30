@@ -10,23 +10,30 @@ import { messages } from "@/ui/messages";
 import { SignInForm } from "./SignInForm";
 
 const t = messages.signIn;
+const REDIRECT_TO = "/applications";
 
 function renderForm(
   outcome: MagicLinkRequestOutcome = { status: MagicLinkRequestStatus.Sent },
   failureMessage: string | null = null,
 ) {
-  const requestMagicLink = vi.fn<(input: { email: string }) => Promise<MagicLinkRequestOutcome>>(
-    () => Promise.resolve(outcome),
+  const mockRequestMagicLink = vi.fn<
+    (redirectTo: string | null, input: { email: string }) => Promise<MagicLinkRequestOutcome>
+  >(() => Promise.resolve(outcome));
+  render(
+    <SignInForm
+      redirectTo={REDIRECT_TO}
+      requestMagicLink={mockRequestMagicLink}
+      failureMessage={failureMessage}
+    />,
   );
-  render(<SignInForm requestMagicLink={requestMagicLink} failureMessage={failureMessage} />);
-  return { requestMagicLink, user: userEvent.setup() };
+  return { mockRequestMagicLink, user: userEvent.setup() };
 }
 
-function emailField() {
+function getEmailField() {
   return screen.getByRole("textbox", { name: t.emailLabel });
 }
 
-function submitButton() {
+function getSubmitButton() {
   return screen.getByRole("button", { name: t.submit });
 }
 
@@ -35,8 +42,8 @@ describe("SignInForm", () => {
     renderForm();
 
     expect(screen.getByRole("heading", { level: 1, name: t.title })).toBeVisible();
-    expect(emailField()).toBeVisible();
-    expect(submitButton()).toBeVisible();
+    expect(getEmailField()).toBeVisible();
+    expect(getSubmitButton()).toBeVisible();
   });
 
   it("shows the callback failure message when given one", () => {
@@ -47,45 +54,47 @@ describe("SignInForm", () => {
   });
 
   it("rejects an invalid address without calling the server", async () => {
-    const { requestMagicLink, user } = renderForm();
+    const { mockRequestMagicLink, user } = renderForm();
 
-    await user.type(emailField(), "not-an-address");
-    await user.click(submitButton());
+    await user.type(getEmailField(), "not-an-address");
+    await user.click(getSubmitButton());
 
     expect(await screen.findByRole("alert")).toHaveTextContent(t.invalidEmail);
-    expect(emailField()).toHaveAccessibleDescription(t.invalidEmail);
-    expect(requestMagicLink).not.toHaveBeenCalled();
+    expect(getEmailField()).toHaveAccessibleDescription(t.invalidEmail);
+    expect(mockRequestMagicLink).not.toHaveBeenCalled();
   });
 
   it("switches to the inbox state naming the address after a successful request", async () => {
-    const { requestMagicLink, user } = renderForm();
+    const { mockRequestMagicLink, user } = renderForm();
 
-    await user.type(emailField(), "ivan@example.com");
-    await user.click(submitButton());
+    await user.type(getEmailField(), "ivan@example.com");
+    await user.click(getSubmitButton());
 
     expect(await screen.findByRole("heading", { level: 1, name: t.inbox.title })).toBeVisible();
     expect(screen.getByText("ivan@example.com")).toBeVisible();
-    expect(requestMagicLink).toHaveBeenCalledWith({ email: "ivan@example.com" });
+    expect(mockRequestMagicLink).toHaveBeenCalledWith(REDIRECT_TO, { email: "ivan@example.com" });
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
   it("sends again to the same address from the inbox state", async () => {
-    const { requestMagicLink, user } = renderForm();
+    const { mockRequestMagicLink, user } = renderForm();
 
-    await user.type(emailField(), "ivan@example.com");
-    await user.click(submitButton());
+    await user.type(getEmailField(), "ivan@example.com");
+    await user.click(getSubmitButton());
     await user.click(await screen.findByRole("button", { name: t.inbox.sendAgain }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(t.inbox.resent);
-    expect(requestMagicLink).toHaveBeenCalledTimes(2);
-    expect(requestMagicLink).toHaveBeenLastCalledWith({ email: "ivan@example.com" });
+    expect(mockRequestMagicLink).toHaveBeenCalledTimes(2);
+    expect(mockRequestMagicLink).toHaveBeenLastCalledWith(REDIRECT_TO, {
+      email: "ivan@example.com",
+    });
   });
 
   it("returns to the form with the address prefilled to fix a typo", async () => {
     const { user } = renderForm();
 
-    await user.type(emailField(), "ivan@exmaple.com");
-    await user.click(submitButton());
+    await user.type(getEmailField(), "ivan@exmaple.com");
+    await user.click(getSubmitButton());
     await user.click(await screen.findByRole("button", { name: t.inbox.useDifferentAddress }));
 
     expect(await screen.findByRole("textbox", { name: t.emailLabel })).toHaveValue(
@@ -100,18 +109,18 @@ describe("SignInForm", () => {
       retryAfterSeconds: 30,
     });
 
-    await user.type(emailField(), "ivan@example.com");
-    await user.click(submitButton());
+    await user.type(getEmailField(), "ivan@example.com");
+    await user.click(getSubmitButton());
 
     expect(await screen.findByRole("alert")).toHaveTextContent(t.rateLimited(30));
-    expect(submitButton()).toBeEnabled();
+    expect(getSubmitButton()).toBeEnabled();
   });
 
   it("tells the user when sign-in is unavailable", async () => {
     const { user } = renderForm({ status: MagicLinkRequestStatus.Unavailable });
 
-    await user.type(emailField(), "ivan@example.com");
-    await user.click(submitButton());
+    await user.type(getEmailField(), "ivan@example.com");
+    await user.click(getSubmitButton());
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       t.failure[SignInFailureReason.Unavailable],

@@ -5,7 +5,7 @@ import {
   completeSignInFromCallback,
   type SignInCompletion,
 } from "@/adapters/supabase/auth";
-import { afterSignInRoute, magicLinkCallbackPath, signInPath } from "@/app/routes";
+import { afterSignInRoute, buildMagicLinkCallbackPath, buildSignInPath } from "@/app/routes";
 import {
   type Authentication,
   AuthenticationStatus,
@@ -18,17 +18,22 @@ vi.mock("@/adapters/supabase/auth", () => ({
   completeSignInFromCallback: vi.fn(),
 }));
 
-const origin = "http://localhost:3000";
+const ORIGIN = "http://localhost:3000";
 
-function given(authentication: Authentication, completion: SignInCompletion = { ok: true }) {
+function mockAuthentication(
+  authentication: Authentication,
+  completion: SignInCompletion = { ok: true },
+) {
   vi.mocked(authenticate).mockResolvedValue(authentication);
   vi.mocked(completeSignInFromCallback).mockResolvedValue(completion);
 }
 
-async function landingOf(redirectTo?: string): Promise<string> {
-  const response = await GET(new NextRequest(new URL(magicLinkCallbackPath(redirectTo), origin)));
+async function requestLanding(redirectTo?: string): Promise<string> {
+  const response = await GET(
+    new NextRequest(new URL(buildMagicLinkCallbackPath(redirectTo), ORIGIN)),
+  );
   const location = new URL(response.headers.get("location") ?? "");
-  expect(location.origin).toBe(origin);
+  expect(location.origin).toBe(ORIGIN);
   return `${location.pathname}${location.search}`;
 }
 
@@ -40,15 +45,15 @@ afterEach(() => {
 
 describe("GET /auth/callback", () => {
   it("lands on the default destination without redirectTo", async () => {
-    given(signedOut);
+    mockAuthentication(signedOut);
 
-    await expect(landingOf()).resolves.toBe(afterSignInRoute);
+    await expect(requestLanding()).resolves.toBe(afterSignInRoute);
   });
 
   it("lands on the requested destination", async () => {
-    given(signedOut);
+    mockAuthentication(signedOut);
 
-    await expect(landingOf("/applications?status=offer")).resolves.toBe(
+    await expect(requestLanding("/applications?status=offer")).resolves.toBe(
       "/applications?status=offer",
     );
   });
@@ -56,25 +61,25 @@ describe("GET /auth/callback", () => {
   it.each(["//evil.com", "https://evil.com", "/\\evil.com", "/%2Fevil.com"])(
     "refuses the foreign destination %j",
     async (redirectTo) => {
-      given(signedOut);
+      mockAuthentication(signedOut);
 
-      await expect(landingOf(redirectTo)).resolves.toBe(afterSignInRoute);
+      await expect(requestLanding(redirectTo)).resolves.toBe(afterSignInRoute);
     },
   );
 
   it("keeps the destination on the way back to sign-in after a failure", async () => {
-    given(signedOut, { ok: false, reason: SignInFailureReason.LinkExpired });
+    mockAuthentication(signedOut, { ok: false, reason: SignInFailureReason.LinkExpired });
 
-    await expect(landingOf("/applications/42")).resolves.toBe(
-      signInPath({ reason: SignInFailureReason.LinkExpired, redirectTo: "/applications/42" }),
+    await expect(requestLanding("/applications/42")).resolves.toBe(
+      buildSignInPath({ reason: SignInFailureReason.LinkExpired, redirectTo: "/applications/42" }),
     );
   });
 
   it("drops a foreign destination on the way back to sign-in", async () => {
-    given(signedOut, { ok: false, reason: SignInFailureReason.LinkInvalid });
+    mockAuthentication(signedOut, { ok: false, reason: SignInFailureReason.LinkInvalid });
 
-    await expect(landingOf("//evil.com")).resolves.toBe(
-      signInPath({ reason: SignInFailureReason.LinkInvalid }),
+    await expect(requestLanding("//evil.com")).resolves.toBe(
+      buildSignInPath({ reason: SignInFailureReason.LinkInvalid }),
     );
   });
 });

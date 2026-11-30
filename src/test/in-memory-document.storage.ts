@@ -38,16 +38,16 @@ export class InMemoryDocumentStorage implements DocumentStorage {
 
   listOwnedBy(ownerId: string): Promise<StoredFile[]> {
     return Promise.resolve(
-      this.storedFiles().filter((file) => this.files.get(file.key)?.ownerId === ownerId),
+      this.listStoredFiles().filter((file) => this.files.get(file.key)?.ownerId === ownerId),
     );
   }
 
   listAll(): Promise<StoredFile[]> {
-    return Promise.resolve(this.storedFiles());
+    return Promise.resolve(this.listStoredFiles());
   }
 
   /** The keys of every stored file, for assertions on what was written. */
-  keys(): StorageKey[] {
+  listKeys(): StorageKey[] {
     return [...this.files.keys()];
   }
 
@@ -56,7 +56,7 @@ export class InMemoryDocumentStorage implements DocumentStorage {
     return this.files.get(key);
   }
 
-  private storedFiles(): StoredFile[] {
+  private listStoredFiles(): StoredFile[] {
     return [...this.files].map(([key, stored]) => ({ key, createdAt: stored.createdAt }));
   }
 }

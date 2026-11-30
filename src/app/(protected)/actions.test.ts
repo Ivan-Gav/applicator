@@ -11,7 +11,7 @@ const sessionUser = {
   id: "00000000-0000-4000-8000-00000000000a",
   email: "ivan@example.test",
   createdAt: new Date("2026-09-01T00:00:00.000Z"),
-  readOnly: false,
+  isReadOnly: false,
   timeZone: "Europe/Berlin",
 };
 
@@ -40,10 +40,10 @@ describe("saveTimeZone", () => {
 
   it("only logs when Supabase did not save it", async () => {
     vi.mocked(saveUserTimeZone).mockResolvedValue(false);
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const loggedSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     await expect(saveTimeZone("Asia/Tokyo")).resolves.toBeUndefined();
-    expect(logged).toHaveBeenCalledOnce();
+    expect(loggedSpy).toHaveBeenCalledOnce();
   });
 
   it("saves nothing for a read-only account", async () => {

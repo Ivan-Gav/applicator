@@ -18,7 +18,7 @@ describe("toUser", () => {
       id: "00000000-0000-4000-8000-00000000000a",
       email: "alice@example.test",
       createdAt: new Date("2026-09-01T08:30:00.000Z"),
-      readOnly: false,
+      isReadOnly: false,
       timeZone: null,
     });
   });
@@ -29,7 +29,7 @@ describe("toUser", () => {
       app_metadata: { provider: "email", [appMetadataKey.readOnly]: true },
     };
 
-    expect(toUser(flagged).readOnly).toBe(true);
+    expect(toUser(flagged).isReadOnly).toBe(true);
   });
 
   it("keeps a user writable whose flag is false", () => {
@@ -38,7 +38,7 @@ describe("toUser", () => {
       app_metadata: { provider: "email", [appMetadataKey.readOnly]: false },
     };
 
-    expect(toUser(flagged).readOnly).toBe(false);
+    expect(toUser(flagged).isReadOnly).toBe(false);
   });
 
   it("reads the time zone the user's browser saved", () => {

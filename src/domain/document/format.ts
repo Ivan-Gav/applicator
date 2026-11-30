@@ -1,13 +1,13 @@
 import { DocumentUploadFailure } from "./model";
 
 /** The largest file accepted: 4 MiB. */
-export const maxDocumentFileBytes = 4 * 1024 * 1024;
+export const MAX_DOCUMENT_FILE_BYTES = 4 * 1024 * 1024;
 
 /** The longest file name kept; file systems allow no longer ones. */
-export const maxFileNameLength = 255;
+export const MAX_FILE_NAME_LENGTH = 255;
 
 /** How many leading bytes checkFileContent() reads. */
-export const fileContentCheckBytes = 512;
+export const FILE_CONTENT_CHECK_BYTES = 512;
 
 /** The file formats accepted, by an allowlist. */
 export const documentFormats = [
@@ -32,10 +32,10 @@ type FormatDetails = {
   /** Bytes every file of the format holds at the given offsets; empty for plain text. */
   signature: readonly ByteAt[];
   /** Whether browsers show such a file themselves, so it can be opened rather than only saved. */
-  opensInBrowser: boolean;
+  canOpenInBrowser: boolean;
 };
 
-const ascii = (text: string) => [...text].map((character) => character.charCodeAt(0));
+const toAsciiCodes = (text: string) => [...text].map((character) => character.charCodeAt(0));
 // ZIP: the container of DOCX and ODT.
 const zip = [{ offset: 0, bytes: [0x50, 0x4b, 0x03, 0x04] }];
 
@@ -43,59 +43,59 @@ export const formatDetails = {
   pdf: {
     mediaType: "application/pdf",
     extensions: [".pdf"],
-    signature: [{ offset: 0, bytes: ascii("%PDF-") }],
-    opensInBrowser: true,
+    signature: [{ offset: 0, bytes: toAsciiCodes("%PDF-") }],
+    canOpenInBrowser: true,
   },
   doc: {
     mediaType: "application/msword",
     extensions: [".doc"],
     signature: [{ offset: 0, bytes: [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1] }],
-    opensInBrowser: false,
+    canOpenInBrowser: false,
   },
   docx: {
     mediaType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     extensions: [".docx"],
     signature: zip,
-    opensInBrowser: false,
+    canOpenInBrowser: false,
   },
   odt: {
     mediaType: "application/vnd.oasis.opendocument.text",
     extensions: [".odt"],
     signature: zip,
-    opensInBrowser: false,
+    canOpenInBrowser: false,
   },
   rtf: {
     mediaType: "application/rtf",
     extensions: [".rtf"],
-    signature: [{ offset: 0, bytes: ascii("{\\rtf") }],
-    opensInBrowser: false,
+    signature: [{ offset: 0, bytes: toAsciiCodes("{\\rtf") }],
+    canOpenInBrowser: false,
   },
   txt: {
     mediaType: "text/plain",
     extensions: [".txt"],
     signature: [],
-    opensInBrowser: true,
+    canOpenInBrowser: true,
   },
   png: {
     mediaType: "image/png",
     extensions: [".png"],
     signature: [{ offset: 0, bytes: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] }],
-    opensInBrowser: true,
+    canOpenInBrowser: true,
   },
   jpeg: {
     mediaType: "image/jpeg",
     extensions: [".jpg", ".jpeg"],
     signature: [{ offset: 0, bytes: [0xff, 0xd8, 0xff] }],
-    opensInBrowser: true,
+    canOpenInBrowser: true,
   },
   webp: {
     mediaType: "image/webp",
     extensions: [".webp"],
     signature: [
-      { offset: 0, bytes: ascii("RIFF") },
-      { offset: 8, bytes: ascii("WEBP") },
+      { offset: 0, bytes: toAsciiCodes("RIFF") },
+      { offset: 8, bytes: toAsciiCodes("WEBP") },
     ],
-    opensInBrowser: true,
+    canOpenInBrowser: true,
   },
 } as const satisfies Record<DocumentFormat, FormatDetails>;
 
@@ -105,7 +105,7 @@ export const acceptedFormats = documentFormats
   .join(",");
 
 /** The format a file name's extension stands for, or null when the allowlist does not hold it. */
-export function formatOfName(fileName: string): DocumentFormat | null {
+export function findFormatByName(fileName: string): DocumentFormat | null {
   const dot = fileName.lastIndexOf(".");
   if (dot === -1) {
     return null;
@@ -119,7 +119,7 @@ export function formatOfName(fileName: string): DocumentFormat | null {
 }
 
 /** The format stored under a media type, or null for one the allowlist does not hold. */
-export function formatOfMediaType(mediaType: string): DocumentFormat | null {
+export function findFormatByMediaType(mediaType: string): DocumentFormat | null {
   return documentFormats.find((format) => formatDetails[format].mediaType === mediaType) ?? null;
 }
 
@@ -132,16 +132,16 @@ export type FileCheck =
  * before uploading; the server checks it again with checkFileContent().
  */
 export function checkFileNameAndSize(fileName: string, sizeBytes: number): FileCheck {
-  if (fileName.length === 0 || fileName.length > maxFileNameLength) {
+  if (fileName.length === 0 || fileName.length > MAX_FILE_NAME_LENGTH) {
     return { ok: false, failure: DocumentUploadFailure.Invalid };
   }
   if (sizeBytes === 0) {
     return { ok: false, failure: DocumentUploadFailure.Empty };
   }
-  if (sizeBytes > maxDocumentFileBytes) {
+  if (sizeBytes > MAX_DOCUMENT_FILE_BYTES) {
     return { ok: false, failure: DocumentUploadFailure.TooLarge };
   }
-  const format = formatOfName(fileName);
+  const format = findFormatByName(fileName);
   return format === null
     ? { ok: false, failure: DocumentUploadFailure.UnsupportedType }
     : { ok: true, format };
@@ -149,7 +149,7 @@ export function checkFileNameAndSize(fileName: string, sizeBytes: number): FileC
 
 /**
  * checkFileNameAndSize(), and whether the file starts the way files of its
- * format do. `leadingBytes` are its first fileContentCheckBytes bytes, or all
+ * format do. `leadingBytes` are its first FILE_CONTENT_CHECK_BYTES bytes, or all
  * of a shorter file. Plain text has no signature; it must not hold a NUL byte.
  */
 export function checkFileContent(
@@ -162,11 +162,13 @@ export function checkFileContent(
     return check;
   }
   const { signature } = formatDetails[check.format];
-  const matches =
+  const isSignatureMatching =
     signature.length === 0
       ? !leadingBytes.includes(0)
       : signature.every(({ offset, bytes }) =>
           bytes.every((byte, index) => leadingBytes[offset + index] === byte),
         );
-  return matches ? check : { ok: false, failure: DocumentUploadFailure.ContentMismatch };
+  return isSignatureMatching
+    ? check
+    : { ok: false, failure: DocumentUploadFailure.ContentMismatch };
 }

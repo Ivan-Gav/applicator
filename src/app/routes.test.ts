@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { pageSearchParams } from "@/test/search-params";
+import { toPageSearchParams } from "@/test/search-params";
 import {
   ApplicationSort,
   defaultListQuery,
-  firstDirection,
+  getFirstDirection,
   SortDirection,
 } from "@/domain/application/list";
 import {
@@ -17,43 +17,43 @@ import { DocumentSort, defaultDocumentListQuery } from "@/domain/document/list";
 import { SignInFailureReason } from "@/domain/user/model";
 import {
   ApplicationsView,
-  afterSignInPath,
+  buildAfterSignInPath,
   afterSignInRoute,
-  applicationPath,
-  applicationsListStateOf,
-  applicationsPageSize,
-  applicationsPath,
+  buildApplicationPath,
+  parseApplicationsListState,
+  APPLICATIONS_PAGE_SIZE,
+  buildApplicationsPath,
   applicationsSearchParam,
-  applicationsViewOf,
-  dashboardPath,
-  dashboardQueryOf,
+  parseApplicationsView,
+  buildDashboardPath,
+  parseDashboardQuery,
   dashboardSearchParam,
-  documentFileOpenParam,
-  documentFileOpenPath,
-  documentFilePath,
-  documentsListStateOf,
-  documentsPageSize,
-  documentsPath,
+  DOCUMENT_FILE_OPEN_PARAM,
+  buildDocumentFileOpenPath,
+  buildDocumentFilePath,
+  parseDocumentsListState,
+  DOCUMENTS_PAGE_SIZE,
+  buildDocumentsPath,
   documentsSearchParam,
-  magicLinkCallbackPath,
-  redirectToIn,
-  redirectToParam,
+  buildMagicLinkCallbackPath,
+  readRedirectTo,
+  REDIRECT_TO_PARAM,
   routes,
-  signInPath,
+  buildSignInPath,
   signInSearchParam,
 } from "./routes";
 
-function parse(path: string): URL {
+function toUrl(path: string): URL {
   return new URL(path, "http://localhost");
 }
 
-describe("signInPath", () => {
+describe("buildSignInPath", () => {
   it("is the bare sign-in route without options", () => {
-    expect(signInPath()).toBe(routes.signIn);
+    expect(buildSignInPath()).toBe(routes.signIn);
   });
 
   it("carries the reason as a search parameter", () => {
-    const url = parse(signInPath({ reason: SignInFailureReason.VerifierMissing }));
+    const url = toUrl(buildSignInPath({ reason: SignInFailureReason.VerifierMissing }));
 
     expect(url.pathname).toBe(routes.signIn);
     expect(url.searchParams.get(signInSearchParam.reason)).toBe(
@@ -63,8 +63,8 @@ describe("signInPath", () => {
 
   it("carries the destination after sign-in, query included", () => {
     const destination = "/applications?status=rejected&sort=date";
-    const url = parse(
-      signInPath({ reason: SignInFailureReason.SessionExpired, redirectTo: destination }),
+    const url = toUrl(
+      buildSignInPath({ reason: SignInFailureReason.SessionExpired, redirectTo: destination }),
     );
 
     expect(url.searchParams.get(signInSearchParam.reason)).toBe(SignInFailureReason.SessionExpired);
@@ -72,93 +72,95 @@ describe("signInPath", () => {
   });
 });
 
-describe("magicLinkCallbackPath", () => {
+describe("buildMagicLinkCallbackPath", () => {
   it("is the bare callback route without a destination", () => {
-    expect(magicLinkCallbackPath()).toBe(routes.authCallback);
-    expect(magicLinkCallbackPath(null)).toBe(routes.authCallback);
+    expect(buildMagicLinkCallbackPath()).toBe(routes.authCallback);
+    expect(buildMagicLinkCallbackPath(null)).toBe(routes.authCallback);
   });
 
   it("carries the destination as a search parameter", () => {
-    const url = parse(magicLinkCallbackPath("/applications?status=offer"));
+    const url = toUrl(buildMagicLinkCallbackPath("/applications?status=offer"));
 
     expect(url.pathname).toBe(routes.authCallback);
-    expect(url.searchParams.get(redirectToParam)).toBe("/applications?status=offer");
+    expect(url.searchParams.get(REDIRECT_TO_PARAM)).toBe("/applications?status=offer");
   });
 });
 
-describe("afterSignInPath", () => {
+describe("buildAfterSignInPath", () => {
   it("keeps a same-site destination", () => {
-    expect(afterSignInPath("/applications/42")).toBe("/applications/42");
+    expect(buildAfterSignInPath("/applications/42")).toBe("/applications/42");
   });
 
   it.each([null, undefined, "", "//evil.com", "https://evil.com"])(
     "falls back to the default for %j",
     (value) => {
-      expect(afterSignInPath(value)).toBe(afterSignInRoute);
+      expect(buildAfterSignInPath(value)).toBe(afterSignInRoute);
     },
   );
 });
 
-describe("redirectToIn", () => {
+describe("readRedirectTo", () => {
   it("reads the destination from a path's query", () => {
-    expect(redirectToIn(signInPath({ redirectTo: "/applications?status=offer" }))).toBe(
+    expect(readRedirectTo(buildSignInPath({ redirectTo: "/applications?status=offer" }))).toBe(
       "/applications?status=offer",
     );
   });
 
   it("is null for a path without it", () => {
-    expect(redirectToIn(routes.signIn)).toBeNull();
-    expect(redirectToIn(signInPath({ reason: SignInFailureReason.LinkExpired }))).toBeNull();
+    expect(readRedirectTo(routes.signIn)).toBeNull();
+    expect(readRedirectTo(buildSignInPath({ reason: SignInFailureReason.LinkExpired }))).toBeNull();
   });
 });
 
-describe("applicationPath", () => {
+describe("buildApplicationPath", () => {
   it("is the application's id below the list", () => {
-    expect(applicationPath("00000000-0000-4000-8000-0000000000a1")).toBe(
+    expect(buildApplicationPath("00000000-0000-4000-8000-0000000000a1")).toBe(
       `${routes.applications}/00000000-0000-4000-8000-0000000000a1`,
     );
   });
 
   it("keeps an id within one path segment", () => {
-    expect(parse(applicationPath("../x?y")).pathname).toBe(`${routes.applications}/..%2Fx%3Fy`);
+    expect(toUrl(buildApplicationPath("../x?y")).pathname).toBe(
+      `${routes.applications}/..%2Fx%3Fy`,
+    );
   });
 });
 
-describe("applicationsPath", () => {
+describe("buildApplicationsPath", () => {
   it("is the bare list for the active view", () => {
-    expect(applicationsPath()).toBe(routes.applications);
-    expect(applicationsPath(ApplicationsView.Active)).toBe(routes.applications);
+    expect(buildApplicationsPath()).toBe(routes.applications);
+    expect(buildApplicationsPath(ApplicationsView.Active)).toBe(routes.applications);
   });
 
   it("carries the archived view as a search parameter that reads back as itself", () => {
-    const url = parse(applicationsPath(ApplicationsView.Archived));
+    const url = toUrl(buildApplicationsPath(ApplicationsView.Archived));
 
     expect(url.pathname).toBe(routes.applications);
-    expect(applicationsViewOf(url.searchParams.get(applicationsSearchParam.view))).toBe(
+    expect(parseApplicationsView(url.searchParams.get(applicationsSearchParam.view))).toBe(
       ApplicationsView.Archived,
     );
   });
 });
 
-describe("applicationsViewOf", () => {
+describe("parseApplicationsView", () => {
   it.each([undefined, null, "", "deleted", ["archived"]])(
     "reads %j as the active view",
     (value) => {
-      expect(applicationsViewOf(value)).toBe(ApplicationsView.Active);
+      expect(parseApplicationsView(value)).toBe(ApplicationsView.Active);
     },
   );
 });
 
-describe("applicationsListStateOf", () => {
-  function stateOf(path: string) {
-    return applicationsListStateOf(pageSearchParams(parse(path).searchParams));
+describe("parseApplicationsListState", () => {
+  function parseState(path: string) {
+    return parseApplicationsListState(toPageSearchParams(toUrl(path).searchParams));
   }
 
   it("reads a bare list as the active view, unfiltered, newest first, one page long", () => {
-    expect(stateOf(routes.applications)).toEqual({
+    expect(parseState(routes.applications)).toEqual({
       view: ApplicationsView.Active,
       query: defaultListQuery,
-      shown: applicationsPageSize,
+      shown: APPLICATIONS_PAGE_SIZE,
     });
   });
 
@@ -169,28 +171,28 @@ describe("applicationsListStateOf", () => {
         search: "platform engineer",
         cities: ["Frankfurt am Main", "Washington, D.C."],
         statuses: ["applied", "interview"] as const,
-        waitingLong: true,
+        isWaitingLongOnly: true,
         sort: ApplicationSort.Company,
         direction: SortDirection.Descending,
       },
       shown: 150,
     };
 
-    expect(stateOf(applicationsPath(state.view, state.query, state.shown))).toEqual(state);
+    expect(parseState(buildApplicationsPath(state.view, state.query, state.shown))).toEqual(state);
   });
 
   it("writes the order whole, column and direction, whenever it is not the default", () => {
     const { sort, direction } = applicationsSearchParam;
 
     expect(
-      applicationsPath(ApplicationsView.Active, {
+      buildApplicationsPath(ApplicationsView.Active, {
         ...defaultListQuery,
         sort: ApplicationSort.Waiting,
-        direction: firstDirection(ApplicationSort.Waiting),
+        direction: getFirstDirection(ApplicationSort.Waiting),
       }),
     ).toBe(`${routes.applications}?${sort}=${ApplicationSort.Waiting}&${direction}=desc`);
     expect(
-      applicationsPath(ApplicationsView.Active, {
+      buildApplicationsPath(ApplicationsView.Active, {
         ...defaultListQuery,
         direction: SortDirection.Ascending,
       }),
@@ -198,13 +200,15 @@ describe("applicationsListStateOf", () => {
   });
 
   it("leaves the default order out of the path", () => {
-    expect(applicationsPath(ApplicationsView.Active, defaultListQuery)).toBe(routes.applications);
+    expect(buildApplicationsPath(ApplicationsView.Active, defaultListQuery)).toBe(
+      routes.applications,
+    );
   });
 
   it.each(["company", "applied", "waiting"])(
     "reads a missing direction as descending, for sort=%s too",
     (sort) => {
-      expect(stateOf(`${routes.applications}?sort=${sort}`).query.direction).toBe(
+      expect(parseState(`${routes.applications}?sort=${sort}`).query.direction).toBe(
         SortDirection.Descending,
       );
     },
@@ -212,47 +216,49 @@ describe("applicationsListStateOf", () => {
 
   it("ignores what it does not know", () => {
     expect(
-      stateOf(
+      parseState(
         `${routes.applications}?status=applied,hired,,offer&waiting=yes&sort=salary&dir=up&shown=abc`,
       ),
     ).toEqual({
       view: ApplicationsView.Active,
       query: { ...defaultListQuery, statuses: ["applied", "offer"] },
-      shown: applicationsPageSize,
+      shown: APPLICATIONS_PAGE_SIZE,
     });
   });
 
   it("ignores a blank city", () => {
-    expect(stateOf(`${routes.applications}?city=%20`).query.cities).toEqual([]);
+    expect(parseState(`${routes.applications}?city=%20`).query.cities).toEqual([]);
   });
 
   it.each(["0", "-50", "10", "1e3", "2.5"])("shows one page for shown=%s", (shown) => {
-    expect(stateOf(`${routes.applications}?shown=${shown}`).shown).toBe(applicationsPageSize);
+    expect(parseState(`${routes.applications}?shown=${shown}`).shown).toBe(APPLICATIONS_PAGE_SIZE);
   });
 
   it("takes the first of repeated parameters", () => {
-    expect(applicationsListStateOf({ q: ["acme", "globex"] }).query.search).toBe("acme");
+    expect(parseApplicationsListState({ q: ["acme", "globex"] }).query.search).toBe("acme");
   });
 });
 
 describe("documentFilePath and documentFileOpenPath", () => {
   it("save and show the same version's file", () => {
-    expect(documentFilePath("v1")).toBe(`${routes.apiDocumentFiles}/v1`);
-    expect(parse(documentFileOpenPath("v1")).searchParams.has(documentFileOpenParam)).toBe(true);
-    expect(parse(documentFileOpenPath("v1")).pathname).toBe(`${routes.apiDocumentFiles}/v1`);
+    expect(buildDocumentFilePath("v1")).toBe(`${routes.apiDocumentFiles}/v1`);
+    expect(toUrl(buildDocumentFileOpenPath("v1")).searchParams.has(DOCUMENT_FILE_OPEN_PARAM)).toBe(
+      true,
+    );
+    expect(toUrl(buildDocumentFileOpenPath("v1")).pathname).toBe(`${routes.apiDocumentFiles}/v1`);
   });
 });
 
-describe("documentsListStateOf", () => {
-  function stateOf(path: string) {
-    return documentsListStateOf(pageSearchParams(parse(path).searchParams));
+describe("parseDocumentsListState", () => {
+  function parseState(path: string) {
+    return parseDocumentsListState(toPageSearchParams(toUrl(path).searchParams));
   }
 
   it("reads the bare list as unfiltered, newest upload first, one page long", () => {
-    expect(documentsPath()).toBe(routes.documents);
-    expect(stateOf(routes.documents)).toEqual({
+    expect(buildDocumentsPath()).toBe(routes.documents);
+    expect(parseState(routes.documents)).toEqual({
       query: defaultDocumentListQuery,
-      shown: documentsPageSize,
+      shown: DOCUMENTS_PAGE_SIZE,
     });
   });
 
@@ -268,31 +274,31 @@ describe("documentsListStateOf", () => {
       shown: 60,
     };
 
-    expect(stateOf(documentsPath(state.query, state.shown))).toEqual(state);
+    expect(parseState(buildDocumentsPath(state.query, state.shown))).toEqual(state);
   });
 
   it("drops what it does not know and never shows less than a page", () => {
-    const p = documentsSearchParam;
+    const paramName = documentsSearchParam;
 
     expect(
-      stateOf(
-        `${routes.documents}?${p.type}=cv,passport&${p.language}=fr,en&${p.sort}=size&${p.direction}=up&${p.shown}=3`,
+      parseState(
+        `${routes.documents}?${paramName.type}=cv,passport&${paramName.language}=fr,en&${paramName.sort}=size&${paramName.direction}=up&${paramName.shown}=3`,
       ),
     ).toEqual({
       query: { ...defaultDocumentListQuery, types: ["cv"], languages: ["en"] },
-      shown: documentsPageSize,
+      shown: DOCUMENTS_PAGE_SIZE,
     });
   });
 });
 
 describe("dashboardPath and dashboardQueryOf", () => {
-  function queryOf(path: string) {
-    return dashboardQueryOf(pageSearchParams(parse(path).searchParams));
+  function parseQuery(path: string) {
+    return parseDashboardQuery(toPageSearchParams(toUrl(path).searchParams));
   }
 
   it("is the bare route for the default query, which reads back as the default", () => {
-    expect(dashboardPath()).toBe(routes.dashboard);
-    expect(queryOf(routes.dashboard)).toEqual(defaultDashboardQuery);
+    expect(buildDashboardPath()).toBe(routes.dashboard);
+    expect(parseQuery(routes.dashboard)).toEqual(defaultDashboardQuery);
   });
 
   it("reads back every part of a path it built", () => {
@@ -302,32 +308,35 @@ describe("dashboardPath and dashboardQueryOf", () => {
       to: "2026-11-10",
       step: ChartStep.Month,
       lines: [ChartSeries.Screening, ChartSeries.Offers],
-      includeArchived: true,
+      shouldIncludeArchived: true,
     };
 
-    expect(queryOf(dashboardPath(query))).toEqual(query);
+    expect(parseQuery(buildDashboardPath(query))).toEqual(query);
   });
 
   it("keeps the days of a range that is not custom out of the path", () => {
-    const path = dashboardPath({
+    const path = buildDashboardPath({
       ...defaultDashboardQuery,
       range: DashboardRange.Last30Days,
       from: "2026-08-10",
     });
 
-    expect(parse(path).searchParams.has(dashboardSearchParam.from)).toBe(false);
-    expect(queryOf(path)).toEqual({ ...defaultDashboardQuery, range: DashboardRange.Last30Days });
+    expect(toUrl(path).searchParams.has(dashboardSearchParam.from)).toBe(false);
+    expect(parseQuery(path)).toEqual({
+      ...defaultDashboardQuery,
+      range: DashboardRange.Last30Days,
+    });
   });
 
   it("tells no line chosen from the default lines", () => {
-    const none = dashboardPath({ ...defaultDashboardQuery, lines: [] });
+    const none = buildDashboardPath({ ...defaultDashboardQuery, lines: [] });
 
-    expect(parse(none).searchParams.get(dashboardSearchParam.lines)).toBe("");
-    expect(queryOf(none).lines).toEqual([]);
+    expect(toUrl(none).searchParams.get(dashboardSearchParam.lines)).toBe("");
+    expect(parseQuery(none).lines).toEqual([]);
   });
 
   it("writes the lines in the order they are offered, whatever order they were chosen in", () => {
-    const path = dashboardPath({
+    const path = buildDashboardPath({
       ...defaultDashboardQuery,
       lines: [ChartSeries.Rejections, ChartSeries.Interviews, ChartSeries.Sent],
     });
@@ -337,11 +346,11 @@ describe("dashboardPath and dashboardQueryOf", () => {
 
   it("ignores what it does not know, and a day that is not one", () => {
     expect(
-      queryOf(
+      parseQuery(
         `${routes.dashboard}?range=week&step=year&lines=sent,ghosted&archived=yes&from=2026-02-30`,
       ),
     ).toEqual({ ...defaultDashboardQuery, lines: [ChartSeries.Sent] });
-    expect(queryOf(`${routes.dashboard}?range=custom&from=yesterday&to=2026-11-01`)).toEqual({
+    expect(parseQuery(`${routes.dashboard}?range=custom&from=yesterday&to=2026-11-01`)).toEqual({
       ...defaultDashboardQuery,
       range: DashboardRange.Custom,
       to: "2026-11-01",

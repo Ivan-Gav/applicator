@@ -5,16 +5,25 @@ import { messages } from "@/ui/messages";
 import { ReadOnlyExplanation } from "./ReadOnlyExplanation";
 import { useReadOnlyExplanation } from "./ReadOnlyProvider";
 
+const t = messages.readOnly.band;
+
 export type DemoBandProps = {
   /** Ends the demo session and returns to the landing page. */
   leave: () => Promise<void>;
 };
 
-const t = messages.readOnly.band;
-
 /** Under the header bar while in the demo: what it is, the explanation, and the way out. */
 export function DemoBand({ leave }: DemoBandProps) {
   const explanation = useReadOnlyExplanation();
+  const { isOpen, show, hide } = explanation;
+
+  function handleSummaryClick() {
+    if (isOpen) {
+      hide();
+    } else {
+      show();
+    }
+  }
 
   return (
     <div className="bg-primary text-primary-foreground">
@@ -23,8 +32,8 @@ export function DemoBand({ leave }: DemoBandProps) {
           <button
             type="button"
             aria-haspopup="dialog"
-            aria-expanded={explanation.open}
-            onClick={explanation.open ? explanation.hide : explanation.show}
+            aria-expanded={isOpen}
+            onClick={handleSummaryClick}
             className="group flex min-h-8 w-full flex-wrap items-baseline gap-x-3 gap-y-1.5 rounded-xs py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground"
           >
             <span className="font-[family-name:var(--font-tomorrow-bold)] text-base font-bold tracking-[.05em] uppercase">

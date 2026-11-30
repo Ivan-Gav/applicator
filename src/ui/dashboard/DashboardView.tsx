@@ -2,22 +2,22 @@
 
 import { type ChangeEvent, useMemo, useState } from "react";
 import {
-  citiesListed,
+  LISTED_CITY_COUNT,
   type DashboardApplication,
   type DashboardQuery,
   DashboardRange,
-  dashboard,
+  buildDashboard,
   type Period,
-  waitingNow,
+  findWaitingNow,
 } from "@/domain/application/dashboard";
-import { dayInZone, isCalendarDay } from "@/lib/calendar-day";
+import { getDayInZone, isCalendarDay } from "@/lib/calendar-day";
 import { SortDirection } from "@/lib/sort-direction";
 import { cn } from "@/lib/utils";
-import { useHydrated } from "@/ui/hooks/use-hydrated";
-import { filterChipClass, filterChipOffClass, filterChipOnClass } from "@/ui/filter-chip";
+import { FILTER_CHIP_CLASS, FILTER_CHIP_OFF_CLASS, FILTER_CHIP_ON_CLASS } from "@/ui/filter-chip";
+import { useIsHydrated } from "@/ui/hooks/use-is-hydrated";
 import { messages } from "@/ui/messages";
 import { BreakdownCard } from "./BreakdownCard";
-import { dayTitle } from "./calendar-labels";
+import { formatDayTitle } from "./calendar-labels";
 import { FirstResponseCard } from "./FirstResponseCard";
 import { OverTimeCard } from "./OverTimeCard";
 import palette from "./palette.module.css";
@@ -25,6 +25,17 @@ import { SummaryCard } from "./SummaryCard";
 import { WaitingCard } from "./WaitingCard";
 
 const t = messages.dashboard;
+
+const ranges = [DashboardRange.All, DashboardRange.Last30Days, DashboardRange.Last90Days] as const;
+
+// Cards in one row share a basis, so they are equal and fill the row; a card alone takes it all.
+const ROW_CLASS = "flex flex-wrap items-stretch gap-5 [&>*]:min-w-0";
+const DATE_INPUT_CLASS =
+  "h-7.5 rounded-[3px] border border-input bg-card px-2 font-mono text-[13px] text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+
+function reverseDirection(direction: SortDirection): SortDirection {
+  return direction === SortDirection.Ascending ? SortDirection.Descending : SortDirection.Ascending;
+}
 
 export type DashboardViewProps = {
   /** Every application of the user, archived ones included, read once. */
@@ -40,11 +51,6 @@ export type DashboardViewProps = {
   timeZone: string;
 };
 
-const ranges = [DashboardRange.All, DashboardRange.Last30Days, DashboardRange.Last90Days] as const;
-
-// Cards in one row share a basis, so they are equal and fill the row; a card alone takes it all.
-const rowClass = "flex flex-wrap items-stretch gap-5 [&>*]:min-w-0";
-
 /** The dashboard, recomputed in the browser whenever the query changes. */
 export function DashboardView({
   applications,
@@ -55,50 +61,62 @@ export function DashboardView({
   now,
   timeZone,
 }: DashboardViewProps) {
-  const hydrated = useHydrated();
+  const isHydrated = useIsHydrated();
   const [waitingDirection, setWaitingDirection] = useState<SortDirection>(SortDirection.Ascending);
   const view = useMemo(
-    () => dashboard(applications, query, now, timeZone),
+    () => buildDashboard(applications, query, now, timeZone),
     [applications, query, now, timeZone],
   );
   const waiting = useMemo(
-    () => waitingNow(applications, now, waitingDirection),
+    () => findWaitingNow(applications, now, waitingDirection),
     [applications, now, waitingDirection],
   );
-  const span = t.period.span(dayTitle(view.period.from), dayTitle(view.period.to));
-  const change = (changed: Partial<DashboardQuery>) => onQueryChange({ ...query, ...changed });
+  const {
+    period,
+    summary,
+    shouldShowShares,
+    firstResponse,
+    overTime,
+    stepsOffered,
+    bySource,
+    byCountry,
+    byCity,
+  } = view;
+  const span = t.period.span(formatDayTitle(period.from), formatDayTitle(period.to));
+
+  function handleQueryChange(changed: Partial<DashboardQuery>) {
+    onQueryChange({ ...query, ...changed });
+  }
+
+  function handleWaitingReverse() {
+    setWaitingDirection(reverseDirection(waitingDirection));
+  }
 
   return (
     // Every control waits for hydration: a click before it would be lost.
-    <fieldset disabled={!hydrated} className={cn(palette.palette, "flex min-w-0 flex-col gap-5")}>
+    <fieldset disabled={!isHydrated} className={cn(palette.palette, "flex min-w-0 flex-col gap-5")}>
       <PeriodBar
         query={query}
-        period={view.period}
-        today={dayInZone(timeZone)(now)}
-        onChange={change}
+        period={period}
+        today={getDayInZone(timeZone)(now)}
+        onChange={handleQueryChange}
       />
-      <div className={cn(rowClass, "[&>*]:basis-105 [&>*]:grow")}>
-        <SummaryCard summary={view.summary} span={span} showsShares={view.showsShares} />
-        <FirstResponseCard firstResponse={view.firstResponse} span={span} />
+      <div className={cn(ROW_CLASS, "[&>*]:basis-105 [&>*]:grow")}>
+        <SummaryCard summary={summary} span={span} shouldShowShares={shouldShowShares} />
+        <FirstResponseCard firstResponse={firstResponse} span={span} />
       </div>
       <OverTimeCard
-        overTime={view.overTime}
-        stepsOffered={view.stepsOffered}
+        overTime={overTime}
+        stepsOffered={stepsOffered}
         lines={query.lines}
-        onStepChange={(step) => change({ step })}
-        onLinesChange={(lines) => change({ lines })}
+        onStepChange={(step) => handleQueryChange({ step })}
+        onLinesChange={(lines) => handleQueryChange({ lines })}
       />
-      <div className={cn(rowClass, "[&>*]:basis-75 [&>*]:grow")}>
+      <div className={cn(ROW_CLASS, "[&>*]:basis-75 [&>*]:grow")}>
         <WaitingCard
           waiting={waiting}
           direction={waitingDirection}
-          onReverse={() =>
-            setWaitingDirection(
-              waitingDirection === SortDirection.Ascending
-                ? SortDirection.Descending
-                : SortDirection.Ascending,
-            )
-          }
+          onReverse={handleWaitingReverse}
           applicationHref={applicationHref}
           allHref={waitingListHref}
           now={now}
@@ -107,65 +125,61 @@ export function DashboardView({
         <BreakdownCard
           title={t.breakdown.bySource}
           word={t.breakdown.sources}
-          breakdown={view.bySource}
-          sent={view.summary.sent}
-          showsShares={view.showsShares}
+          breakdown={bySource}
+          sent={summary.sent}
+          shouldShowShares={shouldShowShares}
         />
         <BreakdownCard
           title={t.breakdown.byCountry}
           word={t.breakdown.countries}
-          breakdown={view.byCountry}
-          sent={view.summary.sent}
-          showsShares={view.showsShares}
+          breakdown={byCountry}
+          sent={summary.sent}
+          shouldShowShares={shouldShowShares}
         />
       </div>
       <BreakdownCard
         title={t.breakdown.byCity}
         word={t.breakdown.cities}
-        breakdown={view.byCity}
-        sent={view.summary.sent}
-        showsShares={view.showsShares}
-        cap={citiesListed}
-        twoColumns
+        breakdown={byCity}
+        sent={summary.sent}
+        shouldShowShares={shouldShowShares}
+        cap={LISTED_CITY_COUNT}
+        hasTwoColumns
       />
     </fieldset>
   );
 }
 
-const dateInputClass =
-  "h-7.5 rounded-[3px] border border-input bg-card px-2 font-mono text-[13px] text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
-
-function PeriodBar({
-  query,
-  period,
-  today,
-  onChange,
-}: {
+type PeriodBarProps = {
   query: DashboardQuery;
   period: Period;
   today: string;
   onChange: (changed: Partial<DashboardQuery>) => void;
-}) {
+};
+
+function PeriodBar({ query, period, today, onChange }: PeriodBarProps) {
+  const { range: currentRange, shouldIncludeArchived } = query;
+
   // Editing either end makes the period custom, keeping the other end as shown.
-  const edit = (end: "from" | "to") => (event: ChangeEvent<HTMLInputElement>) => {
+  function handleDayChange(end: "from" | "to", event: ChangeEvent<HTMLInputElement>) {
     const day = event.target.value;
     if (isCalendarDay(day)) {
       onChange({ range: DashboardRange.Custom, ...period, [end]: day });
     }
-  };
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div role="group" aria-label={t.period.label} className="flex flex-wrap items-center gap-2">
         {ranges.map((range) => {
-          const on = query.range === range;
+          const isOn = currentRange === range;
           return (
             <button
               key={range}
               type="button"
-              aria-pressed={on}
+              aria-pressed={isOn}
               onClick={() => onChange({ range, from: null, to: null })}
-              className={cn(filterChipClass, on ? filterChipOnClass : filterChipOffClass)}
+              className={cn(FILTER_CHIP_CLASS, isOn ? FILTER_CHIP_ON_CLASS : FILTER_CHIP_OFF_CLASS)}
             >
               {t.period.ranges[range]}
             </button>
@@ -178,8 +192,8 @@ function PeriodBar({
             type="date"
             value={period.from}
             max={today}
-            onChange={edit("from")}
-            className={dateInputClass}
+            onChange={(event) => handleDayChange("from", event)}
+            className={DATE_INPUT_CLASS}
           />
         </label>
         <label className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground">
@@ -188,16 +202,16 @@ function PeriodBar({
             type="date"
             value={period.to}
             max={today}
-            onChange={edit("to")}
-            className={dateInputClass}
+            onChange={(event) => handleDayChange("to", event)}
+            className={DATE_INPUT_CLASS}
           />
         </label>
       </div>
       <label className="ml-auto inline-flex cursor-pointer items-center gap-1.75 text-[13px]">
         <input
           type="checkbox"
-          checked={query.includeArchived}
-          onChange={(event) => onChange({ includeArchived: event.target.checked })}
+          checked={shouldIncludeArchived}
+          onChange={(event) => onChange({ shouldIncludeArchived: event.target.checked })}
           className="size-3.75 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         />
         {t.period.includeArchived}

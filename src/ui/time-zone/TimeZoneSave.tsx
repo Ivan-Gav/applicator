@@ -5,7 +5,7 @@ import { isTimeZone } from "@/lib/time-zone";
 
 export type TimeZoneSaveProps = {
   /** The zone saved on the account, null when none is. */
-  saved: string | null;
+  savedTimeZone: string | null;
   save: (timeZone: string) => Promise<void>;
 };
 
@@ -14,13 +14,13 @@ export type TimeZoneSaveProps = {
  * saved there, so that what reads the data without a browser, such as an
  * assistant, uses the zone of the browser last used.
  */
-export function TimeZoneSave({ saved, save }: TimeZoneSaveProps) {
+export function TimeZoneSave({ savedTimeZone, save }: TimeZoneSaveProps) {
   useEffect(() => {
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (isTimeZone(zone) && zone !== saved) {
-      void save(zone);
+    const browserTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (isTimeZone(browserTimeZone) && browserTimeZone !== savedTimeZone) {
+      void save(browserTimeZone);
     }
-  }, [saved, save]);
+  }, [savedTimeZone, save]);
 
   return null;
 }

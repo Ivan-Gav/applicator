@@ -10,40 +10,40 @@ export type SortLink = {
   direction: SortDirection | null;
 };
 
-const ariaSort = {
+const ariaSortByDirection = {
   [SortDirection.Ascending]: "ascending",
   [SortDirection.Descending]: "descending",
 } as const satisfies Record<SortDirection, string>;
 
-/** A table column header that orders the list by its column. */
-export function SortableHead({
-  label,
-  link,
-  className,
-}: {
+export type SortableHeadProps = {
   label: string;
   link: SortLink;
   className?: string;
-}) {
+};
+
+/** A table column header that orders the list by its column. */
+export function SortableHead({ label, link, className }: SortableHeadProps) {
+  const { href, direction } = link;
+
   return (
     <TableHead
       scope="col"
-      aria-sort={link.direction ? ariaSort[link.direction] : undefined}
+      aria-sort={direction === null ? undefined : ariaSortByDirection[direction]}
       className={className}
     >
       {/* A click on the ordered column reverses it; on another, orders by that one. */}
       <Link
-        href={link.href}
+        href={href}
         scroll={false}
         className={cn(
           "inline-flex h-10 items-center gap-1.5 rounded-xs px-2 text-[13px] font-medium hover:text-foreground hover:no-underline",
-          link.direction ? "text-foreground" : "text-muted-foreground",
+          direction === null ? "text-muted-foreground" : "text-foreground",
         )}
       >
         {label}
         {/* Holds its place on every column, so the label does not shift when the order moves. */}
         <span aria-hidden className="w-2.5 text-[10px]">
-          {link.direction && messages.list.sortIndicator[link.direction]}
+          {direction !== null && messages.list.sortIndicator[direction]}
         </span>
       </Link>
     </TableHead>

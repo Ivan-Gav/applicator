@@ -62,7 +62,7 @@ export type DocumentRecord = {
   versions: DocumentVersionRecord[];
 };
 
-export function applicationRecord(application: Application, day: DayOf): ApplicationRecord {
+export function toApplicationRecord(application: Application, day: DayOf): ApplicationRecord {
   const record: ApplicationRecord = {
     id: application.id,
     application: writeApplicationJson(application, day),
@@ -78,7 +78,7 @@ export function applicationRecord(application: Application, day: DayOf): Applica
 }
 
 /** `documents` must hold every attached version's document; a version not found there is left out. */
-export function fullApplicationRecord(
+export function toFullApplicationRecord(
   application: Application,
   history: readonly StatusEvent[],
   attached: readonly AttachedVersion[],
@@ -108,7 +108,7 @@ export function fullApplicationRecord(
     return [sent];
   });
   return {
-    ...applicationRecord(application, day),
+    ...toApplicationRecord(application, day),
     statusHistory: history.map(({ status, occurredAt }) => ({
       status,
       occurredAt: day(occurredAt),
@@ -117,7 +117,7 @@ export function fullApplicationRecord(
   };
 }
 
-export function documentRecord(document: Document, day: DayOf): DocumentRecord {
+export function toDocumentRecord(document: Document, day: DayOf): DocumentRecord {
   const record: DocumentRecord = {
     id: document.id,
     type: document.type,

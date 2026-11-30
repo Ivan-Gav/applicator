@@ -10,10 +10,10 @@ export type LandingPageProps = HeroActionsProps;
 
 const t = messages.home;
 // Where "What it does" scrolls to.
-const firstSectionId = "what-it-does";
+const FIRST_SECTION_ID = "what-it-does";
 
 /** The public page at `/`: the hero, then what the app does in three sections. */
-export function LandingPage(props: LandingPageProps) {
+export function LandingPage({ enterDemo, repositoryHref }: LandingPageProps) {
   return (
     <>
       <section
@@ -30,11 +30,11 @@ export function LandingPage(props: LandingPageProps) {
             {t.headline}
           </h1>
           <p className="max-w-160 text-xl leading-[1.55] text-muted-foreground">{t.lead}</p>
-          <HeroActions {...props} />
+          <HeroActions enterDemo={enterDemo} repositoryHref={repositoryHref} />
           <p className="text-sm text-muted-foreground">{t.note}</p>
         </div>
         <a
-          href={`#${firstSectionId}`}
+          href={`#${FIRST_SECTION_ID}`}
           className="absolute bottom-7 left-1/2 flex -translate-x-1/2 flex-col items-center gap-1.5 rounded-xs font-mono text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           {t.whatItDoes}
@@ -55,10 +55,10 @@ export function LandingPage(props: LandingPageProps) {
 
       <PageColumn width={ColumnWidth.Wide}>
         <div className="pb-18">
-          <LandingSection id={firstSectionId} section="list">
+          <LandingSection id={FIRST_SECTION_ID} section="list">
             <ListIllustration />
           </LandingSection>
-          <LandingSection section="application" pictureFirst>
+          <LandingSection section="application" isPictureFirst>
             <ApplicationIllustration />
           </LandingSection>
           <LandingSection section="dashboard">
@@ -70,19 +70,16 @@ export function LandingPage(props: LandingPageProps) {
   );
 }
 
-function LandingSection({
-  id,
-  section,
-  pictureFirst = false,
-  children,
-}: {
+type LandingSectionProps = {
   id?: string;
   section: keyof typeof t.sections;
   /** The picture on the left. */
-  pictureFirst?: boolean;
+  isPictureFirst?: boolean;
   children: ReactNode;
-}) {
-  const texts = t.sections[section];
+};
+
+function LandingSection({ id, section, isPictureFirst = false, children }: LandingSectionProps) {
+  const { eyebrow, title, text } = t.sections[section];
   const titleId = `landing-${section}-title`;
 
   return (
@@ -91,15 +88,15 @@ function LandingSection({
       aria-labelledby={titleId}
       className={cn(
         "flex scroll-mt-15 flex-wrap items-center gap-x-18 gap-y-14 py-24",
-        pictureFirst && "flex-row-reverse",
+        isPictureFirst && "flex-row-reverse",
       )}
     >
       <div className="flex max-w-110 flex-[1_1_340px] flex-col gap-4">
-        <span className="font-mono text-[13px] tracking-[.04em] text-primary">{texts.eyebrow}</span>
+        <span className="font-mono text-[13px] tracking-[.04em] text-primary">{eyebrow}</span>
         <h2 id={titleId} className="text-[44px] leading-[1.05] font-semibold tracking-[-0.01em]">
-          {texts.title}
+          {title}
         </h2>
-        <p className="text-lg leading-[1.55] text-muted-foreground">{texts.text}</p>
+        <p className="text-lg leading-[1.55] text-muted-foreground">{text}</p>
       </div>
       {children}
     </section>

@@ -1,6 +1,6 @@
 import {
   type ApplicationsListState,
-  applicationsPath,
+  buildApplicationsPath,
   applicationsSearchParam,
   routes,
 } from "@/app/routes";
@@ -9,7 +9,7 @@ import {
   type ApplicationListView,
   ApplicationSort,
   defaultListQuery,
-  firstDirection,
+  getFirstDirection,
   isFiltered,
   SortDirection,
 } from "@/domain/application/list";
@@ -24,15 +24,15 @@ type ListState = Pick<ApplicationsListState, "view" | "query">;
  * Search, filters and counts for one view of the list, each control's link
  * built here. Every link starts the list over at its first page.
  */
-export function applicationListControls(
+export function buildApplicationListControls(
   { view, query }: ListState,
   list: ApplicationListView,
 ): ApplicationListControls | null {
   if (list.total === 0) {
     return null;
   }
-  const path = (changed: Partial<ApplicationListQuery>) =>
-    applicationsPath(view, { ...query, ...changed });
+  const buildPath = (changed: Partial<ApplicationListQuery>) =>
+    buildApplicationsPath(view, { ...query, ...changed });
   // A status filtered on stays offered, so it can be switched off, even once the view holds none.
   const counts = new Map(list.statusCounts.map(({ status, count }) => [status, count]));
   const offered = applicationStatuses.filter(
@@ -54,23 +54,23 @@ export function applicationListControls(
       action: routes.applications,
       name: applicationsSearchParam.search,
       value: query.search,
-      hiddenFields: [...new URLSearchParams(path({ search: "" }).split("?")[1])],
+      hiddenFields: [...new URLSearchParams(buildPath({ search: "" }).split("?")[1])],
     },
     filters: {
       statuses: offered.map((status) => {
-        const on = query.statuses.includes(status);
+        const isOn = query.statuses.includes(status);
         return {
           status,
           count: counts.get(status) ?? 0,
-          on,
-          href: path({ statuses: toggled(query.statuses, status) }),
+          isOn,
+          href: buildPath({ statuses: toggleValue(query.statuses, status) }),
         };
       }),
       waitingLong:
-        list.waitingLongCount > 0 || query.waitingLong
+        list.waitingLongCount > 0 || query.isWaitingLongOnly
           ? {
-              on: query.waitingLong,
-              href: path({ waitingLong: !query.waitingLong }),
+              isOn: query.isWaitingLongOnly,
+              href: buildPath({ isWaitingLongOnly: !query.isWaitingLongOnly }),
               count: list.waitingLongCount,
             }
           : null,
@@ -79,8 +79,8 @@ export function applicationListControls(
           ? cities.map(({ city, count }) => ({
               city,
               count,
-              on: chosenCities.has(normalizeForSearch(city)),
-              href: path({
+              isOn: chosenCities.has(normalizeForSearch(city)),
+              href: buildPath({
                 cities: chosenCities.has(normalizeForSearch(city))
                   ? query.cities.filter(
                       (chosen) => normalizeForSearch(chosen) !== normalizeForSearch(city),
@@ -90,43 +90,43 @@ export function applicationListControls(
             }))
           : null,
       clearHref: isFiltered(query)
-        ? path({
+        ? buildPath({
             search: defaultListQuery.search,
             cities: defaultListQuery.cities,
             statuses: defaultListQuery.statuses,
-            waitingLong: defaultListQuery.waitingLong,
+            isWaitingLongOnly: defaultListQuery.isWaitingLongOnly,
           })
         : null,
     },
     total: list.total,
     matching: list.matching,
-    filtered: isFiltered(query),
+    isFiltered: isFiltered(query),
   };
 }
 
 /** Each column's header link: the ordered column reverses, any other starts in its first direction. */
-export function applicationSortLinks({
+export function buildApplicationSortLinks({
   view,
   query,
 }: ListState): Record<ApplicationSort, SortLink> {
-  const link = (sort: ApplicationSort): SortLink => {
-    const ordered = query.sort === sort;
-    const direction = ordered ? reversed(query.direction) : firstDirection(sort);
+  const buildSortLink = (sort: ApplicationSort): SortLink => {
+    const isOrdered = query.sort === sort;
+    const direction = isOrdered ? reverseDirection(query.direction) : getFirstDirection(sort);
     return {
-      href: applicationsPath(view, { ...query, sort, direction }),
-      direction: ordered ? query.direction : null,
+      href: buildApplicationsPath(view, { ...query, sort, direction }),
+      direction: isOrdered ? query.direction : null,
     };
   };
   return {
-    [ApplicationSort.AppliedAt]: link(ApplicationSort.AppliedAt),
-    [ApplicationSort.Company]: link(ApplicationSort.Company),
-    [ApplicationSort.City]: link(ApplicationSort.City),
-    [ApplicationSort.Status]: link(ApplicationSort.Status),
-    [ApplicationSort.Waiting]: link(ApplicationSort.Waiting),
+    [ApplicationSort.AppliedAt]: buildSortLink(ApplicationSort.AppliedAt),
+    [ApplicationSort.Company]: buildSortLink(ApplicationSort.Company),
+    [ApplicationSort.City]: buildSortLink(ApplicationSort.City),
+    [ApplicationSort.Status]: buildSortLink(ApplicationSort.Status),
+    [ApplicationSort.Waiting]: buildSortLink(ApplicationSort.Waiting),
   };
 }
 
-function toggled(
+function toggleValue(
   statuses: readonly ApplicationStatus[],
   status: ApplicationStatus,
 ): ApplicationStatus[] {
@@ -135,6 +135,6 @@ function toggled(
   );
 }
 
-function reversed(direction: SortDirection): SortDirection {
+function reverseDirection(direction: SortDirection): SortDirection {
   return direction === SortDirection.Ascending ? SortDirection.Descending : SortDirection.Ascending;
 }

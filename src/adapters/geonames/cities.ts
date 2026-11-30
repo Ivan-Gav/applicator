@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { City } from "@/domain/city/model";
-import { type CityIndex, cityIndex } from "@/domain/city/search";
+import { type CityIndex, buildCityIndex } from "@/domain/city/search";
 import extract from "./cities.json";
 
 // The shape scripts/extract-cities.mts writes; `fields` names the tuple's parts.
@@ -22,7 +22,7 @@ const extractSchema = z.object({
 });
 
 /** The cities of an extract, its codes replaced by the names they stand for. */
-export function citiesOf(input: unknown): City[] {
+export function readCities(input: unknown): City[] {
   const { countries, regions, districts, cities } = extractSchema.parse(input);
   return cities.map(([id, name, countryCode, region, district, population, alternateNames]) => ({
     id,
@@ -39,7 +39,7 @@ export function citiesOf(input: unknown): City[] {
 let index: CityIndex | undefined;
 
 /** The reference list of cities, from the committed GeoNames extract; built on first use. */
-export function geonamesCityIndex(): CityIndex {
-  index ??= cityIndex(citiesOf(extract));
+export function getGeonamesCityIndex(): CityIndex {
+  index ??= buildCityIndex(readCities(extract));
   return index;
 }

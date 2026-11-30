@@ -223,7 +223,7 @@ export const messages = {
         exact: ({ amount }: { amount: string }) => amount,
         between: ({ min, max }: { min: string; max: string }) => `${min}–${max}`,
         from: ({ min }: { min: string }) => `from ${min}`,
-        up_to: ({ max }: { max: string }) => `up to ${max}`,
+        upTo: ({ max }: { max: string }) => `up to ${max}`,
       } satisfies Record<SalaryRangeKind, unknown>,
       period: {
         year: "per year",
@@ -611,8 +611,8 @@ export const messages = {
         `${matching} of ${total} ${total === 1 ? "application" : "applications"}`,
       versionColumn: "Version sent",
       // "Interview · Frontend Engineer", then " · Archived" for an archived one.
-      summary: (status: string, position: string, archived: boolean) =>
-        [status, position, ...(archived ? ["Archived"] : [])].join(" · "),
+      summary: (status: string, position: string, isArchived: boolean) =>
+        [status, position, ...(isArchived ? ["Archived"] : [])].join(" · "),
       nothingMatches: "No application matches.",
       note: "Archived and closed applications count too: they record what you sent.",
       close: "Close",

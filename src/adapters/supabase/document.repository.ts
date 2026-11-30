@@ -13,11 +13,11 @@ import { toCreateArgs, toDomain, toVersionRow, versionToDomain } from "./documen
 
 // SQLSTATE foreign_key_violation: on adding a version, the user has no
 // document with that id; on deleting, an application has a version attached.
-const foreignKeyViolation = "23503";
+const FOREIGN_KEY_VIOLATION = "23503";
 
-const documentWithVersions = "*, versions:document_version(*)";
+const DOCUMENT_WITH_VERSIONS_COLUMNS = "*, versions:document_version(*)";
 
-function failure(operation: string, error: { message: string; code?: string }): Error {
+function toStorageError(operation: string, error: { message: string; code?: string }): Error {
   return new Error(`Supabase ${operation} failed: ${error.message}`, { cause: error });
 }
 
@@ -31,10 +31,10 @@ export class SupabaseDocumentRepository implements DocumentRepository {
   async list(userId: string): Promise<Document[]> {
     const { data, error } = await this.client
       .from("document")
-      .select(documentWithVersions)
+      .select(DOCUMENT_WITH_VERSIONS_COLUMNS)
       .eq("user_id", userId);
     if (error) {
-      throw failure("document list", error);
+      throw toStorageError("document list", error);
     }
     return data.map(toDomain);
   }
@@ -42,12 +42,12 @@ export class SupabaseDocumentRepository implements DocumentRepository {
   async find(userId: string, id: string): Promise<Document | null> {
     const { data, error } = await this.client
       .from("document")
-      .select(documentWithVersions)
+      .select(DOCUMENT_WITH_VERSIONS_COLUMNS)
       .eq("user_id", userId)
       .eq("id", id)
       .maybeSingle();
     if (error) {
-      throw failure("document find", error);
+      throw toStorageError("document find", error);
     }
     return data && toDomain(data);
   }
@@ -60,7 +60,7 @@ export class SupabaseDocumentRepository implements DocumentRepository {
       .eq("id", versionId)
       .maybeSingle();
     if (error) {
-      throw failure("document version find", error);
+      throw toStorageError("document version find", error);
     }
     return data && versionToDomain(data);
   }
@@ -75,7 +75,7 @@ export class SupabaseDocumentRepository implements DocumentRepository {
       ...toCreateArgs(details, version),
     });
     if (error) {
-      throw failure("document create", error);
+      throw toStorageError("document create", error);
     }
     const created = await this.find(userId, id);
     if (!created) {
@@ -94,11 +94,11 @@ export class SupabaseDocumentRepository implements DocumentRepository {
       .insert(toVersionRow(userId, documentId, version))
       .select()
       .single();
-    if (error?.code === foreignKeyViolation) {
+    if (error?.code === FOREIGN_KEY_VIOLATION) {
       return null;
     }
     if (error) {
-      throw failure("document version add", error);
+      throw toStorageError("document version add", error);
     }
     return versionToDomain(data);
   }
@@ -111,7 +111,7 @@ export class SupabaseDocumentRepository implements DocumentRepository {
       .eq("id", id)
       .select("id");
     if (error) {
-      throw failure("document rename", error);
+      throw toStorageError("document rename", error);
     }
     return data.length > 0;
   }
@@ -122,17 +122,17 @@ export class SupabaseDocumentRepository implements DocumentRepository {
       p_document_id: id,
     });
     // The attached version's link restricts the deletion of its row.
-    if (error?.code === foreignKeyViolation) {
+    if (error?.code === FOREIGN_KEY_VIOLATION) {
       return null;
     }
     if (error) {
-      throw failure("document delete", error);
+      throw toStorageError("document delete", error);
     }
     return data;
   }
 }
 
 /** A repository acting as the user of the current request. */
-export async function documentRepositoryForRequest(): Promise<DocumentRepository> {
+export async function createDocumentRepositoryForRequest(): Promise<DocumentRepository> {
   return new SupabaseDocumentRepository(await createSupabaseServerClient());
 }

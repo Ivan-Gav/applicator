@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { sendMagicLink, signInWithPassword, signOutCurrentSession } from "@/adapters/supabase/auth";
-import { magicLinkCallbackPath, routes } from "@/app/routes";
+import { buildMagicLinkCallbackPath, routes } from "@/app/routes";
 import {
   DemoEntryFailure,
   MagicLinkRequestStatus,
@@ -12,11 +12,11 @@ import {
   PasswordSignInStatus,
 } from "@/domain/user/model";
 import { signInSchema } from "@/domain/user/schema";
-import { sameSitePath } from "@/lib/same-site-path";
-import { demoAccount } from "./_utils/demo-account";
+import { toSameSitePath } from "@/lib/same-site-path";
+import { readDemoAccount } from "./_utils/demo-account";
 import { requireUser } from "./_utils/require-user";
 
-async function requestOrigin(): Promise<string> {
+async function readRequestOrigin(): Promise<string> {
   const requestHeaders = await headers();
   const origin = requestHeaders.get("origin");
   if (origin) {
@@ -29,8 +29,8 @@ async function requestOrigin(): Promise<string> {
   return `${requestHeaders.get("x-forwarded-proto") ?? "http"}://${host}`;
 }
 
-// Not behind requireUser(): it creates the session. `redirectTo` is bound by
-// the sign-in page, so it is client-supplied.
+// Not behind requireUser(): it creates the session. `redirectTo` comes from
+// the sign-in form, so it is client-supplied.
 export async function requestMagicLink(
   redirectTo: unknown,
   input: unknown,
@@ -41,8 +41,8 @@ export async function requestMagicLink(
   }
   // The callback must hit the origin that holds the PKCE verifier cookie.
   const callbackUrl = new URL(
-    magicLinkCallbackPath(sameSitePath(redirectTo)),
-    await requestOrigin(),
+    buildMagicLinkCallbackPath(toSameSitePath(redirectTo)),
+    await readRequestOrigin(),
   ).toString();
   return sendMagicLink(parsed.data.email, callbackUrl);
 }
@@ -50,7 +50,7 @@ export async function requestMagicLink(
 // Not behind requireUser(): it creates the session. Signs in as the demo
 // account and redirects to the applications; resolves only with why it could not.
 export async function enterDemo(): Promise<DemoEntryFailure> {
-  const account = demoAccount();
+  const account = readDemoAccount();
   if (!account) {
     console.error(
       "The demo account is not configured: set DEMO_ACCOUNT_EMAIL and DEMO_ACCOUNT_PASSWORD.",

@@ -3,11 +3,11 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import {
   ApplicationsView,
-  applicationPath,
-  applicationsPath,
-  documentsPath,
+  buildApplicationPath,
+  buildApplicationsPath,
+  buildDocumentsPath,
   routes,
-  signInPath,
+  buildSignInPath,
 } from "@/app/routes";
 import { ApplicationSort, defaultListQuery, SortDirection } from "@/domain/application/list";
 import { defaultDocumentListQuery } from "@/domain/document/list";
@@ -15,15 +15,15 @@ import { documentTypes } from "@/domain/document/model";
 import { SignInFailureReason } from "@/domain/user/model";
 import { messages } from "@/ui/messages";
 import { removeApplicationsById, seedApplication as seedFor } from "./support/applications";
-import { authStateFile } from "./support/auth";
+import { AUTH_STATE_FILE } from "./support/auth";
 import { removeDocumentsById, seedDocument } from "./support/documents";
 
 const publicPages = [
   { name: "home page", path: routes.home },
-  { name: "sign-in page", path: signInPath() },
+  { name: "sign-in page", path: buildSignInPath() },
   {
     name: "sign-in page with a failure message",
-    path: signInPath({ reason: SignInFailureReason.VerifierMissing }),
+    path: buildSignInPath({ reason: SignInFailureReason.VerifierMissing }),
   },
 ];
 
@@ -41,7 +41,7 @@ const t = messages.applications;
 const form = t.form;
 
 // The shared user keeps what earlier runs seeded; a fresh name finds this run's row.
-function uniqueCompany(name: string) {
+function makeUniqueCompany(name: string) {
   return `${name} ${randomUUID().slice(0, 8)}`;
 }
 
@@ -51,7 +51,7 @@ async function expectNoViolations(page: Page) {
 }
 
 test.describe("with a stored session", () => {
-  test.use({ storageState: authStateFile });
+  test.use({ storageState: AUTH_STATE_FILE });
 
   // The user is shared with parallel tests, so each removes only what it seeded.
   let seeded: string[] = [];
@@ -68,7 +68,7 @@ test.describe("with a stored session", () => {
 
   test("dashboard has no accessibility violations", async ({ page }) => {
     await seedApplication(page.request, {
-      companyName: uniqueCompany("Dashboard Corp"),
+      companyName: makeUniqueCompany("Dashboard Corp"),
       positionTitle: "Engineer",
       status: "applied",
       appliedAt: new Date("2026-08-31T22:00:00.000Z"),
@@ -85,7 +85,7 @@ test.describe("with a stored session", () => {
 
   test("applications list has no accessibility violations", async ({ page }) => {
     await seedApplication(page.request, {
-      companyName: uniqueCompany("Axe Corp"),
+      companyName: makeUniqueCompany("Axe Corp"),
       positionTitle: "Engineer",
       status: "interview",
       appliedAt: new Date("2026-08-31T22:00:00.000Z"),
@@ -102,14 +102,14 @@ test.describe("with a stored session", () => {
   test("applications list with search, filters and order has no accessibility violations", async ({
     page,
   }) => {
-    const companyName = uniqueCompany("Filter Corp");
+    const companyName = makeUniqueCompany("Filter Corp");
     await seedApplication(page.request, {
       companyName,
       positionTitle: "Engineer",
       status: "applied",
     });
     await page.goto(
-      applicationsPath(ApplicationsView.Active, {
+      buildApplicationsPath(ApplicationsView.Active, {
         ...defaultListQuery,
         search: companyName,
         statuses: ["applied"],
@@ -133,7 +133,7 @@ test.describe("with a stored session", () => {
 
     test("applications list has no accessibility violations", async ({ page }) => {
       await seedApplication(page.request, {
-        companyName: uniqueCompany("Dark Corp"),
+        companyName: makeUniqueCompany("Dark Corp"),
         positionTitle: "Engineer",
         status: "interview",
         appliedAt: new Date("2026-08-31T22:00:00.000Z"),
@@ -147,7 +147,7 @@ test.describe("with a stored session", () => {
 
     test("dashboard has no accessibility violations", async ({ page }) => {
       await seedApplication(page.request, {
-        companyName: uniqueCompany("Dark Dashboard Corp"),
+        companyName: makeUniqueCompany("Dark Dashboard Corp"),
         positionTitle: "Engineer",
         status: "interview",
         appliedAt: new Date("2026-08-31T22:00:00.000Z"),
@@ -163,12 +163,12 @@ test.describe("with a stored session", () => {
 
     test("application page has no accessibility violations", async ({ page }) => {
       const id = await seedApplication(page.request, {
-        companyName: uniqueCompany("Dark Page Corp"),
+        companyName: makeUniqueCompany("Dark Page Corp"),
         positionTitle: "Engineer",
         status: "screening",
         salary: { advertised: { min: 60_000, max: 70_000 }, period: "year" },
       });
-      await page.goto(applicationPath(id));
+      await page.goto(buildApplicationPath(id));
       await expect(page.locator("html")).toHaveClass(/(^|\s)dark(\s|$)/);
       await expect(page.getByRole("region", { name: t.page.history })).toBeVisible();
 
@@ -204,7 +204,7 @@ test.describe("with a stored session", () => {
   });
 
   test("archived applications have no accessibility violations", async ({ page }) => {
-    const companyName = uniqueCompany("Archived Corp");
+    const companyName = makeUniqueCompany("Archived Corp");
     await seedApplication(page.request, {
       companyName,
       positionTitle: "Engineer",
@@ -215,7 +215,7 @@ test.describe("with a stored session", () => {
     const archive = page.getByRole("button", { name: t.actions.label(t.actions.archive, name) });
     await archive.click();
     await expect(archive).toBeHidden();
-    await page.goto(applicationsPath(ApplicationsView.Archived));
+    await page.goto(buildApplicationsPath(ApplicationsView.Archived));
     await expect(
       page.getByRole("button", { name: t.actions.label(t.actions.unarchive, name) }),
     ).toBeVisible();
@@ -224,7 +224,7 @@ test.describe("with a stored session", () => {
   });
 
   test("status menu has no accessibility violations", async ({ page }) => {
-    const companyName = uniqueCompany("Menu Corp");
+    const companyName = makeUniqueCompany("Menu Corp");
     await seedApplication(page.request, {
       companyName,
       positionTitle: "Engineer",
@@ -245,7 +245,7 @@ test.describe("with a stored session", () => {
   });
 
   test("delete dialog has no accessibility violations", async ({ page }) => {
-    const companyName = uniqueCompany("Dialog Corp");
+    const companyName = makeUniqueCompany("Dialog Corp");
     await seedApplication(page.request, {
       companyName,
       positionTitle: "Engineer",
@@ -275,9 +275,9 @@ test.describe("with a stored session", () => {
       test(`documents table in the ${colorScheme} theme has no accessibility violations`, async ({
         browser,
       }) => {
-        const context = await browser.newContext({ storageState: authStateFile, colorScheme });
+        const context = await browser.newContext({ storageState: AUTH_STATE_FILE, colorScheme });
         const page = await context.newPage();
-        const prefix = uniqueCompany("Axe");
+        const prefix = makeUniqueCompany("Axe");
         for (const type of documentTypes) {
           seededDocuments.push(
             await seedDocument(page.request, {
@@ -287,7 +287,7 @@ test.describe("with a stored session", () => {
             }),
           );
         }
-        await page.goto(documentsPath({ ...defaultDocumentListQuery, search: prefix }));
+        await page.goto(buildDocumentsPath({ ...defaultDocumentListQuery, search: prefix }));
         await expect(
           page.getByRole("combobox", { name: messages.documents.versions.select(`${prefix} cv`) }),
         ).toBeVisible();
@@ -311,14 +311,14 @@ test.describe("with a stored session", () => {
   // With the salary and contact sections open, as stored values open them.
   test("application page has no accessibility violations", async ({ page }) => {
     const id = await seedApplication(page.request, {
-      companyName: uniqueCompany("Page Corp"),
+      companyName: makeUniqueCompany("Page Corp"),
       positionTitle: "Engineer",
       status: "interview",
       appliedAt: new Date("2026-08-31T22:00:00.000Z"),
       salary: { advertised: { min: 60_000, max: 70_000 }, period: "year" },
       contact: { name: "Jane Doe", email: "jane@example.com" },
     });
-    await page.goto(applicationPath(id));
+    await page.goto(buildApplicationPath(id));
     await expect(page.getByRole("region", { name: t.page.history })).toBeVisible();
     await expect(page.getByRole("textbox", { name: form.contact.labels.email })).toBeVisible();
 
@@ -326,9 +326,9 @@ test.describe("with a stored session", () => {
   });
 
   test("application page showing errors has no accessibility violations", async ({ page }) => {
-    const application = { companyName: uniqueCompany("Error Corp"), positionTitle: "Engineer" };
+    const application = { companyName: makeUniqueCompany("Error Corp"), positionTitle: "Engineer" };
     const id = await seedApplication(page.request, application);
-    await page.goto(applicationPath(id));
+    await page.goto(buildApplicationPath(id));
     // Typing before hydration would be overwritten by it. Saving stays disabled
     // until something changes, so the status tag is the sign of hydration.
     await expect(

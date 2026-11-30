@@ -7,7 +7,7 @@ import {
   signInWithPassword,
   signOutCurrentSession,
 } from "@/adapters/supabase/auth";
-import { magicLinkCallbackPath, redirectToParam, routes } from "@/app/routes";
+import { buildMagicLinkCallbackPath, REDIRECT_TO_PARAM, routes } from "@/app/routes";
 import {
   AuthenticationStatus,
   DemoEntryFailure,
@@ -31,16 +31,16 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
-const origin = "http://localhost:3000";
-const email = "ivan@example.test";
+const ORIGIN = "http://localhost:3000";
+const EMAIL = "ivan@example.test";
 
-function sentCallbackUrl(): URL {
+function readSentCallbackUrl(): URL {
   const [, callbackUrl] = vi.mocked(sendMagicLink).mock.calls[0] ?? [];
   return new URL(callbackUrl ?? "");
 }
 
 beforeEach(() => {
-  vi.mocked(headers).mockResolvedValue(new Headers({ origin }));
+  vi.mocked(headers).mockResolvedValue(new Headers({ origin: ORIGIN }));
   vi.mocked(sendMagicLink).mockResolvedValue({ status: MagicLinkRequestStatus.Sent });
 });
 
@@ -51,19 +51,21 @@ afterEach(() => {
 
 describe("requestMagicLink", () => {
   it("sends a link to the callback on the requesting origin", async () => {
-    await expect(requestMagicLink(null, { email })).resolves.toEqual({
+    await expect(requestMagicLink(null, { email: EMAIL })).resolves.toEqual({
       status: MagicLinkRequestStatus.Sent,
     });
 
-    expect(sendMagicLink).toHaveBeenCalledWith(email, `${origin}${routes.authCallback}`);
+    expect(sendMagicLink).toHaveBeenCalledWith(EMAIL, `${ORIGIN}${routes.authCallback}`);
   });
 
   it("carries a same-site destination into the link", async () => {
-    await requestMagicLink("/applications?status=offer", { email });
+    await requestMagicLink("/applications?status=offer", { email: EMAIL });
 
-    expect(sentCallbackUrl().origin).toBe(origin);
-    expect(sentCallbackUrl().pathname).toBe(routes.authCallback);
-    expect(sentCallbackUrl().searchParams.get(redirectToParam)).toBe("/applications?status=offer");
+    expect(readSentCallbackUrl().origin).toBe(ORIGIN);
+    expect(readSentCallbackUrl().pathname).toBe(routes.authCallback);
+    expect(readSentCallbackUrl().searchParams.get(REDIRECT_TO_PARAM)).toBe(
+      "/applications?status=offer",
+    );
   });
 
   it.each([
@@ -76,9 +78,9 @@ describe("requestMagicLink", () => {
   ])(
     "refuses the foreign destination %j, leaving the callback on its default",
     async (redirectTo) => {
-      await requestMagicLink(redirectTo, { email });
+      await requestMagicLink(redirectTo, { email: EMAIL });
 
-      expect(sendMagicLink).toHaveBeenCalledWith(email, `${origin}${magicLinkCallbackPath()}`);
+      expect(sendMagicLink).toHaveBeenCalledWith(EMAIL, `${ORIGIN}${buildMagicLinkCallbackPath()}`);
     },
   );
 
@@ -140,7 +142,7 @@ describe("leaveDemo", () => {
         id: "demo-id",
         email: "demo@example.test",
         createdAt: new Date(),
-        readOnly: true,
+        isReadOnly: true,
         timeZone: null,
       },
     });

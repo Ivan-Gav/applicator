@@ -17,6 +17,11 @@ import { Input } from "@/ui/kit/input";
 import { messages } from "@/ui/messages";
 import type { DocumentUseRow } from "./document-row-data";
 
+const t = messages.documents.inUseDialog;
+
+// Above this many applications, the list can be filtered.
+const MAX_UNFILTERED_USES = 10;
+
 export type InUseDialogContentProps = {
   title: string;
   /** Newest application first; never empty. */
@@ -24,18 +29,15 @@ export type InUseDialogContentProps = {
   onClose: () => void;
 };
 
-const t = messages.documents.inUseDialog;
-
-// Above this many applications, the list can be filtered.
-const unfilteredMost = 10;
-
 /** Shown instead of the delete confirmation: the applications that hold the document. */
 export function InUseDialogContent({ title, uses, onClose }: InUseDialogContentProps) {
   const filterId = useId();
   const [filter, setFilter] = useState("");
-  const filterable = uses.length > unfilteredMost;
-  const shown = filterable ? uses.filter((use) => matchesCompanyOrPosition(use, filter)) : uses;
-  const filtering = filterable && filter.trim() !== "";
+  const isFilterable = uses.length > MAX_UNFILTERED_USES;
+  const shownUses = isFilterable
+    ? uses.filter((use) => matchesCompanyOrPosition(use, filter))
+    : uses;
+  const isFiltering = isFilterable && filter.trim() !== "";
 
   return (
     <AlertDialogContent
@@ -50,7 +52,7 @@ export function InUseDialogContent({ title, uses, onClose }: InUseDialogContentP
         </AlertDialogDescription>
       </AlertDialogHeader>
 
-      {filterable && (
+      {isFilterable && (
         <div className="relative">
           <label htmlFor={filterId} className="sr-only">
             {t.filter}
@@ -70,39 +72,15 @@ export function InUseDialogContent({ title, uses, onClose }: InUseDialogContentP
 
       <div className="flex justify-between gap-3 text-xs text-muted-foreground">
         <span aria-live="polite">
-          {filtering ? t.countFiltered(shown.length, uses.length) : t.count(uses.length)}
+          {isFiltering ? t.countFiltered(shownUses.length, uses.length) : t.count(uses.length)}
         </span>
         <span>{t.versionColumn}</span>
       </div>
       <ul className="max-h-82.5 overflow-y-auto rounded-[4px] border bg-card [&>li+li]:border-t">
-        {shown.length === 0 ? (
+        {shownUses.length === 0 ? (
           <li className="px-3 py-3.5 text-sm text-muted-foreground">{t.nothingMatches}</li>
         ) : (
-          shown.map((use) => (
-            <li key={use.applicationId}>
-              <Link
-                href={use.href}
-                className="flex items-center gap-3 px-3 py-2 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-              >
-                <StatusSwatch status={use.status} />
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="text-sm font-semibold">{use.companyName}</span>
-                  <span className="truncate text-[13px] text-muted-foreground">
-                    {t.summary(
-                      messages.applications.status[use.status],
-                      use.positionTitle,
-                      use.archived,
-                    )}
-                  </span>
-                </span>
-                {use.version !== null && (
-                  <span className="shrink-0 font-mono text-[13px] text-muted-foreground">
-                    {use.version}
-                  </span>
-                )}
-              </Link>
-            </li>
-          ))
+          shownUses.map((use) => <UseItem key={use.applicationId} use={use} />)
         )}
       </ul>
       <p className="text-[13px] text-muted-foreground">{t.note}</p>
@@ -111,5 +89,33 @@ export function InUseDialogContent({ title, uses, onClose }: InUseDialogContentP
         <AlertDialogCancel>{t.close}</AlertDialogCancel>
       </AlertDialogFooter>
     </AlertDialogContent>
+  );
+}
+
+type UseItemProps = {
+  use: DocumentUseRow;
+};
+
+function UseItem({ use }: UseItemProps) {
+  const { href, status, companyName, positionTitle, isArchived, version } = use;
+
+  return (
+    <li>
+      <Link
+        href={href}
+        className="flex items-center gap-3 px-3 py-2 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        <StatusSwatch status={status} />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-sm font-semibold">{companyName}</span>
+          <span className="truncate text-[13px] text-muted-foreground">
+            {t.summary(messages.applications.status[status], positionTitle, isArchived)}
+          </span>
+        </span>
+        {version !== null && (
+          <span className="shrink-0 font-mono text-[13px] text-muted-foreground">{version}</span>
+        )}
+      </Link>
+    </li>
   );
 }

@@ -1,16 +1,16 @@
 "use client";
 
-import { useCallback, useId, useRef, useState, useTransition } from "react";
-import { createPortal } from "react-dom";
+import { useId, useRef, useState, useTransition } from "react";
 import type {
   Application,
   ApplicationStatus,
   StatusChangeFailure,
 } from "@/domain/application/model";
-import { likelyNextStatuses, otherNextStatuses } from "@/domain/application/rules";
+import { getLikelyNextStatuses, getOtherNextStatuses } from "@/domain/application/rules";
 import type { StatusChange } from "@/domain/application/schema";
 import { cn } from "@/lib/utils";
-import { useHydrated } from "@/ui/hooks/use-hydrated";
+import { useIsHydrated } from "@/ui/hooks/use-is-hydrated";
+import { useMenuContainer } from "@/ui/hooks/use-menu-container";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,11 +20,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/kit/dropdown-menu";
+import { MenuShield } from "@/ui/MenuShield";
 import { messages } from "@/ui/messages";
 import { ReadOnlyExplanation } from "@/ui/read-only/ReadOnlyExplanation";
 import { useReadOnlyExplanation } from "@/ui/read-only/ReadOnlyProvider";
 import { StatusSwatch } from "./StatusSwatch";
 import styles from "./StatusTag.module.css";
+
+const t = messages.applications;
+const statusChangeText = t.statusChange;
 
 /** Resolves with `null` once stored, or with why the change was refused. */
 export type ChangeStatus = (
@@ -44,9 +48,6 @@ export type StatusTagProps = {
   size?: StatusTagSize;
 };
 
-const t = messages.applications;
-const s = t.statusChange;
-
 /**
  * The status, and the control that changes it: a menu of every other status,
  * the likely next ones first, applied at once.
@@ -56,57 +57,72 @@ export function StatusTag({
   changeStatus,
   size = StatusTagSize.List,
 }: StatusTagProps) {
-  const { status } = application;
-  const label = t.status[status];
-  const likely = likelyNextStatuses(status);
-  const others = otherNextStatuses(status);
-  const [open, setOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const [saving, startSaving] = useTransition();
-  const hydrated = useHydrated();
+  const [isSaving, startSaving] = useTransition();
+  const isHydrated = useIsHydrated();
   const menuTitleId = useId();
-  // Portalled into the page's <main>, not <body>, so the menu stays inside a landmark.
-  const [menuContainer, setMenuContainer] = useState<HTMLElement | null>(null);
-  const findMenuContainer = useCallback((trigger: HTMLElement | null) => {
-    setMenuContainer(trigger?.closest("main") ?? null);
-  }, []);
-  const tagClass = cn(styles.tag, size === StatusTagSize.Page && styles.page);
+  const { menuContainer, triggerRef } = useMenuContainer();
   const explanation = useReadOnlyExplanation();
   // A read-only user's choice, explained at the tag once the menu has closed.
-  const explainOnClose = useRef(false);
+  const shouldExplainOnCloseRef = useRef(false);
+  const { id, status } = application;
+  const label = t.status[status];
+  const likelyStatuses = getLikelyNextStatuses(status);
+  const otherStatuses = getOtherNextStatuses(status);
+  const tagClass = cn(styles.tag, size === StatusTagSize.Page && styles.page);
 
-  function move(to: ApplicationStatus) {
-    if (explanation.readOnly) {
-      explainOnClose.current = true;
+  function handleStatusSelect(nextStatus: ApplicationStatus) {
+    if (explanation.isReadOnly) {
+      shouldExplainOnCloseRef.current = true;
       return;
     }
     setFailure(null);
     startSaving(async () => {
       try {
-        const refused = await changeStatus(application.id, { status: to });
-        if (refused !== null) {
-          setFailure(s.failure[refused]);
+        const refusal = await changeStatus(id, { status: nextStatus });
+        if (refusal !== null) {
+          setFailure(statusChangeText.failure[refusal]);
         }
       } catch {
-        setFailure(s.failed);
+        setFailure(statusChangeText.failed);
       }
     });
+  }
+
+  // The shield closes the menu on its click; closing on pointerdown would
+  // remove it before the click, which would land on the page behind.
+  function handlePointerDownOutside(event: Event) {
+    event.preventDefault();
+  }
+
+  function handleCloseAutoFocus(event: Event) {
+    if (shouldExplainOnCloseRef.current) {
+      shouldExplainOnCloseRef.current = false;
+      // The popover takes focus now and gives it back to the tag.
+      event.preventDefault();
+      explanation.show();
+    }
+  }
+
+  function handleShieldClose() {
+    setIsOpen(false);
   }
 
   return (
     <div className="flex flex-col items-start gap-1">
       {/* Not modal: a modal menu aria-hides the rest of the page while it stays
           focusable. The shield below blocks the page instead. */}
-      <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
+      <DropdownMenu modal={false} open={isOpen} onOpenChange={setIsOpen}>
         <ReadOnlyExplanation explanation={explanation}>
           <DropdownMenuTrigger asChild>
             <button
-              ref={findMenuContainer}
+              ref={triggerRef}
               type="button"
               data-status={status}
               className={tagClass}
-              disabled={saving || !hydrated}
-              aria-label={s.trigger(label, t.name(application))}
+              disabled={isSaving || !isHydrated}
+              aria-label={statusChangeText.trigger(label, t.name(application))}
             >
               <span>{label}</span>
               <svg
@@ -127,45 +143,32 @@ export function StatusTag({
         </ReadOnlyExplanation>
         <DropdownMenuContent
           container={menuContainer}
-          // The shield closes the menu on its click; closing on pointerdown would
-          // remove it before the click, which would land on the page behind.
-          onPointerDownOutside={(event) => event.preventDefault()}
-          onCloseAutoFocus={(event) => {
-            if (explainOnClose.current) {
-              explainOnClose.current = false;
-              // The popover takes focus now and gives it back to the tag.
-              event.preventDefault();
-              explanation.show();
-            }
-          }}
+          onPointerDownOutside={handlePointerDownOutside}
+          onCloseAutoFocus={handleCloseAutoFocus}
           className="w-auto min-w-44"
         >
           <DropdownMenuGroup aria-labelledby={menuTitleId}>
-            <DropdownMenuLabel id={menuTitleId}>{s.menuTitle}</DropdownMenuLabel>
-            {likely.map((to) => (
-              <DropdownMenuItem key={to} onSelect={() => move(to)}>
-                <StatusSwatch status={to} />
-                {to === status ? s.again(t.status[to]) : t.status[to]}
+            <DropdownMenuLabel id={menuTitleId}>{statusChangeText.menuTitle}</DropdownMenuLabel>
+            {likelyStatuses.map((nextStatus) => (
+              <DropdownMenuItem key={nextStatus} onSelect={() => handleStatusSelect(nextStatus)}>
+                <StatusSwatch status={nextStatus} />
+                {nextStatus === status
+                  ? statusChangeText.again(t.status[nextStatus])
+                  : t.status[nextStatus]}
               </DropdownMenuItem>
             ))}
-            {likely.length > 0 && <DropdownMenuSeparator />}
-            {others.map((to) => (
-              <DropdownMenuItem key={to} onSelect={() => move(to)}>
-                <StatusSwatch status={to} />
-                {t.status[to]}
+            {likelyStatuses.length > 0 && <DropdownMenuSeparator />}
+            {otherStatuses.map((nextStatus) => (
+              <DropdownMenuItem key={nextStatus} onSelect={() => handleStatusSelect(nextStatus)}>
+                <StatusSwatch status={nextStatus} />
+                {t.status[nextStatus]}
               </DropdownMenuItem>
             ))}
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      {open &&
-        menuContainer &&
-        createPortal(
-          // A click outside the open menu only closes it; Escape does the same from the keyboard.
-          <div aria-hidden className="fixed inset-0 z-40" onClick={() => setOpen(false)} />,
-          menuContainer,
-        )}
-      {failure && (
+      <MenuShield isOpen={isOpen} container={menuContainer} onClose={handleShieldClose} />
+      {failure !== null && (
         <p role="alert" className="text-xs text-destructive">
           {failure}
         </p>

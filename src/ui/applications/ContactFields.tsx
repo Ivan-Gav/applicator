@@ -7,9 +7,23 @@ import type { CreateApplicationInput } from "@/domain/application/schema";
 import { Field, FieldError, FieldLabel } from "@/ui/kit/field";
 import { Input } from "@/ui/kit/input";
 import { messages } from "@/ui/messages";
+import { FormPanel } from "./FormPanel";
 import { LeaveEmptyButton } from "./LeaveEmptyButton";
-import { panel, panelSummary } from "./panel";
-import { pastedValueError, rejectedWithin } from "./pasted-values";
+import { toPastedValueError, findRejectedWithin } from "./pasted-values";
+
+const t = messages.applications.form.contact;
+const pasteText = messages.applications.form.paste;
+
+// Addresses and numbers read better in a fixed-width face.
+const MONO_CLASS = "font-mono text-[13px] md:text-[13px]";
+
+const inputPropsByPart = {
+  name: { autoComplete: "off" },
+  role: { autoComplete: "off" },
+  email: { type: "email", inputMode: "email", autoComplete: "off", className: MONO_CLASS },
+  phone: { type: "tel", inputMode: "tel", autoComplete: "off", className: MONO_CLASS },
+  url: { type: "url", inputMode: "url", autoComplete: "off", className: MONO_CLASS },
+} as const satisfies Record<ContactPart, object>;
 
 export type ContactFieldsProps = {
   register: UseFormRegister<CreateApplicationInput>;
@@ -20,23 +34,9 @@ export type ContactFieldsProps = {
   onLeaveEmpty: (fields: readonly JsonApplicationField[]) => void;
   /** Shown beside the title, e.g. "Jane Doe · Recruiter"; empty for none. */
   summary: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
 };
-
-const t = messages.applications.form.contact;
-const paste = messages.applications.form.paste;
-
-// Addresses and numbers read better in a fixed-width face.
-const mono = "font-mono text-[13px] md:text-[13px]";
-
-const inputProps = {
-  name: { autoComplete: "off" },
-  role: { autoComplete: "off" },
-  email: { type: "email", inputMode: "email", autoComplete: "off", className: mono },
-  phone: { type: "tel", inputMode: "tel", autoComplete: "off", className: mono },
-  url: { type: "url", inputMode: "url", autoComplete: "off", className: mono },
-} as const satisfies Record<ContactPart, object>;
 
 export function ContactFields({
   register,
@@ -44,28 +44,19 @@ export function ContactFields({
   pasteRejected,
   onLeaveEmpty,
   summary,
-  open,
+  isOpen,
   onOpenChange,
 }: ContactFieldsProps) {
   const pastedContact = pasteRejected.filter(({ field }) => field === "contact");
+
   return (
-    <details
-      open={open}
-      onToggle={(event) => onOpenChange(event.currentTarget.open)}
-      className={panel}
-    >
-      <summary className={panelSummary}>
-        <span>{t.title}</span>
-        {summary && (
-          <span className="text-[13px] font-normal text-muted-foreground">{summary}</span>
-        )}
-      </summary>
+    <FormPanel title={t.title} summary={summary} isOpen={isOpen} onOpenChange={onOpenChange}>
       <div className="mt-3 grid gap-3.5 sm:grid-cols-2">
         <FieldError
           className="sm:col-span-2"
           errors={
             pastedContact.length > 0
-              ? [{ message: paste.blockRejected }, ...pastedContact.map(pastedValueError)]
+              ? [{ message: pasteText.blockRejected }, ...pastedContact.map(toPastedValueError)]
               : []
           }
         />
@@ -77,38 +68,40 @@ export function ContactFields({
         {contactParts.map((part) => {
           const id = `contact-${part}`;
           const errorId = `${id}-error`;
-          const pasted = rejectedWithin(pasteRejected, `contact.${part}`);
-          const invalid = errors?.[part] !== undefined || pasted.length > 0;
+          const pastedValues = findRejectedWithin(pasteRejected, `contact.${part}`);
+          const isInvalid = errors?.[part] !== undefined || pastedValues.length > 0;
           return (
             <Field
               key={part}
-              data-invalid={invalid ? true : undefined}
+              data-invalid={isInvalid ? true : undefined}
               className={part === "url" ? "sm:col-span-2" : undefined}
             >
               <FieldLabel htmlFor={id}>{t.labels[part]}</FieldLabel>
               <Input
                 id={id}
-                aria-invalid={invalid ? true : undefined}
-                aria-describedby={invalid ? errorId : undefined}
-                {...inputProps[part]}
+                aria-invalid={isInvalid ? true : undefined}
+                aria-describedby={isInvalid ? errorId : undefined}
+                {...inputPropsByPart[part]}
                 {...register(`contact.${part}`)}
               />
               <FieldError
                 id={errorId}
                 errors={
-                  invalid ? [{ message: t.errors[part] }, ...pasted.map(pastedValueError)] : []
+                  isInvalid
+                    ? [{ message: t.errors[part] }, ...pastedValues.map(toPastedValueError)]
+                    : []
                 }
               />
-              {pasted.length > 0 && (
+              {pastedValues.length > 0 && (
                 <LeaveEmptyButton
                   field={t.labels[part]}
-                  onClick={() => onLeaveEmpty(pasted.map(({ field }) => field))}
+                  onClick={() => onLeaveEmpty(pastedValues.map(({ field }) => field))}
                 />
               )}
             </Field>
           );
         })}
       </div>
-    </details>
+    </FormPanel>
   );
 }

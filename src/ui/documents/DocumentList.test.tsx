@@ -5,8 +5,8 @@ import { DocumentSort } from "@/domain/document/list";
 import type { DocumentUse } from "@/domain/application/model";
 import { type Document, DocumentDeleteFailure } from "@/domain/document/model";
 import { SortDirection } from "@/lib/sort-direction";
-import { anApplication } from "@/test/application.fixture";
-import { aDocument, aVersion } from "@/test/document.fixture";
+import { buildApplication } from "@/test/application.fixture";
+import { buildDocument, buildVersion } from "@/test/document.fixture";
 import { messages } from "@/ui/messages";
 import type { SortLink } from "@/ui/SortableHead";
 import { DocumentList, type DocumentListActions, type DocumentListControls } from "./DocumentList";
@@ -14,15 +14,15 @@ import { DocumentList, type DocumentListActions, type DocumentListControls } fro
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 
 const t = messages.documents;
-const timeZone = "Europe/Berlin";
+const TIME_ZONE = "Europe/Berlin";
 
-const original = aVersion({
+const original = buildVersion({
   id: "v1",
   fileName: "cv-2025.pdf",
   sizeBytes: 245_760,
   uploadedAt: new Date("2026-09-01T09:00:00Z"),
 });
-const revised = aVersion({
+const revised = buildVersion({
   id: "v2",
   fileName: "cv-2026.docx",
   format: "docx",
@@ -33,12 +33,12 @@ const revised = aVersion({
 
 const controls: DocumentListControls = {
   search: { action: "/documents", name: "q", value: "", hiddenFields: [] },
-  types: [{ type: "cv", count: 2, on: true, href: "/documents" }],
-  languages: [{ language: "de", count: 1, on: false, href: "/documents?type=cv&lang=de" }],
+  types: [{ type: "cv", count: 2, isOn: true, href: "/documents" }],
+  languages: [{ language: "de", count: 1, isOn: false, href: "/documents?type=cv&lang=de" }],
   clearHref: "/documents",
   total: 3,
   matching: 2,
-  filtered: true,
+  isFiltered: true,
 };
 
 const sorting = {
@@ -52,7 +52,7 @@ function renderList(
   documents: Document[],
   overrides: {
     controls?: DocumentListControls | null;
-    nothingMatches?: boolean;
+    isFilteredToNothing?: boolean;
     showMoreHref?: string;
     uses?: DocumentUse[];
   } = {},
@@ -70,24 +70,24 @@ function renderList(
       documents={documents}
       controls={overrides.controls ?? null}
       sorting={sorting}
-      nothingMatches={overrides.nothingMatches ?? false}
+      isFilteredToNothing={overrides.isFilteredToNothing ?? false}
       showMoreHref={overrides.showMoreHref ?? null}
       fileHref={(versionId) => `/files/${versionId}`}
       fileOpenHref={(versionId) => `/files/${versionId}?open`}
       uses={overrides.uses ?? []}
       applicationHref={(applicationId) => `/applications/${applicationId}`}
-      timeZone={timeZone}
+      timeZone={TIME_ZONE}
       actions={actions}
     />,
   );
   return { actions, user: userEvent.setup() };
 }
 
-function row(title: string) {
+function getRow(title: string) {
   return screen.getByRole("row", { name: new RegExp(`^${t.open(title, null).split(" (")[0]}`) });
 }
 
-function iconButton(action: string, title: string) {
+function getIconButton(action: string, title: string) {
   return screen.getByRole("button", { name: t.actions.label(action, title) });
 }
 
@@ -103,13 +103,13 @@ describe("DocumentList", () => {
   });
 
   it("says when the search and filters let nothing through", () => {
-    renderList([], { controls, nothingMatches: true });
+    renderList([], { controls, isFilteredToNothing: true });
 
     expect(screen.getByRole("heading", { name: t.nothingMatches.title })).toBeInTheDocument();
   });
 
   it("shows the search, the count, and the type and language chips with their counts", () => {
-    renderList([aDocument()], { controls });
+    renderList([buildDocument()], { controls });
 
     expect(screen.getByRole("searchbox", { name: t.search.label })).toHaveAttribute(
       "placeholder",
@@ -132,7 +132,7 @@ describe("DocumentList", () => {
   });
 
   it("orders by the column headers, the version column excepted", () => {
-    renderList([aDocument()]);
+    renderList([buildDocument()]);
 
     const uploaded = screen.getByRole("columnheader", { name: new RegExp(t.columns.uploaded) });
     expect(uploaded).toHaveAttribute("aria-sort", "descending");
@@ -146,15 +146,17 @@ describe("DocumentList", () => {
 
   it("names a document by title, file, format and size, type, language and upload day", () => {
     renderList([
-      aDocument({
+      buildDocument({
         title: "MSc in Computer Science",
         type: "application_pack",
         language: "de",
-        versions: [aVersion({ fileName: "msc.pdf", uploadedAt: new Date("2026-09-30T23:30:00Z") })],
+        versions: [
+          buildVersion({ fileName: "msc.pdf", uploadedAt: new Date("2026-09-30T23:30:00Z") }),
+        ],
       }),
     ]);
 
-    const diploma = within(row("MSc in Computer Science"));
+    const diploma = within(getRow("MSc in Computer Science"));
     expect(diploma.getByText("msc.pdf")).toBeInTheDocument();
     expect(diploma.getByText(t.fileSummary("PDF", "240 kB"))).toBeInTheDocument();
     expect(diploma.getByText(t.type.application_pack)).toBeInTheDocument();
@@ -164,7 +166,7 @@ describe("DocumentList", () => {
   });
 
   it("opens a single file in a new tab from the whole row, with no version select", () => {
-    renderList([aDocument({ title: "CV" })]);
+    renderList([buildDocument({ title: "CV" })]);
 
     const open = screen.getByRole("link", { name: t.open("CV", null) });
     expect(open).toHaveAttribute("href", "/files/00000000-0000-4000-8000-0000000000e1?open");
@@ -177,7 +179,7 @@ describe("DocumentList", () => {
   });
 
   it("offers a select for a single labelled file", () => {
-    renderList([aDocument({ title: "CV", versions: [aVersion({ label: "short" })] })]);
+    renderList([buildDocument({ title: "CV", versions: [buildVersion({ label: "short" })] })]);
 
     expect(screen.getByRole("combobox", { name: t.versions.select("CV") })).toHaveDisplayValue(
       "short",
@@ -186,7 +188,7 @@ describe("DocumentList", () => {
   });
 
   it("lists versions newest first, the unlabelled first file as the original, and follows the pick", async () => {
-    const { user } = renderList([aDocument({ title: "CV", versions: [revised, original] })]);
+    const { user } = renderList([buildDocument({ title: "CV", versions: [revised, original] })]);
 
     const select = screen.getByRole("combobox", { name: t.versions.select("CV") });
     expect(
@@ -202,7 +204,7 @@ describe("DocumentList", () => {
 
     await user.selectOptions(select, t.versions.original);
 
-    const cv = within(row("CV"));
+    const cv = within(getRow("CV"));
     expect(screen.getByRole("link", { name: t.open("CV", t.versions.original) })).toHaveAttribute(
       "href",
       "/files/v1?open",
@@ -216,7 +218,10 @@ describe("DocumentList", () => {
 
   it("numbers later unlabelled versions", () => {
     renderList([
-      aDocument({ title: "CV", versions: [aVersion({ id: "v2" }), aVersion({ id: "v1" })] }),
+      buildDocument({
+        title: "CV",
+        versions: [buildVersion({ id: "v2" }), buildVersion({ id: "v1" })],
+      }),
     ]);
 
     expect(
@@ -227,7 +232,7 @@ describe("DocumentList", () => {
   });
 
   it("offers more when more documents match than are shown", () => {
-    renderList([aDocument()], { controls, showMoreHref: "/documents?shown=40" });
+    renderList([buildDocument()], { controls, showMoreHref: "/documents?shown=40" });
 
     expect(screen.getByRole("link", { name: t.showMore })).toHaveAttribute(
       "href",
@@ -236,9 +241,9 @@ describe("DocumentList", () => {
   });
 
   it("adds a version through a form that asks for the file and its label only", async () => {
-    const { actions, user } = renderList([aDocument({ id: "d1", title: "CV" })]);
+    const { actions, user } = renderList([buildDocument({ id: "d1", title: "CV" })]);
 
-    await user.click(iconButton(t.actions.addVersion, "CV"));
+    await user.click(getIconButton(t.actions.addVersion, "CV"));
     const dialog = screen.getByRole("dialog", { name: t.versionDialog.title("CV") });
     expect(within(dialog).queryByRole("textbox", { name: t.form.title })).toBeNull();
     await user.upload(within(dialog).getByLabelText(t.form.file), new File(["%PDF-"], "cv-v2.pdf"));
@@ -248,9 +253,9 @@ describe("DocumentList", () => {
   });
 
   it("renames a document, and refuses a blank title", async () => {
-    const { actions, user } = renderList([aDocument({ id: "d1", title: "CV" })]);
+    const { actions, user } = renderList([buildDocument({ id: "d1", title: "CV" })]);
 
-    await user.click(iconButton(t.actions.rename, "CV"));
+    await user.click(getIconButton(t.actions.rename, "CV"));
     const title = screen.getByRole("textbox", { name: t.form.title });
     expect(title).toHaveValue("CV");
     await user.clear(title);
@@ -268,9 +273,9 @@ describe("DocumentList", () => {
     ["with versions, naming how many go with it", [revised, original], 2],
     ["without versions, naming none", [original], null],
   ])("deletes a document %s, once confirmed", async (_, versions, count) => {
-    const { actions, user } = renderList([aDocument({ id: "d1", title: "CV", versions })]);
+    const { actions, user } = renderList([buildDocument({ id: "d1", title: "CV", versions })]);
 
-    await user.click(iconButton(t.actions.delete, "CV"));
+    await user.click(getIconButton(t.actions.delete, "CV"));
     const confirm = screen.getByRole("alertdialog", { name: t.deleteDialog.title });
     expect(confirm).toHaveTextContent(t.deleteDialog.description("CV", count));
     await user.click(within(confirm).getByRole("button", { name: t.deleteDialog.confirm }));
@@ -283,12 +288,12 @@ describe("DocumentList", () => {
       {
         documentId: "d1",
         versionId: "v2",
-        application: anApplication({ id: "a2", companyName: "Kestrel", status: "interview" }),
+        application: buildApplication({ id: "a2", companyName: "Kestrel", status: "interview" }),
       },
       {
         documentId: "d1",
         versionId: "v1",
-        application: anApplication({
+        application: buildApplication({
           id: "a1",
           companyName: "Lumen",
           positionTitle: "UI Engineer",
@@ -298,11 +303,11 @@ describe("DocumentList", () => {
       },
     ];
     const { actions, user } = renderList(
-      [aDocument({ id: "d1", title: "CV", versions: [revised, original] })],
+      [buildDocument({ id: "d1", title: "CV", versions: [revised, original] })],
       { uses },
     );
 
-    await user.click(iconButton(t.actions.delete, "CV"));
+    await user.click(getIconButton(t.actions.delete, "CV"));
     const refusal = screen.getByRole("alertdialog", { name: t.inUseDialog.title });
 
     expect(refusal).toHaveTextContent(`CV${t.inUseDialog.description(2)}`);
@@ -332,17 +337,17 @@ describe("DocumentList", () => {
     const uses: DocumentUse[] = Array.from({ length: 12 }, (_, index) => ({
       documentId: "d1",
       versionId: "v1",
-      application: anApplication({
+      application: buildApplication({
         id: `a${index}`,
         companyName: `Company ${index}`,
         positionTitle: index % 4 === 0 ? "Frontend Lead" : "Engineer",
       }),
     }));
-    const { user } = renderList([aDocument({ id: "d1", title: "CV", versions: [original] })], {
+    const { user } = renderList([buildDocument({ id: "d1", title: "CV", versions: [original] })], {
       uses,
     });
 
-    await user.click(iconButton(t.actions.delete, "CV"));
+    await user.click(getIconButton(t.actions.delete, "CV"));
     const refusal = screen.getByRole("alertdialog", { name: t.inUseDialog.title });
     await user.type(within(refusal).getByRole("searchbox", { name: t.inUseDialog.filter }), "lead");
 
@@ -356,11 +361,11 @@ describe("DocumentList", () => {
 
   it("says so when the server refuses the deletion because the document became attached", async () => {
     const { actions, user } = renderList([
-      aDocument({ id: "d1", title: "CV", versions: [original] }),
+      buildDocument({ id: "d1", title: "CV", versions: [original] }),
     ]);
     actions.delete.mockResolvedValue(DocumentDeleteFailure.InUse);
 
-    await user.click(iconButton(t.actions.delete, "CV"));
+    await user.click(getIconButton(t.actions.delete, "CV"));
     await user.click(screen.getByRole("button", { name: t.deleteDialog.confirm }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(t.actions.inUse);

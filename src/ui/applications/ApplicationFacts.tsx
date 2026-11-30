@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 import type { Application } from "@/domain/application/model";
-import { daysWithoutResponse } from "@/domain/application/rules";
-import { formatDay, isoDay } from "@/lib/date";
+import { countDaysWithoutResponse } from "@/domain/application/rules";
+import { FormattedDay } from "@/ui/FormattedDay";
 import { messages } from "@/ui/messages";
 import { WaitingDays } from "./WaitingDays";
+
+const t = messages.applications;
 
 export type ApplicationFactsProps = {
   application: Application;
@@ -13,37 +15,46 @@ export type ApplicationFactsProps = {
   now: Date;
 };
 
-const t = messages.applications;
-
 /** The dates of an application, each value under its label. */
 export function ApplicationFacts({ application, timeZone, now }: ApplicationFactsProps) {
-  const day = (instant: Date) => (
-    <time dateTime={isoDay(instant, timeZone)} className="font-mono">
-      {formatDay(instant, timeZone)}
-    </time>
-  );
+  const { appliedAt, lastContactAt, archivedAt } = application;
 
   return (
     <dl className="flex flex-wrap gap-x-7 gap-y-3">
       <Fact label={t.page.appliedAt}>
-        {application.appliedAt ? day(application.appliedAt) : t.notApplied}
+        {appliedAt === null ? (
+          t.notApplied
+        ) : (
+          <FormattedDay instant={appliedAt} timeZone={timeZone} className="font-mono" />
+        )}
       </Fact>
       <Fact label={t.page.lastContactAt}>
-        {application.lastContactAt ? day(application.lastContactAt) : t.page.noContact}
+        {lastContactAt === null ? (
+          t.page.noContact
+        ) : (
+          <FormattedDay instant={lastContactAt} timeZone={timeZone} className="font-mono" />
+        )}
       </Fact>
       <Fact label={t.page.waiting}>
         <span className="font-mono">
-          <WaitingDays days={daysWithoutResponse(application, now)} spelledOut />
+          <WaitingDays days={countDaysWithoutResponse(application, now)} isSpelledOut />
         </span>
       </Fact>
-      {application.archivedAt && (
-        <Fact label={t.page.archivedAt}>{day(application.archivedAt)}</Fact>
+      {archivedAt !== null && (
+        <Fact label={t.page.archivedAt}>
+          <FormattedDay instant={archivedAt} timeZone={timeZone} className="font-mono" />
+        </Fact>
       )}
     </dl>
   );
 }
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+type FactProps = {
+  label: string;
+  children: ReactNode;
+};
+
+function Fact({ label, children }: FactProps) {
   return (
     <div className="flex flex-col gap-0.5">
       <dt className="text-[13px] text-muted-foreground">{label}</dt>

@@ -1,18 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { anApplication } from "@/test/application.fixture";
-import { aDocument, aVersion } from "@/test/document.fixture";
+import { buildApplication } from "@/test/application.fixture";
+import { buildDocument, buildVersion } from "@/test/document.fixture";
 import { messages } from "@/ui/messages";
-import { documentRowData } from "./document-row-data";
+import { toDocumentRowData } from "./document-row-data";
 
 const t = messages.documents.versions;
 
-const original = aVersion({
+const original = buildVersion({
   id: "v1",
   storageKey: "user-a/key-1",
   fileName: "cv.pdf",
   uploadedAt: new Date("2026-09-01T09:00:00Z"),
 });
-const revised = aVersion({
+const revised = buildVersion({
   id: "v2",
   storageKey: "user-a/key-2",
   fileName: "cv-ats.pdf",
@@ -20,9 +20,9 @@ const revised = aVersion({
   uploadedAt: new Date("2026-10-01T09:00:00Z"),
 });
 
-function rowOf(versions = [revised, original]) {
-  return documentRowData(
-    aDocument({ id: "d1", title: "CV", type: "cv", language: "de", versions }),
+function buildRow(versions = [revised, original]) {
+  return toDocumentRowData(
+    buildDocument({ id: "d1", title: "CV", type: "cv", language: "de", versions }),
     (id) => `/files/${id}`,
     (id) => `/files/${id}?open`,
     [],
@@ -30,13 +30,14 @@ function rowOf(versions = [revised, original]) {
   );
 }
 
-describe("documentRowData", () => {
+describe("toDocumentRowData", () => {
   it("keeps what the row shows, with each version's addresses, newest first", () => {
-    expect(rowOf()).toEqual({
+    expect(buildRow()).toEqual({
+      id: "d1",
       title: "CV",
       type: "cv",
       language: "de",
-      withVersions: true,
+      hasVersions: true,
       uses: [],
       versions: [
         {
@@ -63,33 +64,34 @@ describe("documentRowData", () => {
     });
   });
 
-  it("sends the browser no storage key and no document id", () => {
-    const sent = JSON.stringify(rowOf());
+  it("sends the browser no storage key", () => {
+    const sent = JSON.stringify(buildRow());
 
     expect(sent).not.toContain("user-a/key");
     expect(sent).not.toContain("storageKey");
-    expect(sent).not.toContain("d1");
   });
 
   it("numbers later unlabelled versions, and has none to tell apart for a lone unlabelled file", () => {
     expect(
-      rowOf([aVersion({ id: "v2" }), aVersion({ id: "v1" })]).versions.map((v) => v.name),
+      buildRow([buildVersion({ id: "v2" }), buildVersion({ id: "v1" })]).versions.map(
+        (v) => v.name,
+      ),
     ).toEqual([t.numbered(2), t.original]);
-    expect(rowOf([original]).withVersions).toBe(false);
+    expect(buildRow([original]).hasVersions).toBe(false);
   });
 
   it("lists the applications holding this document, in the order given, each with the version sent", () => {
-    const acme = anApplication({ id: "a1", companyName: "Acme", status: "interview" });
-    const globex = anApplication({
+    const acme = buildApplication({ id: "a1", companyName: "Acme", status: "interview" });
+    const globex = buildApplication({
       id: "a2",
       companyName: "Globex",
       positionTitle: "Lead",
       status: "rejected",
       archivedAt: new Date("2026-10-05T09:00:00Z"),
     });
-    const elsewhere = anApplication({ id: "a3", companyName: "Initech" });
-    const row = documentRowData(
-      aDocument({ id: "d1", versions: [revised, original] }),
+    const elsewhere = buildApplication({ id: "a3", companyName: "Initech" });
+    const row = toDocumentRowData(
+      buildDocument({ id: "d1", versions: [revised, original] }),
       (id) => `/files/${id}`,
       (id) => `/files/${id}?open`,
       [
@@ -107,7 +109,7 @@ describe("documentRowData", () => {
         companyName: "Globex",
         positionTitle: "Lead",
         status: "rejected",
-        archived: true,
+        isArchived: true,
         version: t.original,
       },
       {
@@ -116,18 +118,18 @@ describe("documentRowData", () => {
         companyName: "Acme",
         positionTitle: "Engineer",
         status: "interview",
-        archived: false,
+        isArchived: false,
         version: "ats",
       },
     ]);
   });
 
   it("names no version sent for a document without versions to tell apart", () => {
-    const row = documentRowData(
-      aDocument({ id: "d1", versions: [original] }),
+    const row = toDocumentRowData(
+      buildDocument({ id: "d1", versions: [original] }),
       (id) => `/files/${id}`,
       (id) => `/files/${id}?open`,
-      [{ documentId: "d1", versionId: "v1", application: anApplication() }],
+      [{ documentId: "d1", versionId: "v1", application: buildApplication() }],
       (id) => `/applications/${id}`,
     );
 

@@ -2,4 +2,4 @@
 // Next.js server modules.
 
 // Created, with its policies, by the document_versions migration.
-export const documentsBucket = "documents";
+export const DOCUMENTS_BUCKET = "documents";

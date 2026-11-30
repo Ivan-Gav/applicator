@@ -3,18 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import type { ZodError } from "zod";
-import { applicationRepositoryForRequest } from "@/adapters/supabase/application.repository";
+import { createApplicationRepositoryForRequest } from "@/adapters/supabase/application.repository";
 import { requireWriter } from "@/app/auth/_utils/require-writer";
 import { routes } from "@/app/routes";
 import { StatusChangeFailure } from "@/domain/application/model";
-import { statusTransition } from "@/domain/application/rules";
+import { buildStatusTransition } from "@/domain/application/rules";
 import {
   type ApplicationField,
   type ApplicationRejection,
   applicationIdSchema,
   attachedVersionIdsSchema,
   createApplicationSchema,
-  invalidApplicationFields,
+  findInvalidApplicationFields,
   statusChangeSchema,
   updateApplicationSchema,
 } from "@/domain/application/schema";
@@ -29,13 +29,13 @@ function revalidateApplications() {
 const attachmentsRefused: ApplicationRejection = { invalidFields: ["attachments"] };
 
 // What a submission was rejected on: the fields that failed to parse, then the attachments.
-function rejectedFields(
+function toRejection(
   fieldsError: ZodError | undefined,
-  attachmentsValid: boolean,
+  hasValidAttachments: boolean,
 ): ApplicationField[] {
   return [
-    ...(fieldsError ? invalidApplicationFields(fieldsError) : []),
-    ...(attachmentsValid ? [] : (["attachments"] as const)),
+    ...(fieldsError ? findInvalidApplicationFields(fieldsError) : []),
+    ...(hasValidAttachments ? [] : (["attachments"] as const)),
   ];
 }
 
@@ -52,20 +52,20 @@ export async function createApplication(
   const parsed = createApplicationSchema.safeParse(input);
   const attached = attachedVersionIdsSchema.safeParse(attachedVersionIds);
   if (!parsed.success || !attached.success) {
-    return { invalidFields: rejectedFields(parsed.error, attached.success) };
+    return { invalidFields: toRejection(parsed.error, attached.success) };
   }
-  const repository = await applicationRepositoryForRequest();
+  const repository = await createApplicationRepositoryForRequest();
   const created = await repository.create(user.id, parsed.data);
   // Without its attachments the application is not what was submitted.
-  let stored = false;
+  let isStored = false;
   try {
-    stored = await repository.replaceAttachedVersions(user.id, created.id, attached.data);
+    isStored = await repository.replaceAttachedVersions(user.id, created.id, attached.data);
   } finally {
-    if (!stored) {
+    if (!isStored) {
       await repository.delete(user.id, created.id);
     }
   }
-  if (!stored) {
+  if (!isStored) {
     return attachmentsRefused;
   }
   revalidatePath(routes.applications);
@@ -95,18 +95,18 @@ export async function updateApplication(
       ? null
       : attachedVersionIdsSchema.safeParse(attachedVersionIds);
   if (!parsed.success || (attached !== null && !attached.success)) {
-    return { invalidFields: rejectedFields(parsed.error, attached?.success ?? true) };
+    return { invalidFields: toRejection(parsed.error, attached?.success ?? true) };
   }
-  const repository = await applicationRepositoryForRequest();
+  const repository = await createApplicationRepositoryForRequest();
   const updated = await repository.update(user.id, applicationId.data, parsed.data);
   if (!updated) {
     notFound();
   }
-  const stored =
+  const isStored =
     attached === null ||
     (await repository.replaceAttachedVersions(user.id, applicationId.data, attached.data));
   revalidateApplications();
-  return stored ? { invalidFields: [] } : attachmentsRefused;
+  return isStored ? { invalidFields: [] } : attachmentsRefused;
 }
 
 /**
@@ -123,12 +123,12 @@ export async function changeApplicationStatus(
   if (!applicationId.success || !change.success) {
     return StatusChangeFailure.Invalid;
   }
-  const repository = await applicationRepositoryForRequest();
+  const repository = await createApplicationRepositoryForRequest();
   const current = await repository.find(user.id, applicationId.data);
   if (!current) {
     return StatusChangeFailure.Outdated;
   }
-  const moved = statusTransition(current, change.data.status, new Date());
+  const moved = buildStatusTransition(current, change.data.status, new Date());
   if (!(await repository.recordStatusTransition(user.id, current.status, moved))) {
     return StatusChangeFailure.Outdated;
   }
@@ -142,7 +142,7 @@ export async function archiveApplication(id: unknown): Promise<void> {
   if (!applicationId.success) {
     return;
   }
-  const repository = await applicationRepositoryForRequest();
+  const repository = await createApplicationRepositoryForRequest();
   await repository.archive(user.id, applicationId.data, new Date());
   revalidateApplications();
 }
@@ -153,7 +153,7 @@ export async function unarchiveApplication(id: unknown): Promise<void> {
   if (!applicationId.success) {
     return;
   }
-  const repository = await applicationRepositoryForRequest();
+  const repository = await createApplicationRepositoryForRequest();
   await repository.unarchive(user.id, applicationId.data);
   revalidateApplications();
 }
@@ -164,7 +164,7 @@ export async function deleteApplication(id: unknown): Promise<void> {
   if (!applicationId.success) {
     return;
   }
-  const repository = await applicationRepositoryForRequest();
+  const repository = await createApplicationRepositoryForRequest();
   await repository.delete(user.id, applicationId.data);
   revalidateApplications();
 }

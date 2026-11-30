@@ -1,16 +1,16 @@
 import type { Metadata } from "next";
-import { documentRepositoryForRequest } from "@/adapters/supabase/document.repository";
-import { requestTimeZone } from "@/app/_utils/request-time-zone";
-import { currentUser } from "@/app/auth/_utils/current-user";
+import { createDocumentRepositoryForRequest } from "@/adapters/supabase/document.repository";
+import { readRequestTimeZone } from "@/app/_utils/request-time-zone";
+import { getCurrentUser } from "@/app/auth/_utils/current-user";
 import {
-  applicationJsonFormatUrl,
+  APPLICATION_JSON_FORMAT_URL,
   citySearch,
-  documentFileOpenPath,
+  buildDocumentFileOpenPath,
   routes,
   sourceSearch,
 } from "@/app/routes";
 import { ApplicationForm } from "@/ui/applications/ApplicationForm";
-import { attachableDocuments } from "@/ui/applications/attachable-documents";
+import { toAttachableDocuments } from "@/ui/applications/attachable-documents";
 import { messages } from "@/ui/messages";
 import { ColumnWidth, PageColumn } from "@/ui/shell/PageColumn";
 import { uploadDocument } from "../../documents/actions";
@@ -22,14 +22,14 @@ export const metadata: Metadata = {
 
 // Protected by living inside (protected); createApplication checks on its own.
 export default async function NewApplicationPage() {
-  const user = await currentUser();
+  const user = await getCurrentUser();
   // Only reachable while the layout is redirecting; that render is discarded.
   if (!user) {
     return null;
   }
   const [documents, timeZone] = await Promise.all([
-    documentRepositoryForRequest().then((repository) => repository.list(user.id)),
-    requestTimeZone(),
+    createDocumentRepositoryForRequest().then((repository) => repository.list(user.id)),
+    readRequestTimeZone(),
   ]);
 
   return (
@@ -38,12 +38,17 @@ export default async function NewApplicationPage() {
         {messages.applications.form.title}
       </h1>
       <ApplicationForm
-        save={createApplication}
+        create={createApplication}
         backHref={routes.applications}
         citySearch={citySearch}
         sourceSearch={sourceSearch}
-        jsonFormatHref={applicationJsonFormatUrl}
-        documents={attachableDocuments(documents, documentFileOpenPath, timeZone, new Date())}
+        jsonFormatHref={APPLICATION_JSON_FORMAT_URL}
+        documents={toAttachableDocuments(
+          documents,
+          buildDocumentFileOpenPath,
+          timeZone,
+          new Date(),
+        )}
         uploadDocument={uploadDocument}
       />
     </PageColumn>

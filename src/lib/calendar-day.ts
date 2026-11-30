@@ -21,42 +21,42 @@ export function isCalendarDay(value: unknown): value is CalendarDay {
 }
 
 /** Midnight UTC of the day: an instant to format with `timeZone: "UTC"`, which shows that day. */
-export function calendarDayAsUtc(day: CalendarDay): Date {
+export function calendarDayToUtc(day: CalendarDay): Date {
   return new Date(`${day}T00:00:00.000Z`);
 }
 
-function fromUtc(instant: Date): CalendarDay {
+function toCalendarDay(instant: Date): CalendarDay {
   return instant.toISOString().slice(0, 10);
 }
 
 export function addDays(day: CalendarDay, days: number): CalendarDay {
-  return fromUtc(new Date(calendarDayAsUtc(day).getTime() + days * MS_PER_DAY));
+  return toCalendarDay(new Date(calendarDayToUtc(day).getTime() + days * MS_PER_DAY));
 }
 
 /** The Monday of the week holding `day`. */
-export function mondayOf(day: CalendarDay): CalendarDay {
-  const weekday = calendarDayAsUtc(day).getUTCDay();
+export function getMondayOf(day: CalendarDay): CalendarDay {
+  const weekday = calendarDayToUtc(day).getUTCDay();
   return addDays(day, -((weekday + 6) % 7));
 }
 
 /** The first day of the month holding `day`. */
-export function firstOfMonth(day: CalendarDay): CalendarDay {
+export function getFirstOfMonth(day: CalendarDay): CalendarDay {
   return `${day.slice(0, 7)}-01`;
 }
 
 /** The first day of the month `months` after the month holding `day`. */
 export function addMonths(day: CalendarDay, months: number): CalendarDay {
-  const start = calendarDayAsUtc(firstOfMonth(day));
-  return fromUtc(new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + months, 1)));
+  const start = calendarDayToUtc(getFirstOfMonth(day));
+  return toCalendarDay(new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + months, 1)));
 }
 
 /** The earlier of two days. */
-export function earlierDay(a: CalendarDay, b: CalendarDay): CalendarDay {
+export function getEarlierDay(a: CalendarDay, b: CalendarDay): CalendarDay {
   return a <= b ? a : b;
 }
 
 /** The later of two days. */
-export function laterDay(a: CalendarDay, b: CalendarDay): CalendarDay {
+export function getLaterDay(a: CalendarDay, b: CalendarDay): CalendarDay {
   return a >= b ? a : b;
 }
 
@@ -64,7 +64,7 @@ export function laterDay(a: CalendarDay, b: CalendarDay): CalendarDay {
  * The day an instant falls on in `timeZone`. One formatter serves every call,
  * so it suits converting many instants.
  */
-export function dayInZone(timeZone: string): (instant: Date) => CalendarDay {
+export function getDayInZone(timeZone: string): (instant: Date) => CalendarDay {
   const format = new Intl.DateTimeFormat("en", {
     timeZone,
     year: "numeric",
@@ -73,8 +73,8 @@ export function dayInZone(timeZone: string): (instant: Date) => CalendarDay {
   });
   return (instant) => {
     const parts = format.formatToParts(instant);
-    const part = (type: Intl.DateTimeFormatPartTypes) =>
+    const readPart = (type: Intl.DateTimeFormatPartTypes) =>
       parts.find((candidate) => candidate.type === type)?.value;
-    return `${part("year")}-${part("month")}-${part("day")}`;
+    return `${readPart("year")}-${readPart("month")}-${readPart("day")}`;
   };
 }

@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Application } from "@/domain/application/model";
 import { formatDay } from "@/lib/date";
-import { anApplication } from "@/test/application.fixture";
+import { buildApplication } from "@/test/application.fixture";
 import { messages } from "@/ui/messages";
 import { ApplicationSort, SortDirection } from "@/domain/application/list";
 import type { SortLink } from "@/ui/SortableHead";
@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 const t = messages.applications;
 // Midnight in Berlin on 1 September; still 31 August in UTC.
 const appliedAt = new Date("2026-08-31T22:00:00.000Z");
-const timeZone = "Europe/Berlin";
+const TIME_ZONE = "Europe/Berlin";
 const now = new Date("2026-09-15T10:00:00.000Z");
 
 const actions = {
@@ -25,8 +25,8 @@ const actions = {
 };
 
 type ListOptions = {
-  archived?: boolean;
-  nothingMatches?: boolean;
+  isArchived?: boolean;
+  isFilteredToNothing?: boolean;
   showMoreHref?: string | null;
   controls?: ApplicationListControls | null;
 };
@@ -47,14 +47,14 @@ const controls: ApplicationListControls = {
   filters: { statuses: [], waitingLong: null, cities: null, clearHref: null },
   total: 28,
   matching: 15,
-  filtered: true,
+  isFiltered: true,
 };
 
 function renderList(
   applications: Application[],
   {
-    archived = false,
-    nothingMatches = false,
+    isArchived = false,
+    isFilteredToNothing = false,
     showMoreHref = null,
     controls = null,
   }: ListOptions = {},
@@ -62,8 +62,8 @@ function renderList(
   render(
     <ApplicationList
       applications={applications}
-      archived={archived}
-      nothingMatches={nothingMatches}
+      isArchived={isArchived}
+      isFilteredToNothing={isFilteredToNothing}
       showMoreHref={showMoreHref}
       controls={controls}
       sorting={sorting}
@@ -71,14 +71,14 @@ function renderList(
       activeHref="/list"
       archivedHref="/list?view=archived"
       applicationHref={(id) => `/list/${id}`}
-      timeZone={timeZone}
+      timeZone={TIME_ZONE}
       now={now}
       actions={actions}
     />,
   );
 }
 
-function rowsOf(table: HTMLElement) {
+function getRows(table: HTMLElement) {
   const [, ...rows] = within(table).getAllByRole("row");
   return rows;
 }
@@ -95,7 +95,7 @@ describe("ApplicationList", () => {
 
   it("shows date, company and position, city and work mode, status and waiting, and nothing else", () => {
     renderList([
-      anApplication({
+      buildApplication({
         id: "00000000-0000-4000-8000-0000000000a2",
         companyName: "Globex",
         positionTitle: "Platform Engineer",
@@ -113,7 +113,7 @@ describe("ApplicationList", () => {
           period: "year",
         },
       }),
-      anApplication({ companyName: "Acme", positionTitle: "Backend Engineer", appliedAt: null }),
+      buildApplication({ companyName: "Acme", positionTitle: "Backend Engineer", appliedAt: null }),
     ]);
 
     const table = screen.getByRole("table", { name: t.title });
@@ -130,17 +130,17 @@ describe("ApplicationList", () => {
       t.columns.actions,
     ]);
 
-    const [newest, oldest] = rowsOf(table);
+    const [newest, oldest] = getRows(table);
     if (!newest || !oldest) {
       throw new Error("expected two application rows");
     }
     const cells = within(newest).getAllByRole("cell");
     expect(cells.slice(0, 3).map((cell) => cell.textContent)).toEqual([
-      formatDay(appliedAt, timeZone),
+      formatDay(appliedAt, TIME_ZONE),
       "GlobexPlatform Engineer",
       `Berlin${t.workMode.hybrid}`,
     ]);
-    expect(within(newest).getByText(formatDay(appliedAt, timeZone))).toHaveAttribute(
+    expect(within(newest).getByText(formatDay(appliedAt, TIME_ZONE))).toHaveAttribute(
       "datetime",
       "2026-09-01",
     );
@@ -160,22 +160,22 @@ describe("ApplicationList", () => {
 
   it("counts waiting days in one format, and none for a closed application", () => {
     renderList([
-      anApplication({
+      buildApplication({
         id: "00000000-0000-4000-8000-0000000000a3",
         companyName: "Initech",
         appliedAt: new Date("2026-07-01T10:00:00.000Z"),
       }),
-      anApplication({ companyName: "Hooli", status: "rejected" }),
+      buildApplication({ companyName: "Hooli", status: "rejected" }),
     ]);
 
-    const [waiting, closed] = rowsOf(screen.getByRole("table", { name: t.title }));
+    const [waiting, closed] = getRows(screen.getByRole("table", { name: t.title }));
     expect(within(waiting!).getAllByRole("cell")[4]).toHaveTextContent(t.waiting.days(76));
     expect(within(closed!).getAllByRole("cell")[4]).toHaveTextContent(t.waiting.none);
     expect(within(closed!).getAllByRole("cell")[4]).toHaveTextContent(t.waiting.noneSpoken);
   });
 
   it("opens an application from its row, through one link named after it", () => {
-    renderList([anApplication({ id: "00000000-0000-4000-8000-0000000000a7" })]);
+    renderList([buildApplication({ id: "00000000-0000-4000-8000-0000000000a7" })]);
     const name = t.name({ companyName: "Acme", positionTitle: "Engineer" });
 
     expect(screen.getByRole("link", { name })).toHaveAttribute(
@@ -188,7 +188,7 @@ describe("ApplicationList", () => {
   });
 
   it("offers each row's actions named after its application", () => {
-    renderList([anApplication({ companyName: "Globex", positionTitle: "SRE" })]);
+    renderList([buildApplication({ companyName: "Globex", positionTitle: "SRE" })]);
     const name = t.name({ companyName: "Globex", positionTitle: "SRE" });
 
     for (const action of [t.actions.archive, t.actions.delete]) {
@@ -200,7 +200,7 @@ describe("ApplicationList", () => {
   });
 
   it("marks the active view as current and links to the archived one", () => {
-    renderList([anApplication()]);
+    renderList([buildApplication()]);
     const views = screen.getByRole("navigation", { name: t.views.label });
 
     expect(within(views).getByRole("link", { name: t.views.active })).toHaveAttribute(
@@ -214,7 +214,7 @@ describe("ApplicationList", () => {
   });
 
   it("shows archived applications under their own name, each offering to restore it", () => {
-    renderList([anApplication({ archivedAt: appliedAt })], { archived: true });
+    renderList([buildApplication({ archivedAt: appliedAt })], { isArchived: true });
     const name = t.name({ companyName: "Acme", positionTitle: "Engineer" });
 
     expect(screen.getByRole("table", { name: t.views.archived })).toBeVisible();
@@ -229,14 +229,14 @@ describe("ApplicationList", () => {
   });
 
   it("says so when nothing is archived", () => {
-    renderList([], { archived: true });
+    renderList([], { isArchived: true });
 
     expect(screen.getByRole("heading", { name: t.emptyArchived.title })).toBeVisible();
     expect(screen.queryByRole("heading", { name: t.empty.title })).not.toBeInTheDocument();
   });
 
   it("says nothing matches when the filters let no row through", () => {
-    renderList([], { nothingMatches: true });
+    renderList([], { isFilteredToNothing: true });
 
     expect(screen.getByRole("heading", { name: t.nothingMatches.title })).toBeVisible();
     expect(screen.getByText(t.nothingMatches.description)).toBeVisible();
@@ -244,7 +244,7 @@ describe("ApplicationList", () => {
   });
 
   it("offers more rows only while some are left", () => {
-    renderList([anApplication()], { showMoreHref: "/list?shown=100" });
+    renderList([buildApplication()], { showMoreHref: "/list?shown=100" });
 
     expect(screen.getByRole("link", { name: t.showMore })).toHaveAttribute(
       "href",
@@ -253,13 +253,13 @@ describe("ApplicationList", () => {
   });
 
   it("offers no more rows once all are shown", () => {
-    renderList([anApplication()]);
+    renderList([buildApplication()]);
 
     expect(screen.queryByRole("link", { name: t.showMore })).not.toBeInTheDocument();
   });
 
   it("marks the column the list is ordered by, and links every header to its order", () => {
-    renderList([anApplication()]);
+    renderList([buildApplication()]);
 
     const applied = screen.getByRole("columnheader", { name: t.columns.appliedAt });
     expect(applied).toHaveAttribute("aria-sort", "descending");
@@ -273,14 +273,16 @@ describe("ApplicationList", () => {
   });
 
   it("counts what the filters let through out of the whole view", () => {
-    renderList([anApplication()], { controls });
+    renderList([buildApplication()], { controls });
 
     expect(screen.getByRole("search")).toBeVisible();
     expect(screen.getByText(t.countFiltered(15, 28))).toBeVisible();
   });
 
   it("counts the whole view while nothing filters it", () => {
-    renderList([anApplication()], { controls: { ...controls, filtered: false, matching: 28 } });
+    renderList([buildApplication()], {
+      controls: { ...controls, isFiltered: false, matching: 28 },
+    });
 
     expect(screen.getByText(t.count(28))).toBeVisible();
   });

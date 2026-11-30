@@ -4,20 +4,20 @@ import {
   SignInFailureReason,
   signInFailureReasons,
 } from "@/domain/user/model";
-import { magicLinkOutcomeMessage, signInFailureMessage } from "./sign-in-messages";
+import { getMagicLinkOutcomeMessage, getSignInFailureMessage } from "./sign-in-messages";
 
-describe("signInFailureMessage", () => {
+describe("getSignInFailureMessage", () => {
   it.each(signInFailureReasons)("has a non-empty message for %s", (reason) => {
-    expect(signInFailureMessage(reason).length).toBeGreaterThan(20);
+    expect(getSignInFailureMessage(reason).length).toBeGreaterThan(20);
   });
 
   it("tells the user to open the link in the same browser when the verifier is missing", () => {
-    expect(signInFailureMessage(SignInFailureReason.VerifierMissing)).toMatch(/same browser/i);
+    expect(getSignInFailureMessage(SignInFailureReason.VerifierMissing)).toMatch(/same browser/i);
   });
 
   it("explains that expired links may have been opened by a mail system", () => {
-    expect(signInFailureMessage(SignInFailureReason.LinkExpired)).toMatch(/expired/i);
-    expect(signInFailureMessage(SignInFailureReason.LinkExpired)).toMatch(/mail/i);
+    expect(getSignInFailureMessage(SignInFailureReason.LinkExpired)).toMatch(/expired/i);
+    expect(getSignInFailureMessage(SignInFailureReason.LinkExpired)).toMatch(/mail/i);
   });
 
   it("asks for a new link in every callback failure", () => {
@@ -26,15 +26,15 @@ describe("signInFailureMessage", () => {
       SignInFailureReason.LinkInvalid,
       SignInFailureReason.VerifierMissing,
     ]) {
-      expect(signInFailureMessage(reason)).toMatch(/request a new/i);
+      expect(getSignInFailureMessage(reason)).toMatch(/request a new/i);
     }
   });
 });
 
-describe("magicLinkOutcomeMessage", () => {
+describe("getMagicLinkOutcomeMessage", () => {
   it("names the wait when Supabase reports it", () => {
     expect(
-      magicLinkOutcomeMessage({
+      getMagicLinkOutcomeMessage({
         status: MagicLinkRequestStatus.RateLimited,
         retryAfterSeconds: 42,
       }),
@@ -43,7 +43,7 @@ describe("magicLinkOutcomeMessage", () => {
 
   it("still gives a wait when Supabase does not say how long", () => {
     expect(
-      magicLinkOutcomeMessage({
+      getMagicLinkOutcomeMessage({
         status: MagicLinkRequestStatus.RateLimited,
         retryAfterSeconds: null,
       }),
@@ -51,13 +51,13 @@ describe("magicLinkOutcomeMessage", () => {
   });
 
   it("asks for a valid address", () => {
-    expect(magicLinkOutcomeMessage({ status: MagicLinkRequestStatus.InvalidEmail })).toMatch(
+    expect(getMagicLinkOutcomeMessage({ status: MagicLinkRequestStatus.InvalidEmail })).toMatch(
       /valid email/i,
     );
   });
 
   it("describes an outage as temporary", () => {
-    expect(magicLinkOutcomeMessage({ status: MagicLinkRequestStatus.Unavailable })).toMatch(
+    expect(getMagicLinkOutcomeMessage({ status: MagicLinkRequestStatus.Unavailable })).toMatch(
       /temporarily/i,
     );
   });

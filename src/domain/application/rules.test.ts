@@ -1,33 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { anApplication } from "@/test/application.fixture";
+import { buildApplication } from "@/test/application.fixture";
 import { applicationStatuses, SalaryRangeKind } from "./model";
 import {
-  applicationsToCompany,
-  daysWithoutResponse,
+  findApplicationsToCompany,
+  countDaysWithoutResponse,
   isClosedStatus,
   isLikelyTransition,
-  likelyNextStatuses,
-  otherNextStatuses,
-  salaryRangeShape,
-  statusTransition,
+  getLikelyNextStatuses,
+  getOtherNextStatuses,
+  getSalaryRangeShape,
+  buildStatusTransition,
 } from "./rules";
 
-describe("likelyNextStatuses", () => {
+describe("getLikelyNextStatuses", () => {
   it.each(applicationStatuses)("lists from %s exactly what isLikelyTransition expects", (from) => {
-    expect(likelyNextStatuses(from)).toEqual(
+    expect(getLikelyNextStatuses(from)).toEqual(
       applicationStatuses.filter((to) => isLikelyTransition(from, to)),
     );
   });
 
   it("lists the likely moves in process order", () => {
-    expect(likelyNextStatuses("applied")).toEqual([
+    expect(getLikelyNextStatuses("applied")).toEqual([
       "screening",
       "assignment",
       "interview",
       "rejected",
       "withdrawn",
     ]);
-    expect(likelyNextStatuses("interview")).toEqual([
+    expect(getLikelyNextStatuses("interview")).toEqual([
       "assignment",
       "interview",
       "offer",
@@ -43,11 +43,11 @@ describe("likelyNextStatuses", () => {
   });
 });
 
-describe("otherNextStatuses", () => {
+describe("getOtherNextStatuses", () => {
   it.each(applicationStatuses)(
     "offers from %s, with the likely ones, every other status exactly once",
     (from) => {
-      const offered = [...likelyNextStatuses(from), ...otherNextStatuses(from)];
+      const offered = [...getLikelyNextStatuses(from), ...getOtherNextStatuses(from)];
 
       expect(new Set(offered).size).toBe(offered.length);
       expect(offered.filter((to) => to !== from).toSorted()).toEqual(
@@ -57,7 +57,7 @@ describe("otherNextStatuses", () => {
   );
 
   it("still offers every other status from a closed one, as an offer can follow a rejection", () => {
-    expect(otherNextStatuses("rejected")).toEqual(
+    expect(getOtherNextStatuses("rejected")).toEqual(
       applicationStatuses.filter((status) => status !== "rejected"),
     );
   });
@@ -69,11 +69,11 @@ describe("isClosedStatus", () => {
   });
 });
 
-describe("statusTransition", () => {
+describe("buildStatusTransition", () => {
   const at = new Date("2026-03-10T12:00:00Z");
 
   it("moves to any status, entered and contacted at the given time", () => {
-    const result = statusTransition(anApplication({ status: "rejected" }), "offer", at);
+    const result = buildStatusTransition(buildApplication({ status: "rejected" }), "offer", at);
 
     expect(result.status).toBe("offer");
     expect(result.statusChangedAt).toEqual(at);
@@ -83,16 +83,20 @@ describe("statusTransition", () => {
   it("accepts a time in the past, as when a reply is recorded days later", () => {
     const friday = new Date("2026-03-06T00:00:00Z");
 
-    const result = statusTransition(anApplication({ status: "applied" }), "screening", friday);
+    const result = buildStatusTransition(
+      buildApplication({ status: "applied" }),
+      "screening",
+      friday,
+    );
 
     expect(result.statusChangedAt).toEqual(friday);
     expect(result.lastContactAt).toEqual(friday);
   });
 
   it("leaves every other field as it was", () => {
-    const original = anApplication({ status: "screening", notes: "Kept", archivedAt: at });
+    const original = buildApplication({ status: "screening", notes: "Kept", archivedAt: at });
 
-    expect(statusTransition(original, "interview", at)).toEqual({
+    expect(buildStatusTransition(original, "interview", at)).toEqual({
       ...original,
       status: "interview",
       statusChangedAt: at,
@@ -101,96 +105,96 @@ describe("statusTransition", () => {
   });
 
   it("stamps appliedAt when the application is sent", () => {
-    const draft = anApplication({ status: "draft", appliedAt: null });
+    const draft = buildApplication({ status: "draft", appliedAt: null });
 
-    expect(statusTransition(draft, "applied", at).appliedAt).toEqual(at);
+    expect(buildStatusTransition(draft, "applied", at).appliedAt).toEqual(at);
   });
 
   it("keeps the date it was sent when it moves back to applied, as after a mis-click", () => {
     const appliedAt = new Date("2026-03-01T09:00:00Z");
-    const rejected = anApplication({ status: "rejected", appliedAt });
+    const rejected = buildApplication({ status: "rejected", appliedAt });
 
-    expect(statusTransition(rejected, "applied", at).appliedAt).toEqual(appliedAt);
+    expect(buildStatusTransition(rejected, "applied", at).appliedAt).toEqual(appliedAt);
   });
 
   it("keeps the original appliedAt on later moves", () => {
     const appliedAt = new Date("2026-03-01T09:00:00Z");
-    const applied = anApplication({ status: "applied", appliedAt });
+    const applied = buildApplication({ status: "applied", appliedAt });
 
-    expect(statusTransition(applied, "screening", at).appliedAt).toEqual(appliedAt);
+    expect(buildStatusTransition(applied, "screening", at).appliedAt).toEqual(appliedAt);
   });
 
   it("does not mutate its argument", () => {
-    const original = anApplication({ status: "applied" });
+    const original = buildApplication({ status: "applied" });
     const snapshot = structuredClone(original);
 
-    statusTransition(original, "screening", at);
+    buildStatusTransition(original, "screening", at);
 
     expect(original).toEqual(snapshot);
   });
 
   it("returns a new object", () => {
-    const original = anApplication({ status: "interview" });
+    const original = buildApplication({ status: "interview" });
 
-    expect(statusTransition(original, "interview", at)).not.toBe(original);
+    expect(buildStatusTransition(original, "interview", at)).not.toBe(original);
   });
 });
 
-describe("daysWithoutResponse", () => {
+describe("countDaysWithoutResponse", () => {
   const now = new Date("2026-03-15T12:00:00Z");
 
   it("counts from lastContactAt when it is set", () => {
-    const application = anApplication({
+    const application = buildApplication({
       appliedAt: new Date("2026-03-01T12:00:00Z"),
       lastContactAt: new Date("2026-03-10T12:00:00Z"),
     });
 
-    expect(daysWithoutResponse(application, now)).toBe(5);
+    expect(countDaysWithoutResponse(application, now)).toBe(5);
   });
 
   it("falls back to appliedAt when there was no contact yet", () => {
-    const application = anApplication({
+    const application = buildApplication({
       appliedAt: new Date("2026-03-01T12:00:00Z"),
       lastContactAt: null,
     });
 
-    expect(daysWithoutResponse(application, now)).toBe(14);
+    expect(countDaysWithoutResponse(application, now)).toBe(14);
   });
 
   it("rounds partial days down", () => {
-    const application = anApplication({
+    const application = buildApplication({
       lastContactAt: new Date("2026-03-13T13:00:00Z"),
     });
 
-    expect(daysWithoutResponse(application, now)).toBe(1);
+    expect(countDaysWithoutResponse(application, now)).toBe(1);
   });
 
   it("never goes negative when the reference date is in the future", () => {
-    const application = anApplication({
+    const application = buildApplication({
       lastContactAt: new Date("2026-03-20T12:00:00Z"),
     });
 
-    expect(daysWithoutResponse(application, now)).toBe(0);
+    expect(countDaysWithoutResponse(application, now)).toBe(0);
   });
 
   it("returns null for an application that was never sent", () => {
-    const draft = anApplication({ status: "draft", appliedAt: null, lastContactAt: null });
+    const draft = buildApplication({ status: "draft", appliedAt: null, lastContactAt: null });
 
-    expect(daysWithoutResponse(draft, now)).toBeNull();
+    expect(countDaysWithoutResponse(draft, now)).toBeNull();
   });
 
   it.each(["rejected", "withdrawn"] as const)("returns null once the status is %s", (status) => {
-    const application = anApplication({
+    const application = buildApplication({
       status,
       appliedAt: new Date("2026-03-01T12:00:00Z"),
       lastContactAt: new Date("2026-03-10T12:00:00Z"),
     });
 
-    expect(daysWithoutResponse(application, now)).toBeNull();
+    expect(countDaysWithoutResponse(application, now)).toBeNull();
   });
 });
 
-describe("salaryRangeShape", () => {
+describe("getSalaryRangeShape", () => {
   it.each([
     [{ min: null, max: null }, { kind: SalaryRangeKind.Unknown }],
     [
@@ -214,24 +218,24 @@ describe("salaryRangeShape", () => {
       { kind: SalaryRangeKind.Exact, amount: 0 },
     ],
   ])("reads %j as %j", (range, shape) => {
-    expect(salaryRangeShape(range)).toEqual(shape);
+    expect(getSalaryRangeShape(range)).toEqual(shape);
   });
 });
 
-describe("applicationsToCompany", () => {
-  const initech = anApplication({ id: "1", companyName: "Initech GmbH" });
-  const globex = anApplication({ id: "2", companyName: "Globex" });
-  const initechAgain = anApplication({ id: "3", companyName: "  initech  gmbh." });
+describe("findApplicationsToCompany", () => {
+  const initech = buildApplication({ id: "1", companyName: "Initech GmbH" });
+  const globex = buildApplication({ id: "2", companyName: "Globex" });
+  const initechAgain = buildApplication({ id: "3", companyName: "  initech  gmbh." });
 
   it("finds the applications whose company name differs only in case, accents, punctuation and spacing", () => {
-    expect(applicationsToCompany([initech, globex, initechAgain], "INITECH GmbH")).toEqual([
+    expect(findApplicationsToCompany([initech, globex, initechAgain], "INITECH GmbH")).toEqual([
       initech,
       initechAgain,
     ]);
-    expect(applicationsToCompany([globex], "Glöbex")).toEqual([globex]);
+    expect(findApplicationsToCompany([globex], "Glöbex")).toEqual([globex]);
   });
 
   it("does not take a shorter name for the same company", () => {
-    expect(applicationsToCompany([initech], "Initech")).toEqual([]);
+    expect(findApplicationsToCompany([initech], "Initech")).toEqual([]);
   });
 });

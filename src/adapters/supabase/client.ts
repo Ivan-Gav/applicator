@@ -1,7 +1,7 @@
 import { type CookieOptions, createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import type { Database } from "./database.types";
-import { supabaseAnonKey, supabaseUrl } from "./env";
+import { getSupabaseAnonKey, getSupabaseUrl } from "./env";
 
 // httpOnly is safe: there is no browser client to read these cookies.
 export const authCookieOptions: CookieOptions = {
@@ -15,7 +15,7 @@ export const authCookieOptions: CookieOptions = {
 export async function createSupabaseServerClient() {
   const cookieStore = await cookies();
 
-  return createServerClient<Database>(supabaseUrl(), supabaseAnonKey(), {
+  return createServerClient<Database>(getSupabaseUrl(), getSupabaseAnonKey(), {
     cookieOptions: authCookieOptions,
     cookies: {
       getAll() {

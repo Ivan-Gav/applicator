@@ -1,5 +1,5 @@
 import { enterDemo } from "@/app/auth/actions";
-import { placeDataSource, sourceRepositoryUrl } from "@/app/routes";
+import { placeDataSource, SOURCE_REPOSITORY_URL } from "@/app/routes";
 import { LandingPage } from "@/ui/landing/LandingPage";
 import { AppFooter } from "@/ui/shell/AppFooter";
 import { AppHeader } from "@/ui/shell/AppHeader";
@@ -10,9 +10,9 @@ export default function Home() {
     <>
       <AppHeader />
       <main className="flex flex-1 flex-col">
-        <LandingPage enterDemo={enterDemo} repositoryHref={sourceRepositoryUrl} />
+        <LandingPage enterDemo={enterDemo} repositoryHref={SOURCE_REPOSITORY_URL} />
       </main>
-      <AppFooter sourceHref={sourceRepositoryUrl} placeData={placeDataSource} />
+      <AppFooter sourceHref={SOURCE_REPOSITORY_URL} placeData={placeDataSource} />
     </>
   );
 }

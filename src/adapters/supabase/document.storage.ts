@@ -11,20 +11,20 @@ import {
 } from "@/domain/document/storage";
 import { createSupabaseServerClient } from "./client";
 import type { Database } from "./database.types";
-import { documentsBucket } from "./storage.constants";
+import { DOCUMENTS_BUCKET } from "./storage.constants";
 
 // Long enough for the browser to follow the redirect, short enough that a
 // leaked address is soon useless.
-const signedUrlLifetimeSeconds = 60;
+const SIGNED_URL_LIFETIME_SECONDS = 60;
 
 type Bucket = ReturnType<SupabaseClient<Database>["storage"]["from"]>;
 // A file or a folder, as list() returns it.
 type FileObject = NonNullable<Awaited<ReturnType<Bucket["list"]>>["data"]>[number];
 
 // The most entries one list call returns.
-const listPageSize = 1000;
+const LIST_PAGE_SIZE = 1000;
 
-function failure(operation: string, error: { message: string }): Error {
+function toStorageError(operation: string, error: { message: string }): Error {
   return new Error(`Supabase Storage ${operation} failed: ${error.message}`, { cause: error });
 }
 
@@ -33,7 +33,7 @@ function isFile(entry: FileObject): boolean {
   return entry.id !== null;
 }
 
-function storedFile(key: StorageKey, entry: FileObject): StoredFile {
+function toStoredFile(key: StorageKey, entry: FileObject): StoredFile {
   return { key, createdAt: new Date(entry.created_at ?? 0) };
 }
 
@@ -45,7 +45,7 @@ export class SupabaseDocumentStorage implements DocumentStorage {
   constructor(private readonly client: SupabaseClient<Database>) {}
 
   private get bucket() {
-    return this.client.storage.from(documentsBucket);
+    return this.client.storage.from(DOCUMENTS_BUCKET);
   }
 
   async save(ownerId: string, file: Blob, mediaType: string): Promise<StorageKey> {
@@ -56,7 +56,7 @@ export class SupabaseDocumentStorage implements DocumentStorage {
       upsert: false,
     });
     if (error) {
-      throw failure("upload", error);
+      throw toStorageError("upload", error);
     }
     return key;
   }
@@ -70,15 +70,15 @@ export class SupabaseDocumentStorage implements DocumentStorage {
     if (download.disposition === FileDisposition.Inline) {
       const { data, error } = await this.bucket.download(key);
       if (error) {
-        throw failure("download", error);
+        throw toStorageError("download", error);
       }
       return { kind: FileDeliveryKind.Content, body: data };
     }
-    const { data, error } = await this.bucket.createSignedUrl(key, signedUrlLifetimeSeconds, {
+    const { data, error } = await this.bucket.createSignedUrl(key, SIGNED_URL_LIFETIME_SECONDS, {
       download: download.fileName,
     });
     if (error) {
-      throw failure("signed URL", error);
+      throw toStorageError("signed URL", error);
     }
     return { kind: FileDeliveryKind.Redirect, url: data.signedUrl };
   }
@@ -89,18 +89,18 @@ export class SupabaseDocumentStorage implements DocumentStorage {
     }
     const { error } = await this.bucket.remove([...keys]);
     if (error) {
-      throw failure("remove", error);
+      throw toStorageError("remove", error);
     }
   }
 
   async listOwnedBy(ownerId: string): Promise<StoredFile[]> {
     const entries = await this.listFolder(ownerId);
-    return entries.filter(isFile).map((entry) => storedFile(`${ownerId}/${entry.name}`, entry));
+    return entries.filter(isFile).map((entry) => toStoredFile(`${ownerId}/${entry.name}`, entry));
   }
 
   async listAll(): Promise<StoredFile[]> {
     const root = await this.listFolder("");
-    const atRoot = root.filter(isFile).map((entry) => storedFile(entry.name, entry));
+    const atRoot = root.filter(isFile).map((entry) => toStoredFile(entry.name, entry));
     const inFolders = await Promise.all(
       root.filter((entry) => !isFile(entry)).map((folder) => this.listOwnedBy(folder.name)),
     );
@@ -109,17 +109,17 @@ export class SupabaseDocumentStorage implements DocumentStorage {
 
   private async listFolder(folder: string): Promise<FileObject[]> {
     const entries: FileObject[] = [];
-    for (let offset = 0; ; offset += listPageSize) {
+    for (let offset = 0; ; offset += LIST_PAGE_SIZE) {
       const { data, error } = await this.bucket.list(folder, {
-        limit: listPageSize,
+        limit: LIST_PAGE_SIZE,
         offset,
         sortBy: { column: "name", order: "asc" },
       });
       if (error) {
-        throw failure("list", error);
+        throw toStorageError("list", error);
       }
       entries.push(...data);
-      if (data.length < listPageSize) {
+      if (data.length < LIST_PAGE_SIZE) {
         return entries;
       }
     }
@@ -127,6 +127,6 @@ export class SupabaseDocumentStorage implements DocumentStorage {
 }
 
 /** Storage acting as the user of the current request: it reaches their files only. */
-export async function documentStorageForRequest(): Promise<DocumentStorage> {
+export async function createDocumentStorageForRequest(): Promise<DocumentStorage> {
   return new SupabaseDocumentStorage(await createSupabaseServerClient());
 }

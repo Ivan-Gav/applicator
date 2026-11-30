@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { checkFileContent, fileContentCheckBytes } from "@/domain/document/format";
+import { checkFileContent, FILE_CONTENT_CHECK_BYTES } from "@/domain/document/format";
 import { placeholderPdf } from "./placeholder-pdf";
 
-async function bytesOf(blob: Blob): Promise<Uint8Array> {
+async function readBytes(blob: Blob): Promise<Uint8Array> {
   return new Uint8Array(await blob.arrayBuffer());
 }
 
 describe("placeholderPdf", () => {
   it("passes the upload check as a PDF", async () => {
     const file = placeholderPdf(["CV, English", "Version 1"]);
-    const leading = (await bytesOf(file)).slice(0, fileContentCheckBytes);
+    const leading = (await readBytes(file)).slice(0, FILE_CONTENT_CHECK_BYTES);
 
     expect(checkFileContent("cv.pdf", file.size, leading)).toEqual({ ok: true, format: "pdf" });
   });

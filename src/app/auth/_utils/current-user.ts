@@ -11,7 +11,7 @@ const authentication = cache(authenticate);
  *
  * Throws AuthUnavailableError when Supabase cannot be reached.
  */
-export async function currentUser(): Promise<User | null> {
+export async function getCurrentUser(): Promise<User | null> {
   const result = await authentication();
   switch (result.status) {
     case AuthenticationStatus.SignedIn:
@@ -23,8 +23,8 @@ export async function currentUser(): Promise<User | null> {
   }
 }
 
-/** currentUser() for public pages: null when Supabase cannot be reached. */
-export async function currentUserIfReachable(): Promise<User | null> {
+/** getCurrentUser() for public pages: null when Supabase cannot be reached. */
+export async function getCurrentUserIfReachable(): Promise<User | null> {
   const result = await authentication();
   return result.status === AuthenticationStatus.SignedIn ? result.user : null;
 }

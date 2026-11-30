@@ -7,12 +7,12 @@ import { useEffect, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
+import { isSameAttachmentList, attachDocument } from "@/domain/application/attachments";
 import type {
   ApplicationJsonReading,
   JsonApplicationField,
   RejectedValue,
 } from "@/domain/application/json";
-import { sameAttachments, withAttached } from "@/domain/application/attachments";
 import {
   type Application,
   type AttachedVersion,
@@ -27,62 +27,121 @@ import {
   type CreateApplicationInput,
   createApplicationSchema,
 } from "@/domain/application/schema";
-import { localDay, startOfLocalDay } from "@/lib/date";
+import { toLocalDay, getStartOfLocalDay } from "@/lib/date";
 import { cn } from "@/lib/utils";
-import { Alert, AlertDescription } from "@/ui/kit/alert";
+import type { UploadDocument } from "@/ui/documents/upload-document";
+import { FailureAlert } from "@/ui/FailureAlert";
+import { AWAITING_HYDRATION_CLASS, useIsHydrated } from "@/ui/hooks/use-is-hydrated";
 import { Button } from "@/ui/kit/button";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/ui/kit/field";
 import { Input } from "@/ui/kit/input";
 import { NativeSelect, NativeSelectOption } from "@/ui/kit/native-select";
-import { awaitingHydrationClass, useHydrated } from "@/ui/hooks/use-hydrated";
 import { Textarea } from "@/ui/kit/textarea";
 import { messages } from "@/ui/messages";
-import type { UploadDocument } from "@/ui/documents/UploadDocumentDialog";
 import { ReadOnlyExplanation } from "@/ui/read-only/ReadOnlyExplanation";
 import { useReadOnlyExplanation } from "@/ui/read-only/ReadOnlyProvider";
 import type { SuggestionSearch } from "@/ui/SuggestionField";
-import type { AttachableDocument } from "./attachable-documents";
-import { CityField } from "./CityField";
-import { ContactFields } from "./ContactFields";
-import { DocumentsPanel } from "./DocumentsPanel";
-import { JsonPaste } from "./JsonPaste";
-import { LeaveEmptyButton } from "./LeaveEmptyButton";
-import { SalaryFields } from "./SalaryFields";
-import { SourceField } from "./SourceField";
 import {
   type ApplicationFormField,
   isApplicationFormField,
   isSalaryFormField,
 } from "./application-form-fields";
 import {
-  applicationFormValues,
-  formValuesFromJson,
+  toApplicationFormValues,
+  jsonReadingToFormValues,
   hasContact,
   hasSalary,
 } from "./application-form-values";
+import type { AttachableDocument } from "./attachable-documents";
+import { CityField } from "./CityField";
+import { ContactFields } from "./ContactFields";
+import { DocumentsPanel } from "./DocumentsPanel";
+import { JsonPaste } from "./JsonPaste";
+import { LabelledField } from "./LabelledField";
 import {
-  changeConcerns,
-  firstPastedValueControl,
-  pastedValueControl,
-  pastedValueError,
-  rejectedWithin,
+  isFieldAffected,
+  findFirstPastedValueControl,
+  getPastedValueControl,
+  findRejectedWithin,
 } from "./pasted-values";
-import { advertisedSalaryText } from "./salary-text";
+import { SalaryFields } from "./SalaryFields";
+import { formatAdvertisedSalary } from "./salary-text";
+import { SourceField } from "./SourceField";
 
-export type ApplicationFormProps = {
-  /**
-   * Stores the input with the ids of the versions to attach, in list order.
-   * Resolves with the rejected fields, none once an edit is saved; a new
-   * application navigates away instead.
-   */
-  save: (input: CreateApplication, attachedVersionIds: string[]) => Promise<ApplicationRejection>;
+const t = messages.applications.form;
+// Web addresses read better in a fixed-width face.
+const MONO_CLASS = "font-mono text-[13px] md:text-[13px]";
+const ACTION_BUTTON_CLASS = "rounded-[3px] px-3.5 font-semibold";
+
+const noAttachments: readonly AttachedVersion[] = [];
+
+// An unselected option submits "", which the enum fields do not accept.
+function blankToNull(value: unknown) {
+  return value === "" ? null : value;
+}
+
+// The picked day starts in the browser's time zone. What is not a real day
+// stays a string, for the schema to reject.
+function dayToInstant(value: unknown) {
+  if (value === "") {
+    return null;
+  }
+  if (typeof value === "string") {
+    return getStartOfLocalDay(value) ?? value;
+  }
+  return value;
+}
+
+// What the date input shows for the form value: a picked day, or text the schema will reject.
+function toDayInputValue(value: unknown): string {
+  if (value instanceof Date) {
+    return toLocalDay(value);
+  }
+  return typeof value === "string" ? value : "";
+}
+
+type AriaPropsOptions = {
+  hasHint?: boolean;
+};
+
+type SubmitLabelOptions = {
+  isPending: boolean;
+  isEditing: boolean;
+};
+
+function getSubmitLabel({ isPending, isEditing }: SubmitLabelOptions): string {
+  if (isPending) {
+    return t.saving;
+  }
+  return isEditing ? t.saveChanges : t.submit;
+}
+
+/**
+ * Stores a new application with the ids of the versions to attach, in list
+ * order; on success it navigates away. Resolves with the rejected fields.
+ */
+export type CreateApplicationAction = (
+  input: CreateApplication,
+  attachedVersionIds: string[],
+) => Promise<ApplicationRejection>;
+
+/** Saves an edit with the attached versions; resolves with the rejected fields, none once saved. */
+export type UpdateApplicationAction = (
+  id: string,
+  input: CreateApplication,
+  attachedVersionIds: string[],
+) => Promise<ApplicationRejection>;
+
+/** Without an application the form creates a new one; given one, it edits it. */
+export type ApplicationFormTarget =
+  | { application?: undefined; create: CreateApplicationAction }
+  | { application: Application; update: UpdateApplicationAction };
+
+export type ApplicationFormProps = ApplicationFormTarget & {
   backHref: string;
   /** Where the city field looks cities up. */
   citySearch: SuggestionSearch;
   /** Where the source field looks sources up. */
   sourceSearch: SuggestionSearch;
-  /** The application to edit; without it the form creates a new one. */
-  application?: Application;
   /** Where the JSON format is described; a new application given one can be filled in from JSON. */
   jsonFormatHref?: string;
   /** Every document of the user, newest upload first, to attach. */
@@ -93,83 +152,74 @@ export type ApplicationFormProps = {
   uploadDocument: UploadDocument;
 };
 
-const noAttachments: readonly AttachedVersion[] = [];
-
-const t = messages.applications.form;
-// Web addresses read better in a fixed-width face.
-const mono = "font-mono text-[13px] md:text-[13px]";
-const actionButton = "rounded-[3px] px-3.5 font-semibold";
-
-// An unselected option submits "", which the enum fields do not accept.
-const blankAsNull = (value: unknown) => (value === "" ? null : value);
-
-// The picked day starts in the browser's time zone. What is not a real day
-// stays a string, for the schema to reject.
-const dayAsInstant = (value: unknown) =>
-  value === "" ? null : typeof value === "string" ? (startOfLocalDay(value) ?? value) : value;
-
-// What the date input shows for the form value: a picked day, or text the schema will reject.
-const dayShown = (value: unknown) =>
-  value instanceof Date ? localDay(value) : typeof value === "string" ? value : "";
-
 export function ApplicationForm({
-  save,
   backHref,
   citySearch,
   sourceSearch,
-  application,
   jsonFormatHref,
   documents,
   attached: storedAttachments = noAttachments,
   uploadDocument,
+  ...target
 }: ApplicationFormProps) {
-  const editing = application !== undefined;
+  const { application } = target;
+  const isEditing = application !== undefined;
   const [failure, setFailure] = useState<string | null>(null);
-  const [saving, startSaving] = useTransition();
-  const hydrated = useHydrated();
+  const [isSaving, startSaving] = useTransition();
+  const isHydrated = useIsHydrated();
   const saveExplanation = useReadOnlyExplanation();
-  const form = useForm<CreateApplicationInput, unknown, CreateApplication>({
+  const {
+    register,
+    control,
+    handleSubmit,
+    setValue,
+    setFocus,
+    setError,
+    getValues,
+    reset,
+    subscribe,
+    formState: { errors, isSubmitting, isDirty, isSubmitted },
+  } = useForm<CreateApplicationInput, unknown, CreateApplication>({
     resolver: zodResolver(createApplicationSchema),
-    defaultValues: applicationFormValues(application),
+    defaultValues: toApplicationFormValues(application),
   });
-  const [salaryOpen, setSalaryOpen] = useState(application ? hasSalary(application.salary) : false);
-  const [contactOpen, setContactOpen] = useState(
-    application ? hasContact(application.contact) : false,
+  const [isSalaryOpen, setIsSalaryOpen] = useState(
+    application !== undefined && hasSalary(application.salary),
+  );
+  const [isContactOpen, setIsContactOpen] = useState(
+    application !== undefined && hasContact(application.contact),
   );
   // Pasted values that fit no field; each is shown until its field is changed.
   const [pasteRejected, setPasteRejected] = useState<readonly RejectedValue[]>([]);
   // Whether a save was refused for the marks; said only while some remain.
-  const [pasteBlocked, setPasteBlocked] = useState(false);
+  const [isPasteBlocked, setIsPasteBlocked] = useState(false);
   // Attachments are form state like the fields: stored only by saving.
   const [attachments, setAttachments] = useState(storedAttachments);
   const [savedAttachments, setSavedAttachments] = useState(storedAttachments);
   // A document uploaded from the panel, attached once the refreshed page lists it.
   const [awaitedUpload, setAwaitedUpload] = useState<string | null>(null);
-  const uploaded =
+  const uploadedDocument =
     awaitedUpload === null ? undefined : documents.find(({ id }) => id === awaitedUpload);
-  if (uploaded) {
+  if (uploadedDocument !== undefined) {
     setAwaitedUpload(null);
-    setAttachments(withAttached(attachments, uploaded));
+    setAttachments(attachDocument(attachments, uploadedDocument));
   }
-  const { errors, isSubmitting, isDirty } = form.formState;
-  const pending = saving || isSubmitting;
-  // An edit with nothing changed has nothing to save.
-  const unchanged = editing && !isDirty && sameAttachments(attachments, savedAttachments);
-  const salaryPasteRejected = rejectedWithin(pasteRejected, "salary");
-  const contactPasteRejected = rejectedWithin(pasteRejected, "contact");
-  const salaryShown = salaryOpen || errors.salary !== undefined || salaryPasteRejected.length > 0;
-  const contactShown =
-    contactOpen || errors.contact !== undefined || contactPasteRejected.length > 0;
-  const contactNameAndRole = useWatch({
-    control: form.control,
-    name: ["contact.name", "contact.role"],
+  const contactNameAndRole = useWatch({ control, name: ["contact.name", "contact.role"] });
+  const advertisedSalary = useWatch({
+    control,
+    name: ["salary.advertised.min", "salary.advertised.max", "salary.currency", "salary.period"],
   });
-  const salarySummary = advertisedSalaryText(
-    useWatch({
-      control: form.control,
-      name: ["salary.advertised.min", "salary.advertised.max", "salary.currency", "salary.period"],
-    }),
-  );
+
+  const isPending = isSaving || isSubmitting;
+  // An edit with nothing changed has nothing to save.
+  const isUnchanged = isEditing && !isDirty && isSameAttachmentList(attachments, savedAttachments);
+  const salaryPasteRejected = findRejectedWithin(pasteRejected, "salary");
+  const contactPasteRejected = findRejectedWithin(pasteRejected, "contact");
+  const isSalaryShown =
+    isSalaryOpen || errors.salary !== undefined || salaryPasteRejected.length > 0;
+  const isContactShown =
+    isContactOpen || errors.contact !== undefined || contactPasteRejected.length > 0;
+  const salarySummary = formatAdvertisedSalary(advertisedSalary);
   const contactSummary = t.contact.summary(
     contactNameAndRole.filter(
       (part): part is string => typeof part === "string" && part.trim() !== "",
@@ -177,85 +227,119 @@ export function ApplicationForm({
   );
 
   useEffect(() => {
-    return form.subscribe({
+    return subscribe({
       formState: { values: true },
       callback: ({ name }) => {
         if (name !== undefined) {
           // The same array when nothing goes, so a keystroke re-renders nothing.
           setPasteRejected((rejected) => {
-            const kept = rejected.filter(({ field }) => !changeConcerns(name, field));
+            const kept = rejected.filter(({ field }) => !isFieldAffected(name, field));
             return kept.length === rejected.length ? rejected : kept;
           });
         }
       },
     });
-  }, [form]);
+  }, [subscribe]);
 
-  function fillInFromJson(reading: ApplicationJsonReading) {
-    const next = formValuesFromJson(reading);
-    for (const key of Object.keys(next) as (keyof CreateApplicationInput)[]) {
-      form.setValue(key, next[key], { shouldDirty: true });
-    }
-    // After the values: setting them counts as changing them, which clears their marks.
-    setPasteRejected(reading.rejected);
-    if (reading.values.salary) {
-      setSalaryOpen(true);
-    }
-    if (reading.values.contact) {
-      setContactOpen(true);
-    }
+  function getPastedValues(field: ApplicationFormField): RejectedValue[] {
+    return pasteRejected.filter((rejection) => rejection.field === field);
   }
 
-  // Drops the marks of `fields`, accepting them empty, and returns focus to the first one's control.
-  function leaveEmpty(fields: readonly JsonApplicationField[]) {
-    setPasteRejected((rejected) => rejected.filter(({ field }) => !fields.includes(field)));
-    const [first] = fields;
-    if (first !== undefined) {
-      form.setFocus(pastedValueControl(first));
+  function isFieldInvalid(field: ApplicationFormField): boolean {
+    return errors[field] !== undefined || getPastedValues(field).length > 0;
+  }
+
+  function getFieldState(field: ApplicationFormField) {
+    return { isInvalid: isFieldInvalid(field), pastedValues: getPastedValues(field) };
+  }
+
+  function getAriaProps(field: ApplicationFormField, { hasHint = false }: AriaPropsOptions = {}) {
+    const isInvalid = isFieldInvalid(field);
+    const ids = [isInvalid ? `${field}-error` : undefined, hasHint ? `${field}-hint` : undefined];
+    const describedBy = ids.filter(Boolean).join(" ");
+    return {
+      "aria-invalid": isInvalid ? true : undefined,
+      "aria-describedby": describedBy === "" ? undefined : describedBy,
+    } as const;
+  }
+
+  function saveApplication(values: CreateApplication, attachedVersionIds: string[]) {
+    if (target.application === undefined) {
+      return target.create(values, attachedVersionIds);
     }
+    return target.update(target.application.id, values, attachedVersionIds);
   }
 
   function showRejection({ invalidFields }: ApplicationRejection) {
-    const shown = [
+    const shownFields = [
       ...invalidFields.filter(isApplicationFormField),
       ...invalidFields.filter(isSalaryFormField),
     ];
-    for (const field of shown) {
-      form.setError(field, { type: "server" });
+    for (const field of shownFields) {
+      setError(field, { type: "server" });
     }
     if (invalidFields.includes("attachments")) {
       setFailure(t.documents.refused);
-    } else if (shown.length < invalidFields.length) {
+    } else if (shownFields.length < invalidFields.length) {
       setFailure(t.rejected);
     }
   }
 
-  const submit = form.handleSubmit(
+  function handleJsonRead(reading: ApplicationJsonReading) {
+    const nextValues = jsonReadingToFormValues(reading);
+    for (const key of Object.keys(nextValues) as (keyof CreateApplicationInput)[]) {
+      setValue(key, nextValues[key], { shouldDirty: true });
+    }
+    // After the values: setting them counts as changing them, which clears their marks.
+    setPasteRejected(reading.rejected);
+    if (reading.values.salary) {
+      setIsSalaryOpen(true);
+    }
+    if (reading.values.contact) {
+      setIsContactOpen(true);
+    }
+  }
+
+  // Drops the marks of `fields`, accepting them empty, and returns focus to the first one's control.
+  function handleLeaveEmpty(fields: readonly JsonApplicationField[]) {
+    setPasteRejected((rejected) => rejected.filter(({ field }) => !fields.includes(field)));
+    const [firstField] = fields;
+    if (firstField !== undefined) {
+      setFocus(getPastedValueControl(firstField));
+    }
+  }
+
+  function handleCityPick(changeCity: (city: string) => void, city: string, country: string) {
+    changeCity(city);
+    setValue("country", country, { shouldDirty: true, shouldValidate: isSubmitted });
+  }
+
+  const handleFormSubmit = handleSubmit(
     (values) => {
       setFailure(null);
       // A marked field must be changed or left empty on purpose before anything is saved.
-      const marked = firstPastedValueControl(pasteRejected);
-      setPasteBlocked(marked !== undefined);
-      if (marked !== undefined) {
-        form.setFocus(marked);
+      const markedControl = findFirstPastedValueControl(pasteRejected);
+      setIsPasteBlocked(markedControl !== undefined);
+      if (markedControl !== undefined) {
+        setFocus(markedControl);
         return;
       }
-      if (saveExplanation.readOnly) {
+      if (saveExplanation.isReadOnly) {
         saveExplanation.show();
         return;
       }
-      const submitted = form.getValues();
+      const submittedValues = getValues();
       const submittedAttachments = attachments;
       startSaving(async () => {
         try {
-          const rejection = await save(
+          const rejection = await saveApplication(
             values,
             submittedAttachments.map(({ versionId }) => versionId),
           );
           showRejection(rejection);
-          if (editing && rejection.invalidFields.length === 0) {
+          if (isEditing && rejection.invalidFields.length === 0) {
             // What was saved becomes the baseline; edits typed meanwhile stay.
-            form.reset(submitted, { keepValues: true });
+            reset(submittedValues, { keepValues: true });
             setSavedAttachments(submittedAttachments);
             toast.success(t.saved);
           }
@@ -269,87 +353,67 @@ export function ApplicationForm({
       });
     },
     (invalid) => {
-      setPasteBlocked(pasteRejected.length > 0);
+      setIsPasteBlocked(pasteRejected.length > 0);
       // Open before react-hook-form moves focus to the first error, which it
       // cannot do inside a closed <details>.
       flushSync(() => {
         if (invalid.salary) {
-          setSalaryOpen(true);
+          setIsSalaryOpen(true);
         }
         if (invalid.contact) {
-          setContactOpen(true);
+          setIsContactOpen(true);
         }
       });
     },
   );
 
-  const isInvalid = (field: ApplicationFormField) =>
-    errors[field] !== undefined || pasteRejected.some((rejection) => rejection.field === field);
-
-  function describedBy(field: ApplicationFormField, hintId?: string) {
-    const ids = [isInvalid(field) ? `${field}-error` : undefined, hintId].filter(Boolean);
-    return {
-      "aria-invalid": isInvalid(field) ? true : undefined,
-      "aria-describedby": ids.length > 0 ? ids.join(" ") : undefined,
-    } as const;
-  }
-
-  // Always this form's own wording, never the schema's message; then what was pasted.
-  function error(field: ApplicationFormField) {
-    const pasted = pasteRejected.filter((rejection) => rejection.field === field);
-    return (
-      <>
-        <FieldError
-          id={`${field}-error`}
-          errors={
-            isInvalid(field) ? [{ message: t.errors[field] }, ...pasted.map(pastedValueError)] : []
-          }
-        />
-        {pasted.length > 0 && (
-          <LeaveEmptyButton field={t.labels[field]} onClick={() => leaveEmpty([field])} />
-        )}
-      </>
-    );
-  }
-
-  const invalidMark = (field: ApplicationFormField) => (isInvalid(field) ? true : undefined);
-
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate className="flex flex-col gap-4.5">
-      {!editing && jsonFormatHref !== undefined && (
-        <JsonPaste onRead={fillInFromJson} formatHref={jsonFormatHref} />
+    <form
+      onSubmit={(event) => void handleFormSubmit(event)}
+      noValidate
+      className="flex flex-col gap-4.5"
+    >
+      {!isEditing && jsonFormatHref !== undefined && (
+        <JsonPaste onRead={handleJsonRead} formatHref={jsonFormatHref} />
       )}
 
-      <Field data-invalid={invalidMark("companyName")}>
-        <FieldLabel htmlFor="companyName">{t.labels.companyName}</FieldLabel>
+      <LabelledField
+        field="companyName"
+        {...getFieldState("companyName")}
+        onLeaveEmpty={handleLeaveEmpty}
+      >
         <Input
           id="companyName"
           autoComplete="organization"
-          {...describedBy("companyName")}
-          {...form.register("companyName")}
+          {...getAriaProps("companyName")}
+          {...register("companyName")}
         />
-        {error("companyName")}
-      </Field>
+      </LabelledField>
 
       <div className="grid gap-3.5 sm:grid-cols-[2fr_1fr]">
-        <Field data-invalid={invalidMark("positionTitle")}>
-          <FieldLabel htmlFor="positionTitle">{t.labels.positionTitle}</FieldLabel>
+        <LabelledField
+          field="positionTitle"
+          {...getFieldState("positionTitle")}
+          onLeaveEmpty={handleLeaveEmpty}
+        >
           <Input
             id="positionTitle"
             autoComplete="organization-title"
-            {...describedBy("positionTitle")}
-            {...form.register("positionTitle")}
+            {...getAriaProps("positionTitle")}
+            {...register("positionTitle")}
           />
-          {error("positionTitle")}
-        </Field>
+        </LabelledField>
 
-        <Field data-invalid={invalidMark("seniority")}>
-          <FieldLabel htmlFor="seniority">{t.labels.seniority}</FieldLabel>
+        <LabelledField
+          field="seniority"
+          {...getFieldState("seniority")}
+          onLeaveEmpty={handleLeaveEmpty}
+        >
           <NativeSelect
             id="seniority"
             className="w-full"
-            {...describedBy("seniority")}
-            {...form.register("seniority", { setValueAs: blankAsNull })}
+            {...getAriaProps("seniority")}
+            {...register("seniority", { setValueAs: blankToNull })}
           >
             <NativeSelectOption value="">{t.seniorityUnset}</NativeSelectOption>
             {seniorities.map((seniority) => (
@@ -358,19 +422,21 @@ export function ApplicationForm({
               </NativeSelectOption>
             ))}
           </NativeSelect>
-          {error("seniority")}
-        </Field>
+        </LabelledField>
       </div>
 
-      {!editing && (
+      {!isEditing && (
         <div className="grid gap-3.5 sm:grid-cols-2">
-          <Field data-invalid={invalidMark("status")}>
-            <FieldLabel htmlFor="status">{t.labels.status}</FieldLabel>
+          <LabelledField
+            field="status"
+            {...getFieldState("status")}
+            onLeaveEmpty={handleLeaveEmpty}
+          >
             <NativeSelect
               id="status"
               className="w-full"
-              {...describedBy("status")}
-              {...form.register("status")}
+              {...getAriaProps("status")}
+              {...register("status")}
             >
               {applicationStatuses.map((status) => (
                 <NativeSelectOption key={status} value={status}>
@@ -378,79 +444,81 @@ export function ApplicationForm({
                 </NativeSelectOption>
               ))}
             </NativeSelect>
-            {error("status")}
-          </Field>
+          </LabelledField>
 
-          <Field data-invalid={invalidMark("appliedAt")}>
-            <FieldLabel htmlFor="appliedAt">{t.labels.appliedAt}</FieldLabel>
+          <LabelledField
+            field="appliedAt"
+            {...getFieldState("appliedAt")}
+            onLeaveEmpty={handleLeaveEmpty}
+          >
             <Controller
-              control={form.control}
+              control={control}
               name="appliedAt"
-              render={({ field }) => (
+              render={({ field: { ref, name, value, onChange, onBlur } }) => (
                 <Input
                   id="appliedAt"
                   type="date"
-                  ref={field.ref}
-                  name={field.name}
-                  value={dayShown(field.value)}
-                  onChange={(event) => field.onChange(dayAsInstant(event.target.value))}
-                  onBlur={field.onBlur}
-                  {...describedBy("appliedAt")}
+                  ref={ref}
+                  name={name}
+                  value={toDayInputValue(value)}
+                  onChange={(event) => onChange(dayToInstant(event.target.value))}
+                  onBlur={onBlur}
+                  {...getAriaProps("appliedAt")}
                 />
               )}
             />
-            {error("appliedAt")}
-          </Field>
+          </LabelledField>
         </div>
       )}
 
       <div className="grid gap-3.5 sm:grid-cols-3">
-        <Field data-invalid={invalidMark("city")}>
-          <FieldLabel htmlFor="city">{t.labels.city}</FieldLabel>
+        <LabelledField
+          field="city"
+          {...getFieldState("city")}
+          hint={t.city.hint}
+          onLeaveEmpty={handleLeaveEmpty}
+        >
           <Controller
-            control={form.control}
+            control={control}
             name="city"
-            render={({ field }) => (
+            render={({ field: { ref, value, onChange, onBlur } }) => (
               <CityField
                 id="city"
-                ref={field.ref}
-                value={typeof field.value === "string" ? field.value : ""}
+                ref={ref}
+                value={typeof value === "string" ? value : ""}
                 search={citySearch}
-                onChange={field.onChange}
-                onPick={(city, country) => {
-                  field.onChange(city);
-                  form.setValue("country", country, {
-                    shouldDirty: true,
-                    shouldValidate: form.formState.isSubmitted,
-                  });
-                }}
-                onBlur={field.onBlur}
-                {...describedBy("city", "city-hint")}
+                onChange={onChange}
+                onPick={(city, country) => handleCityPick(onChange, city, country)}
+                onBlur={onBlur}
+                {...getAriaProps("city", { hasHint: true })}
               />
             )}
           />
-          <FieldDescription id="city-hint">{t.city.hint}</FieldDescription>
-          {error("city")}
-        </Field>
+        </LabelledField>
 
-        <Field data-invalid={invalidMark("country")}>
-          <FieldLabel htmlFor="country">{t.labels.country}</FieldLabel>
+        <LabelledField
+          field="country"
+          {...getFieldState("country")}
+          onLeaveEmpty={handleLeaveEmpty}
+        >
           <Input
             id="country"
             autoComplete="country-name"
-            {...describedBy("country")}
-            {...form.register("country")}
+            {...getAriaProps("country")}
+            {...register("country")}
           />
-          {error("country")}
-        </Field>
+        </LabelledField>
 
-        <Field data-invalid={invalidMark("workMode")}>
-          <FieldLabel htmlFor="workMode">{t.labels.workMode}</FieldLabel>
+        <LabelledField
+          field="workMode"
+          {...getFieldState("workMode")}
+          onLeaveEmpty={handleLeaveEmpty}
+        >
           <NativeSelect
             id="workMode"
             className="w-full"
-            {...describedBy("workMode")}
-            {...form.register("workMode", { setValueAs: blankAsNull })}
+            {...getAriaProps("workMode")}
+            {...register("workMode", { setValueAs: blankToNull })}
           >
             <NativeSelectOption value="">{t.workModeUnset}</NativeSelectOption>
             {workModes.map((workMode) => (
@@ -459,18 +527,20 @@ export function ApplicationForm({
               </NativeSelectOption>
             ))}
           </NativeSelect>
-          {error("workMode")}
-        </Field>
+        </LabelledField>
       </div>
 
       <div className="grid gap-3.5 sm:grid-cols-2">
-        <Field data-invalid={invalidMark("channel")}>
-          <FieldLabel htmlFor="channel">{t.labels.channel}</FieldLabel>
+        <LabelledField
+          field="channel"
+          {...getFieldState("channel")}
+          onLeaveEmpty={handleLeaveEmpty}
+        >
           <NativeSelect
             id="channel"
             className="w-full"
-            {...describedBy("channel")}
-            {...form.register("channel")}
+            {...getAriaProps("channel")}
+            {...register("channel")}
           >
             {channels.map((channel) => (
               <NativeSelectOption key={channel} value={channel}>
@@ -478,83 +548,86 @@ export function ApplicationForm({
               </NativeSelectOption>
             ))}
           </NativeSelect>
-          {error("channel")}
-        </Field>
+        </LabelledField>
 
-        <Field data-invalid={invalidMark("source")}>
-          <FieldLabel htmlFor="source">{t.labels.source}</FieldLabel>
+        <LabelledField
+          field="source"
+          {...getFieldState("source")}
+          hint={t.source.hint}
+          onLeaveEmpty={handleLeaveEmpty}
+        >
           <Controller
-            control={form.control}
+            control={control}
             name="source"
-            render={({ field }) => (
+            render={({ field: { ref, value, onChange, onBlur } }) => (
               <SourceField
                 id="source"
-                ref={field.ref}
-                value={typeof field.value === "string" ? field.value : ""}
+                ref={ref}
+                value={typeof value === "string" ? value : ""}
                 search={sourceSearch}
-                onChange={field.onChange}
-                onBlur={field.onBlur}
-                {...describedBy("source", "source-hint")}
+                onChange={onChange}
+                onBlur={onBlur}
+                {...getAriaProps("source", { hasHint: true })}
               />
             )}
           />
-          <FieldDescription id="source-hint">{t.source.hint}</FieldDescription>
-          {error("source")}
-        </Field>
+        </LabelledField>
       </div>
 
       <div className="grid gap-3.5 sm:grid-cols-2">
-        <Field data-invalid={invalidMark("sourceUrl")}>
-          <FieldLabel htmlFor="sourceUrl">{t.labels.sourceUrl}</FieldLabel>
+        <LabelledField
+          field="sourceUrl"
+          {...getFieldState("sourceUrl")}
+          onLeaveEmpty={handleLeaveEmpty}
+        >
           <Input
             id="sourceUrl"
             type="url"
             inputMode="url"
-            className={mono}
-            {...describedBy("sourceUrl")}
-            {...form.register("sourceUrl")}
+            className={MONO_CLASS}
+            {...getAriaProps("sourceUrl")}
+            {...register("sourceUrl")}
           />
-          {error("sourceUrl")}
-        </Field>
+        </LabelledField>
 
-        <Field data-invalid={invalidMark("applicationUrl")}>
-          <FieldLabel htmlFor="applicationUrl">{t.labels.applicationUrl}</FieldLabel>
+        <LabelledField
+          field="applicationUrl"
+          {...getFieldState("applicationUrl")}
+          onLeaveEmpty={handleLeaveEmpty}
+        >
           <Input
             id="applicationUrl"
             type="url"
             inputMode="url"
-            className={mono}
-            {...describedBy("applicationUrl")}
-            {...form.register("applicationUrl")}
+            className={MONO_CLASS}
+            {...getAriaProps("applicationUrl")}
+            {...register("applicationUrl")}
           />
-          {error("applicationUrl")}
-        </Field>
+        </LabelledField>
       </div>
 
-      <Field data-invalid={invalidMark("notes")}>
-        <FieldLabel htmlFor="notes">{t.labels.notes}</FieldLabel>
-        <Textarea id="notes" rows={4} {...describedBy("notes")} {...form.register("notes")} />
-        {error("notes")}
-      </Field>
+      <LabelledField field="notes" {...getFieldState("notes")} onLeaveEmpty={handleLeaveEmpty}>
+        <Textarea id="notes" rows={4} {...getAriaProps("notes")} {...register("notes")} />
+      </LabelledField>
 
       <SalaryFields
-        register={form.register}
+        register={register}
         pasteRejected={salaryPasteRejected}
-        onLeaveEmpty={leaveEmpty}
+        onLeaveEmpty={handleLeaveEmpty}
         summary={salarySummary}
         errors={errors.salary}
-        open={salaryShown}
-        onOpenChange={setSalaryOpen}
+        isOpen={isSalaryShown}
+        onOpenChange={setIsSalaryOpen}
       />
 
       <ContactFields
-        register={form.register}
+        register={register}
         pasteRejected={contactPasteRejected}
-        onLeaveEmpty={leaveEmpty}
+        onLeaveEmpty={handleLeaveEmpty}
         summary={contactSummary}
         errors={errors.contact}
-        open={contactShown}
-        onOpenChange={setContactOpen}
+        isOpen={isContactShown}
+        onOpenChange={setIsContactOpen}
       />
 
       <DocumentsPanel
@@ -565,38 +638,28 @@ export function ApplicationForm({
         onUploaded={setAwaitedUpload}
       />
 
-      {pasteBlocked && pasteRejected.length > 0 && (
-        <Alert variant="destructive">
-          <AlertDescription>
-            <p className="text-foreground">{t.paste.unresolved}</p>
-          </AlertDescription>
-        </Alert>
+      {isPasteBlocked && pasteRejected.length > 0 && (
+        <FailureAlert>{t.paste.unresolved}</FailureAlert>
       )}
 
-      {failure && (
-        <Alert variant="destructive">
-          <AlertDescription>
-            <p className="text-foreground">{failure}</p>
-          </AlertDescription>
-        </Alert>
-      )}
+      {failure !== null && <FailureAlert>{failure}</FailureAlert>}
 
       <div className="flex flex-wrap items-center gap-2.5 pt-1">
         <ReadOnlyExplanation explanation={saveExplanation} side="top">
           <Button
             type="submit"
             size="lg"
-            disabled={pending || unchanged || !hydrated}
-            className={cn(actionButton, !hydrated && awaitingHydrationClass)}
+            disabled={isPending || isUnchanged || !isHydrated}
+            className={cn(ACTION_BUTTON_CLASS, !isHydrated && AWAITING_HYDRATION_CLASS)}
           >
-            {pending ? t.saving : editing ? t.saveChanges : t.submit}
+            {getSubmitLabel({ isPending, isEditing })}
           </Button>
         </ReadOnlyExplanation>
         <Button
           asChild
           variant="outline"
           size="lg"
-          className={cn(actionButton, "border-input bg-transparent dark:bg-transparent")}
+          className={cn(ACTION_BUTTON_CLASS, "border-input bg-transparent dark:bg-transparent")}
         >
           <Link href={backHref}>{messages.applications.back}</Link>
         </Button>

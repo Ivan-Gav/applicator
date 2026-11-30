@@ -14,7 +14,7 @@ export function isAttached(attached: readonly AttachedVersion[], documentId: str
  * The list with the document added last at its current version. A document
  * already attached, or one without versions, leaves the list as it is.
  */
-export function withAttached(
+export function attachDocument(
   attached: readonly AttachedVersion[],
   document: DocumentToAttach,
 ): readonly AttachedVersion[] {
@@ -26,7 +26,7 @@ export function withAttached(
 }
 
 /** The list with the document's attachment naming `versionId` instead, in the same place. */
-export function withVersionSent(
+export function changeVersionSent(
   attached: readonly AttachedVersion[],
   documentId: string,
   versionId: string,
@@ -36,7 +36,7 @@ export function withVersionSent(
   );
 }
 
-export function withoutDocument(
+export function detachDocument(
   attached: readonly AttachedVersion[],
   documentId: string,
 ): readonly AttachedVersion[] {
@@ -44,7 +44,7 @@ export function withoutDocument(
 }
 
 /** Whether both name the same versions in the same order. */
-export function sameAttachments(
+export function isSameAttachmentList(
   a: readonly AttachedVersion[],
   b: readonly AttachedVersion[],
 ): boolean {

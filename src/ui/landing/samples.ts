@@ -77,12 +77,12 @@ export const sampleSearch = {
 export const sampleChips: readonly {
   status: ApplicationStatus | null;
   count: number;
-  on: boolean;
+  isOn: boolean;
 }[] = [
-  { status: "interview", count: 5, on: true },
-  { status: "applied", count: 35, on: false },
+  { status: "interview", count: 5, isOn: true },
+  { status: "applied", count: 35, isOn: false },
   // The "waiting long" chip.
-  { status: null, count: 17, on: false },
+  { status: null, count: 17, isOn: false },
 ];
 
 export type SampleApplication = {

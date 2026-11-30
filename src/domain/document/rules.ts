@@ -2,7 +2,7 @@ import type { Document, DocumentVersion } from "./model";
 import type { StorageKey, StoredFile } from "./storage";
 
 /** The newest version: the one a document stands for. */
-export function currentVersion(document: Document): DocumentVersion {
+export function getCurrentVersion(document: Document): DocumentVersion {
   const [newest] = document.versions;
   if (newest === undefined) {
     throw new Error(`document ${document.id} has no versions`);
@@ -11,8 +11,8 @@ export function currentVersion(document: Document): DocumentVersion {
 }
 
 /** When the document's newest file was uploaded. */
-export function lastUploadedAt(document: Document): Date {
-  return currentVersion(document).uploadedAt;
+export function getLastUploadedAt(document: Document): Date {
+  return getCurrentVersion(document).uploadedAt;
 }
 
 /**
@@ -30,15 +30,15 @@ export function hasVersions(document: Document): boolean {
  * stores its file before the row naming it, so a younger file may simply have
  * no row yet.
  */
-export const unreferencedFileGracePeriodMs = 60 * 60 * 1000;
+export const UNREFERENCED_FILE_GRACE_PERIOD_MS = 60 * 60 * 1000;
 
 /** The files no row names that are older than the grace period at `now`, oldest first. */
-export function unreferencedFiles(
+export function findUnreferencedFiles(
   files: readonly StoredFile[],
   referencedKeys: ReadonlySet<StorageKey>,
   now: Date,
 ): StoredFile[] {
-  const youngestRemovable = now.getTime() - unreferencedFileGracePeriodMs;
+  const youngestRemovable = now.getTime() - UNREFERENCED_FILE_GRACE_PERIOD_MS;
   return files
     .filter((file) => !referencedKeys.has(file.key))
     .filter((file) => file.createdAt.getTime() <= youngestRemovable)

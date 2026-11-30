@@ -7,11 +7,11 @@ import { messages } from "@/ui/messages";
 
 const t = messages.signIn;
 
-export function signInFailureMessage(reason: SignInFailureReason): string {
+export function getSignInFailureMessage(reason: SignInFailureReason): string {
   return t.failure[reason];
 }
 
-export function magicLinkOutcomeMessage(
+export function getMagicLinkOutcomeMessage(
   outcome: Exclude<MagicLinkRequestOutcome, { status: typeof MagicLinkRequestStatus.Sent }>,
 ): string {
   switch (outcome.status) {

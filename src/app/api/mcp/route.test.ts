@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bearerSession } from "@/adapters/supabase/bearer-session";
+import { resolveBearerSession } from "@/adapters/supabase/bearer-session";
 import { routes } from "@/app/routes";
 import { createApplicationSchema } from "@/domain/application/schema";
 import { AuthenticationStatus, type User } from "@/domain/user/model";
@@ -8,27 +8,27 @@ import { InMemoryDocumentRepository } from "@/test/in-memory-document.repository
 import { ToolName } from "./_utils/tracker-server";
 import { POST } from "./route";
 
-vi.mock("@/adapters/supabase/bearer-session", () => ({ bearerSession: vi.fn() }));
+vi.mock("@/adapters/supabase/bearer-session", () => ({ resolveBearerSession: vi.fn() }));
 
-const origin = "https://applicator.example.test";
-const metadataUrl = `${origin}${routes.protectedResourceMetadata}`;
+const ORIGIN = "https://applicator.example.test";
+const metadataUrl = `${ORIGIN}${routes.protectedResourceMetadata}`;
 
 const owner: User = {
   id: "00000000-0000-4000-8000-00000000000a",
   email: "ivan@example.test",
   createdAt: new Date("2026-09-01T00:00:00.000Z"),
-  readOnly: false,
+  isReadOnly: false,
   timeZone: null,
 };
 
 let applications: InMemoryApplicationRepository;
 
-function signedInAs(user: User) {
+function mockSignedInAs(user: User) {
   const documents = new InMemoryDocumentRepository();
   applications = new InMemoryApplicationRepository(undefined, (userId, versionId) =>
     documents.findVersion(userId, versionId),
   );
-  vi.mocked(bearerSession).mockResolvedValue({
+  vi.mocked(resolveBearerSession).mockResolvedValue({
     status: AuthenticationStatus.SignedIn,
     user,
     applications,
@@ -36,15 +36,15 @@ function signedInAs(user: User) {
   });
 }
 
-beforeEach(() => signedInAs(owner));
+beforeEach(() => mockSignedInAs(owner));
 
 afterEach(() => {
   vi.clearAllMocks();
 });
 
-function rpc(body: unknown, authorization: string | null = "Bearer the-token") {
+function postRpc(body: unknown, authorization: string | null = "Bearer the-token") {
   return POST(
-    new Request(new URL(routes.apiMcp, origin), {
+    new Request(new URL(routes.apiMcp, ORIGIN), {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -58,32 +58,32 @@ function rpc(body: unknown, authorization: string | null = "Bearer the-token") {
 
 const listTools = { jsonrpc: "2.0", id: 1, method: "tools/list" };
 
-function callTool(name: string, args: Record<string, unknown> = {}) {
+function buildToolCall(name: string, args: Record<string, unknown> = {}) {
   return { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name, arguments: args } };
 }
 
-async function toolResult(response: Response): Promise<unknown> {
+async function readToolResult(response: Response): Promise<unknown> {
   const { result } = (await response.json()) as { result: { content: { text: string }[] } };
   return JSON.parse(result.content[0]?.text ?? "null") as unknown;
 }
 
 describe("POST /api/mcp", () => {
   it("tells a caller without a token where to learn how to get one", async () => {
-    const response = await rpc(listTools, null);
+    const response = await postRpc(listTools, null);
 
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toBe(
       `Bearer resource_metadata="${metadataUrl}"`,
     );
-    expect(bearerSession).not.toHaveBeenCalled();
+    expect(resolveBearerSession).not.toHaveBeenCalled();
   });
 
   it("refuses a token Supabase does not vouch for", async () => {
-    vi.mocked(bearerSession).mockResolvedValue({ status: AuthenticationStatus.SignedOut });
+    vi.mocked(resolveBearerSession).mockResolvedValue({ status: AuthenticationStatus.SignedOut });
 
-    const response = await rpc(listTools, "Bearer expired");
+    const response = await postRpc(listTools, "Bearer expired");
 
-    expect(bearerSession).toHaveBeenCalledWith("expired");
+    expect(resolveBearerSession).toHaveBeenCalledWith("expired");
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toBe(
       `Bearer resource_metadata="${metadataUrl}", error="invalid_token"`,
@@ -91,13 +91,13 @@ describe("POST /api/mcp", () => {
   });
 
   it("asks to come back later when Supabase cannot be reached", async () => {
-    vi.mocked(bearerSession).mockResolvedValue({ status: AuthenticationStatus.Unavailable });
+    vi.mocked(resolveBearerSession).mockResolvedValue({ status: AuthenticationStatus.Unavailable });
 
-    expect((await rpc(listTools)).status).toBe(503);
+    expect((await postRpc(listTools)).status).toBe(503);
   });
 
   it("answers with JSON, keeping no session", async () => {
-    const response = await rpc(listTools);
+    const response = await postRpc(listTools);
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toMatch(/^application\/json/);
@@ -116,17 +116,17 @@ describe("POST /api/mcp", () => {
       createApplicationSchema.parse({ companyName: "Hooli", positionTitle: "SRE" }),
     );
 
-    const listed = await toolResult(await rpc(callTool(ToolName.ListApplications)));
+    const listed = await readToolResult(await postRpc(buildToolCall(ToolName.ListApplications)));
 
     expect(listed).toHaveLength(1);
     expect(listed).toMatchObject([{ application: { companyName: "Initech" } }]);
   });
 
   it("reads days in the zone saved on the account", async () => {
-    signedInAs({ ...owner, timeZone: "Pacific/Kiritimati" });
+    mockSignedInAs({ ...owner, timeZone: "Pacific/Kiritimati" });
 
-    await rpc(
-      callTool(ToolName.CreateApplication, {
+    await postRpc(
+      buildToolCall(ToolName.CreateApplication, {
         application: { companyName: "Initech", positionTitle: "SRE", appliedAt: "2026-09-01" },
       }),
     );
@@ -136,8 +136,8 @@ describe("POST /api/mcp", () => {
   });
 
   it("reads days in UTC while the account has no zone", async () => {
-    await rpc(
-      callTool(ToolName.CreateApplication, {
+    await postRpc(
+      buildToolCall(ToolName.CreateApplication, {
         application: { companyName: "Initech", positionTitle: "SRE", appliedAt: "2026-09-01" },
       }),
     );

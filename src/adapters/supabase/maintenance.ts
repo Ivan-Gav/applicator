@@ -2,7 +2,7 @@
  * SERVICE ROLE: BYPASSES ROW LEVEL SECURITY AND THE STORAGE POLICIES.
  * For scripts/maintenance.mts only (enforced by ESLint); never part of a request.
  */
-import { statusTransition } from "@/domain/application/rules";
+import { buildStatusTransition } from "@/domain/application/rules";
 import { createApplicationSchema } from "@/domain/application/schema";
 import type { Dataset, DatasetAttachment } from "@/domain/dataset/model";
 import { assertValidDataset } from "@/domain/dataset/rules";
@@ -17,24 +17,24 @@ import {
 import { appMetadataKey } from "./auth.constants";
 import { toVersionRow } from "./document.mapper";
 import { SupabaseDocumentStorage } from "./document.storage";
-import { supabaseUrl } from "./env";
+import { getSupabaseUrl } from "./env";
 import { createServiceRoleClient } from "./service-role.client";
 import { toUser } from "./user.mapper";
 
 // The most rows or users one call returns.
-const pageSize = 1000;
+const PAGE_SIZE = 1000;
 
 /** The Supabase project the maintenance functions act on. */
-export function maintenanceTarget(): string {
-  return supabaseUrl();
+export function getMaintenanceTarget(): string {
+  return getSupabaseUrl();
 }
 
 /** Document storage that reaches every user's files. */
-export function storageOfAllUsers(): DocumentStorage {
+export function createStorageOfAllUsers(): DocumentStorage {
   return new SupabaseDocumentStorage(createServiceRoleClient());
 }
 
-function failure(operation: string, error: { message: string }): Error {
+function toStorageError(operation: string, error: { message: string }): Error {
   return new Error(`Supabase ${operation} failed: ${error.message}`, { cause: error });
 }
 
@@ -43,7 +43,7 @@ export async function findUser(email: string): Promise<User | null> {
   const { auth } = createServiceRoleClient();
   const wanted = email.trim().toLowerCase();
   for (let page = 1; ; page += 1) {
-    const { data, error } = await auth.admin.listUsers({ page, perPage: pageSize });
+    const { data, error } = await auth.admin.listUsers({ page, perPage: PAGE_SIZE });
     if (error) {
       throw error;
     }
@@ -51,7 +51,7 @@ export async function findUser(email: string): Promise<User | null> {
     if (user) {
       return toUser(user);
     }
-    if (data.users.length < pageSize) {
+    if (data.users.length < PAGE_SIZE) {
       return null;
     }
   }
@@ -66,22 +66,22 @@ export async function deleteUser(userId: string): Promise<void> {
 }
 
 /** The storage key of every document version, whoever owns it. */
-export async function referencedStorageKeys(): Promise<Set<StorageKey>> {
+export async function fetchReferencedStorageKeys(): Promise<Set<StorageKey>> {
   const client = createServiceRoleClient();
   const keys = new Set<StorageKey>();
-  for (let from = 0; ; from += pageSize) {
+  for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await client
       .from("document_version")
       .select("storage_key")
       .order("id")
-      .range(from, from + pageSize - 1);
+      .range(from, from + PAGE_SIZE - 1);
     if (error) {
       throw error;
     }
     for (const row of data) {
       keys.add(row.storage_key);
     }
-    if (data.length < pageSize) {
+    if (data.length < PAGE_SIZE) {
       return keys;
     }
   }
@@ -104,7 +104,7 @@ export async function setUpReadOnlyAccount(email: string, password: string): Pro
         app_metadata: appMetadata,
       });
   if (error) {
-    throw failure("read-only account set-up", error);
+    throw toStorageError("read-only account set-up", error);
   }
   return data.user.id;
 }
@@ -118,7 +118,7 @@ export async function clearAccount(userId: string): Promise<void> {
   for (const table of ["application", "document"] as const) {
     const { error } = await client.from(table).delete().eq("user_id", userId);
     if (error) {
-      throw failure(`${table} deletion`, error);
+      throw toStorageError(`${table} deletion`, error);
     }
   }
   await storage.remove(files.map((file) => file.key));
@@ -137,7 +137,7 @@ export async function importDataset(userId: string, dataset: Dataset): Promise<v
 
   // By document key: the document's id and its version ids, oldest first.
   const stored = new Map<string, { documentId: string; versionIds: string[] }>();
-  function attachedRow(applicationId: string, attachment: DatasetAttachment, position: number) {
+  function toAttachedRow(applicationId: string, attachment: DatasetAttachment, position: number) {
     const document = stored.get(attachment.document);
     const versionId = document?.versionIds[attachment.version];
     if (!document || versionId === undefined) {
@@ -165,7 +165,7 @@ export async function importDataset(userId: string, dataset: Dataset): Promise<v
       .select("id")
       .single();
     if (error) {
-      throw failure("document insert", error);
+      throw toStorageError("document insert", error);
     }
     const ids: string[] = [];
     for (const version of versions) {
@@ -189,7 +189,7 @@ export async function importDataset(userId: string, dataset: Dataset): Promise<v
         .select("id")
         .single();
       if (versionError) {
-        throw failure("document version insert", versionError);
+        throw toStorageError("document version insert", versionError);
       }
       ids.push(row.id);
     }
@@ -216,18 +216,18 @@ export async function importDataset(userId: string, dataset: Dataset): Promise<v
       .select()
       .single();
     if (error) {
-      throw failure("application insert", error);
+      throw toStorageError("application insert", error);
     }
 
     let current = applicationToDomain(row);
     for (const step of later) {
-      current = statusTransition(current, step.status, step.at);
+      current = buildStatusTransition(current, step.status, step.at);
       const { error: stepError } = await client
         .from("application")
         .update(toStatusTransitionRow(current))
         .eq("id", current.id);
       if (stepError) {
-        throw failure("application transition", stepError);
+        throw toStorageError("application transition", stepError);
       }
     }
 
@@ -237,7 +237,7 @@ export async function importDataset(userId: string, dataset: Dataset): Promise<v
         .update({ archived_at: archivedAt.toISOString() })
         .eq("id", current.id);
       if (archiveError) {
-        throw failure("application archive", archiveError);
+        throw toStorageError("application archive", archiveError);
       }
     }
 
@@ -245,10 +245,10 @@ export async function importDataset(userId: string, dataset: Dataset): Promise<v
       const { error: attachError } = await client
         .from("application_document")
         .insert(
-          attachments.map((attachment, index) => attachedRow(current.id, attachment, index + 1)),
+          attachments.map((attachment, index) => toAttachedRow(current.id, attachment, index + 1)),
         );
       if (attachError) {
-        throw failure("attachment insert", attachError);
+        throw toStorageError("attachment insert", attachError);
       }
     }
   }

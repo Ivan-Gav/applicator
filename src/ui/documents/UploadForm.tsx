@@ -1,15 +1,15 @@
 "use client";
 
-import { type FormEvent, useId, useRef, useState, useTransition } from "react";
+import { type ChangeEvent, type FormEvent, useId, useRef, useState, useTransition } from "react";
 import {
   acceptedFormats,
   checkFileNameAndSize,
-  maxDocumentFileBytes,
+  MAX_DOCUMENT_FILE_BYTES,
 } from "@/domain/document/format";
 import {
   type DocumentUploadOutcome,
-  documentTypes,
   documentLanguages,
+  documentTypes,
 } from "@/domain/document/model";
 import { documentFormField, documentTitleSchema } from "@/domain/document/schema";
 import { formatFileSize } from "@/lib/file-size";
@@ -20,45 +20,44 @@ import { Input } from "@/ui/kit/input";
 import { NativeSelect, NativeSelectOption } from "@/ui/kit/native-select";
 import { messages } from "@/ui/messages";
 
-export type UploadFormProps<Outcome extends DocumentUploadOutcome> = {
-  /** Stores the upload. Resolves with why it was refused, or no failure once stored. */
-  submit: (form: FormData) => Promise<Outcome>;
-  /** Called with what `submit` resolved with once stored. */
-  onStored: (outcome: Outcome) => void;
-  /** Whether the form also asks for type, title and language, as a new document's does. */
-  withDetails: boolean;
-};
-
-const d = messages.documents;
-const t = d.form;
-const f = documentFormField;
+const documentsText = messages.documents;
+const t = documentsText.form;
 
 // What the browser can tell before uploading; the server checks again.
-function fileProblem(file: File): string | null {
+function findFileProblem(file: File): string | null {
   const check = checkFileNameAndSize(file.name, file.size);
   return check.ok ? null : t.failure[check.failure];
 }
 
 // The file's name without its extension, as long as a title may be.
-function titleOf(fileName: string): string {
+function toTitle(fileName: string): string {
   return fileName.replace(/\.[^.]*$/, "").slice(0, 200);
 }
 
+export type UploadFormProps<TOutcome extends DocumentUploadOutcome> = {
+  /** Stores the upload. Resolves with why it was refused, or no failure once stored. */
+  submit: (form: FormData) => Promise<TOutcome>;
+  /** Called with what `submit` resolved with once stored. */
+  onStored: (outcome: TOutcome) => void;
+  /** Whether the form starts a new document, and so also asks for type, title and language. */
+  isNewDocument: boolean;
+};
+
 /** A file and its version label, and for a new document its type, title and language. */
-export function UploadForm<Outcome extends DocumentUploadOutcome>({
+export function UploadForm<TOutcome extends DocumentUploadOutcome>({
   submit,
   onStored,
-  withDetails,
-}: UploadFormProps<Outcome>) {
+  isNewDocument,
+}: UploadFormProps<TOutcome>) {
   const id = useId();
-  const fileInput = useRef<HTMLInputElement>(null);
-  const titleInput = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [titleError, setTitleError] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [uploading, startUploading] = useTransition();
-  const ids = {
+  const [isUploading, startUploading] = useTransition();
+  const fieldIds = {
     file: `${id}-file`,
     fileLabel: `${id}-file-label`,
     fileHint: `${id}-file-hint`,
@@ -71,41 +70,42 @@ export function UploadForm<Outcome extends DocumentUploadOutcome>({
     labelHint: `${id}-label-hint`,
   };
 
-  function fileChosen(file: File | undefined) {
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
     setFileName(file?.name ?? null);
-    setFileError(file ? fileProblem(file) : null);
+    setFileError(file === undefined ? null : findFileProblem(file));
     // A new document is named after its first file until the user names it.
-    if (file && titleInput.current && titleInput.current.value.trim() === "") {
-      titleInput.current.value = titleOf(file.name);
+    const titleInput = titleInputRef.current;
+    if (file !== undefined && titleInput !== null && titleInput.value.trim() === "") {
+      titleInput.value = toTitle(file.name);
       setTitleError(null);
     }
   }
 
-  function upload(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const chosen = fileInput.current?.files?.[0] ?? null;
-    if (chosen) {
-      form.set(f.file, chosen);
+    const chosenFile = fileInputRef.current?.files?.[0] ?? null;
+    if (chosenFile !== null) {
+      form.set(documentFormField.file, chosenFile);
     }
-    const fileFailure = chosen ? fileProblem(chosen) : t.errors.fileMissing;
-    const titleFailure =
-      withDetails && !documentTitleSchema.safeParse(form.get(f.title)).success
-        ? t.errors.title
-        : null;
+    const fileFailure = chosenFile === null ? t.errors.fileMissing : findFileProblem(chosenFile);
+    const isTitleInvalid =
+      isNewDocument && !documentTitleSchema.safeParse(form.get(documentFormField.title)).success;
+    const titleFailure = isTitleInvalid ? t.errors.title : null;
     setFileError(fileFailure);
     setTitleError(titleFailure);
     setFailure(null);
-    if (fileFailure || titleFailure) {
+    if (fileFailure !== null || titleFailure !== null) {
       return;
     }
     startUploading(async () => {
       try {
         const outcome = await submit(form);
-        if (outcome.failure) {
-          setFailure(t.failure[outcome.failure]);
-        } else {
+        if (outcome.failure === null) {
           onStored(outcome);
+        } else {
+          setFailure(t.failure[outcome.failure]);
         }
       } catch {
         setFailure(t.failed);
@@ -114,28 +114,30 @@ export function UploadForm<Outcome extends DocumentUploadOutcome>({
   }
 
   return (
-    <form noValidate onSubmit={upload} className="flex min-w-0 flex-col gap-4">
+    <form noValidate onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-4">
       <Field data-invalid={fileError !== null}>
-        <FieldLabel id={ids.fileLabel} htmlFor={ids.file}>
+        <FieldLabel id={fieldIds.fileLabel} htmlFor={fieldIds.file}>
           {t.file}
         </FieldLabel>
         <div className="relative">
           {/* The control itself, visually hidden: browsers draw it in their own language and clip a long name. */}
           <input
-            ref={fileInput}
-            id={ids.file}
-            name={f.file}
+            ref={fileInputRef}
+            id={fieldIds.file}
+            name={documentFormField.file}
             type="file"
             accept={acceptedFormats}
             className="peer sr-only"
-            aria-labelledby={ids.fileLabel}
+            aria-labelledby={fieldIds.fileLabel}
             aria-invalid={fileError !== null}
-            aria-describedby={fileError ? `${ids.fileHint} ${ids.fileError}` : ids.fileHint}
-            onChange={(event) => fileChosen(event.currentTarget.files?.[0])}
+            aria-describedby={
+              fileError === null ? fieldIds.fileHint : `${fieldIds.fileHint} ${fieldIds.fileError}`
+            }
+            onChange={handleFileChange}
           />
           {/* What the control shows, in the app's words; a click on it opens the file picker. */}
           <label
-            htmlFor={ids.file}
+            htmlFor={fieldIds.file}
             aria-hidden
             className="flex h-9 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-[3px] border border-input bg-card px-1 text-sm transition-colors peer-focus-visible:border-ring peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 peer-aria-invalid:border-destructive"
           >
@@ -148,43 +150,47 @@ export function UploadForm<Outcome extends DocumentUploadOutcome>({
             )}
           </label>
         </div>
-        <FieldDescription id={ids.fileHint}>
-          {t.fileHint(formatFileSize(maxDocumentFileBytes))}
+        <FieldDescription id={fieldIds.fileHint}>
+          {t.fileHint(formatFileSize(MAX_DOCUMENT_FILE_BYTES))}
         </FieldDescription>
-        {fileError && <FieldError id={ids.fileError}>{fileError}</FieldError>}
+        {fileError !== null && <FieldError id={fieldIds.fileError}>{fileError}</FieldError>}
       </Field>
 
-      {withDetails && (
+      {isNewDocument && (
         <>
           <Field>
-            <FieldLabel htmlFor={ids.type}>{t.type}</FieldLabel>
-            <NativeSelect id={ids.type} name={f.type} defaultValue={documentTypes[0]}>
+            <FieldLabel htmlFor={fieldIds.type}>{t.type}</FieldLabel>
+            <NativeSelect
+              id={fieldIds.type}
+              name={documentFormField.type}
+              defaultValue={documentTypes[0]}
+            >
               {documentTypes.map((type) => (
                 <NativeSelectOption key={type} value={type}>
-                  {d.type[type]}
+                  {documentsText.type[type]}
                 </NativeSelectOption>
               ))}
             </NativeSelect>
           </Field>
           <Field data-invalid={titleError !== null}>
-            <FieldLabel htmlFor={ids.title}>{t.title}</FieldLabel>
+            <FieldLabel htmlFor={fieldIds.title}>{t.title}</FieldLabel>
             <Input
-              ref={titleInput}
-              id={ids.title}
-              name={f.title}
+              ref={titleInputRef}
+              id={fieldIds.title}
+              name={documentFormField.title}
               maxLength={200}
               aria-invalid={titleError !== null}
-              aria-describedby={titleError ? ids.titleError : undefined}
+              aria-describedby={titleError === null ? undefined : fieldIds.titleError}
             />
-            {titleError && <FieldError id={ids.titleError}>{titleError}</FieldError>}
+            {titleError !== null && <FieldError id={fieldIds.titleError}>{titleError}</FieldError>}
           </Field>
           <Field>
-            <FieldLabel htmlFor={ids.language}>{t.language}</FieldLabel>
-            <NativeSelect id={ids.language} name={f.language} defaultValue="">
-              <NativeSelectOption value="">{d.languageUnset}</NativeSelectOption>
+            <FieldLabel htmlFor={fieldIds.language}>{t.language}</FieldLabel>
+            <NativeSelect id={fieldIds.language} name={documentFormField.language} defaultValue="">
+              <NativeSelectOption value="">{documentsText.languageUnset}</NativeSelectOption>
               {documentLanguages.map((language) => (
                 <NativeSelectOption key={language} value={language}>
-                  {d.language[language]}
+                  {documentsText.language[language]}
                 </NativeSelectOption>
               ))}
             </NativeSelect>
@@ -193,12 +199,17 @@ export function UploadForm<Outcome extends DocumentUploadOutcome>({
       )}
 
       <Field>
-        <FieldLabel htmlFor={ids.label}>{t.label}</FieldLabel>
-        <Input id={ids.label} name={f.label} maxLength={100} aria-describedby={ids.labelHint} />
-        <FieldDescription id={ids.labelHint}>{t.labelHint}</FieldDescription>
+        <FieldLabel htmlFor={fieldIds.label}>{t.label}</FieldLabel>
+        <Input
+          id={fieldIds.label}
+          name={documentFormField.label}
+          maxLength={100}
+          aria-describedby={fieldIds.labelHint}
+        />
+        <FieldDescription id={fieldIds.labelHint}>{t.labelHint}</FieldDescription>
       </Field>
 
-      {failure && (
+      {failure !== null && (
         <p role="alert" className="text-sm text-destructive">
           {failure}
         </p>
@@ -206,12 +217,12 @@ export function UploadForm<Outcome extends DocumentUploadOutcome>({
 
       <DialogFooter>
         <DialogClose asChild>
-          <Button type="button" variant="outline" disabled={uploading}>
+          <Button type="button" variant="outline" disabled={isUploading}>
             {t.cancel}
           </Button>
         </DialogClose>
-        <Button type="submit" disabled={uploading}>
-          {uploading ? t.submitting : t.submit}
+        <Button type="submit" disabled={isUploading}>
+          {isUploading ? t.submitting : t.submit}
         </Button>
       </DialogFooter>
     </form>

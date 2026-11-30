@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { anApplication } from "@/test/application.fixture";
+import { buildApplication } from "@/test/application.fixture";
 import {
   type ApplicationJsonReading,
   JsonReadFailure,
@@ -9,7 +9,7 @@ import {
   writeApplicationJson,
 } from "./json";
 
-function read(object: unknown): ApplicationJsonReading {
+function readObject(object: unknown): ApplicationJsonReading {
   const outcome = readApplicationJson(JSON.stringify(object));
   if (!outcome.ok) {
     throw new Error(`expected an object, got ${outcome.failure}`);
@@ -49,11 +49,11 @@ const fullObject = {
 
 describe("readApplicationJson", () => {
   it("accepts every field of a full object as written", () => {
-    expect(read(fullObject)).toEqual({ values: fullObject, rejected: [], unknownKeys: [] });
+    expect(readObject(fullObject)).toEqual({ values: fullObject, rejected: [], unknownKeys: [] });
   });
 
   it("accepts a sparse object, leaving the rest absent", () => {
-    expect(read({ companyName: "Acme", positionTitle: "Engineer", city: "Berlin" })).toEqual({
+    expect(readObject({ companyName: "Acme", positionTitle: "Engineer", city: "Berlin" })).toEqual({
       values: { companyName: "Acme", positionTitle: "Engineer", city: "Berlin" },
       rejected: [],
       unknownKeys: [],
@@ -61,7 +61,7 @@ describe("readApplicationJson", () => {
   });
 
   it("treats null and blank text as absent, not as rejected", () => {
-    expect(read({ companyName: "  ", seniority: null, salary: { advertised: {} } })).toEqual({
+    expect(readObject({ companyName: "  ", seniority: null, salary: { advertised: {} } })).toEqual({
       values: {},
       rejected: [],
       unknownKeys: [],
@@ -69,7 +69,9 @@ describe("readApplicationJson", () => {
   });
 
   it("cleans text the way the form does", () => {
-    expect(read({ companyName: "  Acme  ", source: " Berlin   Tech Meetup " }).values).toEqual({
+    expect(
+      readObject({ companyName: "  Acme  ", source: " Berlin   Tech Meetup " }).values,
+    ).toEqual({
       companyName: "Acme",
       source: "Berlin Tech Meetup",
     });
@@ -85,7 +87,7 @@ describe("readApplicationJson", () => {
     ["seniority", "Sr.", "senior"],
     ["channel", "Referral", "referral"],
   ])("matches %s %j to %j", (field, given, expected) => {
-    expect(read({ [field]: given })).toEqual({
+    expect(readObject({ [field]: given })).toEqual({
       values: { [field]: expected },
       rejected: [],
       unknownKeys: [],
@@ -99,7 +101,7 @@ describe("readApplicationJson", () => {
     ["channel", "LinkedIn"],
     ["status", 3],
   ])("rejects %s %j, which names no value of its set", (field, given) => {
-    expect(read({ [field]: given })).toEqual({
+    expect(readObject({ [field]: given })).toEqual({
       values: {},
       rejected: [{ field, value: given }],
       unknownKeys: [],
@@ -112,7 +114,9 @@ describe("readApplicationJson", () => {
     ["p.a.", "year"],
     ["HOURLY", "hour"],
   ])("matches salary period %j to %j", (given, expected) => {
-    expect(read({ salary: { period: given } }).values).toEqual({ salary: { period: expected } });
+    expect(readObject({ salary: { period: given } }).values).toEqual({
+      salary: { period: expected },
+    });
   });
 
   it.each([
@@ -121,13 +125,13 @@ describe("readApplicationJson", () => {
     ["Euro", "EUR"],
     ["£", "GBP"],
   ])("matches currency %j to %j", (given, expected) => {
-    expect(read({ salary: { currency: given } }).values).toEqual({
+    expect(readObject({ salary: { currency: given } }).values).toEqual({
       salary: { currency: expected },
     });
   });
 
   it.each(["$", "Dollars", "EURO2"])("rejects currency %j, which names no single code", (given) => {
-    expect(read({ salary: { currency: given } })).toEqual({
+    expect(readObject({ salary: { currency: given } })).toEqual({
       values: {},
       rejected: [{ field: "salary.currency", value: given }],
       unknownKeys: [],
@@ -141,13 +145,13 @@ describe("readApplicationJson", () => {
     ["60k", 60_000],
     ["60000", 60_000],
   ])("reads salary amount %j as %d", (given, expected) => {
-    expect(read({ salary: { advertised: { min: given } } }).values).toEqual({
+    expect(readObject({ salary: { advertised: { min: given } } }).values).toEqual({
       salary: { advertised: { min: expected, max: null } },
     });
   });
 
   it("rejects one end of a range alone, keeping the other", () => {
-    expect(read({ salary: { advertised: { min: "lots", max: 70000 } } })).toEqual({
+    expect(readObject({ salary: { advertised: { min: "lots", max: 70000 } } })).toEqual({
       values: { salary: { advertised: { min: null, max: 70_000 } } },
       rejected: [{ field: "salary.advertised.min", value: "lots" }],
       unknownKeys: [],
@@ -156,7 +160,7 @@ describe("readApplicationJson", () => {
 
   it("rejects a range whose minimum is above its maximum", () => {
     const advertised = { min: 80000, max: 70000 };
-    expect(read({ salary: { advertised } })).toEqual({
+    expect(readObject({ salary: { advertised } })).toEqual({
       values: {},
       rejected: [{ field: "salary.advertised", value: advertised }],
       unknownKeys: [],
@@ -171,13 +175,13 @@ describe("readApplicationJson", () => {
     ["Sept 1st, 2026", "2026-09-01"],
     ["13/09/2026", "2026-09-13"],
   ])("reads the applied date %j as %j", (given, expected) => {
-    expect(read({ appliedAt: given }).values).toEqual({ appliedAt: expected });
+    expect(readObject({ appliedAt: given }).values).toEqual({ appliedAt: expected });
   });
 
   it.each(["09/01/2026", "yesterday", "2026-02-30", "1.9.26"])(
     "rejects the applied date %j, which names no single real day",
     (given) => {
-      expect(read({ appliedAt: given })).toEqual({
+      expect(readObject({ appliedAt: given })).toEqual({
         values: {},
         rejected: [{ field: "appliedAt", value: given }],
         unknownKeys: [],
@@ -187,7 +191,7 @@ describe("readApplicationJson", () => {
 
   it("rejects text the schema refuses, such as an address without its scheme", () => {
     expect(
-      read({ sourceUrl: "example.com/jobs/1", contact: { email: "jane at example" } }),
+      readObject({ sourceUrl: "example.com/jobs/1", contact: { email: "jane at example" } }),
     ).toEqual({
       values: {},
       rejected: [
@@ -199,7 +203,7 @@ describe("readApplicationJson", () => {
   });
 
   it("rejects a block that is not an object", () => {
-    expect(read({ salary: "60k", contact: ["Jane"] }).rejected).toEqual([
+    expect(readObject({ salary: "60k", contact: ["Jane"] }).rejected).toEqual([
       { field: "salary", value: "60k" },
       { field: "contact", value: ["Jane"] },
     ]);
@@ -207,7 +211,7 @@ describe("readApplicationJson", () => {
 
   it("lists keys the format does not know and reads the rest", () => {
     expect(
-      read({
+      readObject({
         companyName: "Acme",
         employmentType: "Full-time",
         salary: { bonus: 5000, advertised: { min: 1, currency: "EUR" } },
@@ -226,7 +230,7 @@ describe("readApplicationJson", () => {
   });
 
   it("fills every other field when one value is bad", () => {
-    const reading = read({ ...fullObject, workMode: "Full-time" });
+    const reading = readObject({ ...fullObject, workMode: "Full-time" });
 
     expect(reading.rejected).toEqual([{ field: "workMode", value: "Full-time" }]);
     expect(reading.values).toEqual({ ...fullObject, workMode: undefined });
@@ -269,10 +273,10 @@ describe("the format document", () => {
 });
 
 describe("writeApplicationJson", () => {
-  const day = (instant: Date) => instant.toISOString().slice(0, 10);
+  const toDay = (instant: Date) => instant.toISOString().slice(0, 10);
 
   it("writes every known field and reads back as it was", () => {
-    const application = anApplication({
+    const application = buildApplication({
       companyName: "Initech",
       positionTitle: "Platform Engineer",
       seniority: "senior",
@@ -296,7 +300,7 @@ describe("writeApplicationJson", () => {
       contact: { name: "Jane Doe", role: null, email: "jane@example.com", phone: null, url: null },
     });
 
-    const json = writeApplicationJson(application, day);
+    const json = writeApplicationJson(application, toDay);
 
     expect(json).toEqual({
       companyName: "Initech",
@@ -329,9 +333,9 @@ describe("writeApplicationJson", () => {
   });
 
   it("leaves out what is unknown, and a salary without any amount", () => {
-    const application = anApplication({ appliedAt: null });
+    const application = buildApplication({ appliedAt: null });
 
-    expect(writeApplicationJson(application, day)).toEqual({
+    expect(writeApplicationJson(application, toDay)).toEqual({
       companyName: application.companyName,
       positionTitle: application.positionTitle,
       status: application.status,

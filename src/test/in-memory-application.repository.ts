@@ -9,7 +9,7 @@ import type {
 } from "@/domain/application/model";
 import type { ApplicationRepository, DistinctValueField } from "@/domain/application/repository";
 import type { CreateApplication, UpdateApplication } from "@/domain/application/schema";
-import { mostCommonFirst } from "@/lib/most-common-first";
+import { sortMostCommonFirst } from "@/lib/most-common-first";
 
 type Stored = { userId: string; application: Application };
 type Journalled = { userId: string; applicationId: string; event: StatusEvent };
@@ -48,13 +48,13 @@ export class InMemoryApplicationRepository implements ApplicationRepository {
     return Promise.all(
       applications.map(async (application) => ({
         application,
-        history: await this.statusHistory(userId, application.id),
+        history: await this.listStatusHistory(userId, application.id),
       })),
     );
   }
 
   find(userId: string, id: string): Promise<Application | null> {
-    const entry = this.entry(userId, id);
+    const entry = this.findEntry(userId, id);
     return Promise.resolve(entry ? structuredClone(entry.application) : null);
   }
 
@@ -67,12 +67,12 @@ export class InMemoryApplicationRepository implements ApplicationRepository {
       archivedAt: null,
     };
     this.stored.push({ userId, application });
-    this.record(userId, application);
+    this.journalStatus(userId, application);
     return Promise.resolve(structuredClone(application));
   }
 
   update(userId: string, id: string, patch: UpdateApplication): Promise<Application | null> {
-    const entry = this.entry(userId, id);
+    const entry = this.findEntry(userId, id);
     if (!entry) {
       return Promise.resolve(null);
     }
@@ -88,7 +88,7 @@ export class InMemoryApplicationRepository implements ApplicationRepository {
     from: ApplicationStatus,
     moved: Application,
   ): Promise<boolean> {
-    const entry = this.entry(userId, moved.id);
+    const entry = this.findEntry(userId, moved.id);
     if (!entry || entry.application.status !== from) {
       return Promise.resolve(false);
     }
@@ -104,13 +104,13 @@ export class InMemoryApplicationRepository implements ApplicationRepository {
       before.status !== moved.status ||
       before.statusChangedAt.getTime() !== moved.statusChangedAt.getTime()
     ) {
-      this.record(userId, entry.application);
+      this.journalStatus(userId, entry.application);
     }
     return Promise.resolve(true);
   }
 
   archive(userId: string, id: string, at: Date): Promise<void> {
-    const entry = this.entry(userId, id);
+    const entry = this.findEntry(userId, id);
     if (entry && entry.application.archivedAt === null) {
       entry.application = { ...entry.application, archivedAt: at };
     }
@@ -118,7 +118,7 @@ export class InMemoryApplicationRepository implements ApplicationRepository {
   }
 
   unarchive(userId: string, id: string): Promise<void> {
-    const entry = this.entry(userId, id);
+    const entry = this.findEntry(userId, id);
     if (entry) {
       entry.application = { ...entry.application, archivedAt: null };
     }
@@ -141,7 +141,7 @@ export class InMemoryApplicationRepository implements ApplicationRepository {
     return Promise.resolve();
   }
 
-  statusHistory(userId: string, applicationId: string): Promise<StatusEvent[]> {
+  listStatusHistory(userId: string, applicationId: string): Promise<StatusEvent[]> {
     return Promise.resolve(
       this.journal
         .filter((entry) => entry.userId === userId && entry.applicationId === applicationId)
@@ -150,8 +150,10 @@ export class InMemoryApplicationRepository implements ApplicationRepository {
     );
   }
 
-  attachedVersions(userId: string, applicationId: string): Promise<AttachedVersion[]> {
-    const attached = this.entry(userId, applicationId) ? this.attachments.get(applicationId) : [];
+  listAttachedVersions(userId: string, applicationId: string): Promise<AttachedVersion[]> {
+    const attached = this.findEntry(userId, applicationId)
+      ? this.attachments.get(applicationId)
+      : [];
     return Promise.resolve(structuredClone(attached ?? []));
   }
 
@@ -160,7 +162,7 @@ export class InMemoryApplicationRepository implements ApplicationRepository {
     applicationId: string,
     versionIds: readonly string[],
   ): Promise<boolean> {
-    if (!this.entry(userId, applicationId)) {
+    if (!this.findEntry(userId, applicationId)) {
       return false;
     }
     const found = await Promise.all(
@@ -193,13 +195,13 @@ export class InMemoryApplicationRepository implements ApplicationRepository {
   }
 
   /** The ids of every version attached anywhere, standing in for the restricting foreign key. */
-  attachedVersionIds(): Set<string> {
+  listAttachedVersionIds(): Set<string> {
     return new Set([...this.attachments.values()].flat().map(({ versionId }) => versionId));
   }
 
-  distinctValues(userId: string, field: DistinctValueField): Promise<string[]> {
+  listDistinctValues(userId: string, field: DistinctValueField): Promise<string[]> {
     return Promise.resolve(
-      mostCommonFirst(
+      sortMostCommonFirst(
         this.stored
           .filter((entry) => entry.userId === userId)
           .map((entry) => entry.application[field]),
@@ -208,7 +210,7 @@ export class InMemoryApplicationRepository implements ApplicationRepository {
   }
 
   /** Every stored application with its owner, for assertions on what was written. */
-  all(): Stored[] {
+  listAllStored(): Stored[] {
     return structuredClone(this.stored);
   }
 
@@ -221,11 +223,11 @@ export class InMemoryApplicationRepository implements ApplicationRepository {
     );
   }
 
-  private entry(userId: string, id: string): Stored | undefined {
+  private findEntry(userId: string, id: string): Stored | undefined {
     return this.stored.find((entry) => entry.userId === userId && entry.application.id === id);
   }
 
-  private record(userId: string, application: Application) {
+  private journalStatus(userId: string, application: Application) {
     this.journal.push({
       userId,
       applicationId: application.id,

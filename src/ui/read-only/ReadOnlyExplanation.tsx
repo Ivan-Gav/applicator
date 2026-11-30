@@ -7,6 +7,12 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/ui/kit/popover";
 import { messages } from "@/ui/messages";
 import type { ReadOnlyExplanationState } from "./ReadOnlyProvider";
 
+const t = messages.readOnly;
+
+const FOCUSABLE_SELECTOR =
+  "button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])";
+const BUTTON_CLASS = "h-8 rounded-[3px] px-3 text-[13px] font-semibold";
+
 export type ReadOnlyExplanationProps = {
   explanation: ReadOnlyExplanationState;
   /** Below the control unless there is no room; "top" where it sits at the bottom of a form. */
@@ -17,10 +23,6 @@ export type ReadOnlyExplanationProps = {
   /** The control; it, or the first focusable element in it, takes focus back on close. */
   children: ReactNode;
 };
-
-const t = messages.readOnly;
-
-const focusable = "button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])";
 
 /**
  * The popover saying that nothing is saved, anchored to the control that would
@@ -33,26 +35,58 @@ export function ReadOnlyExplanation({
   className,
   children,
 }: ReadOnlyExplanationProps) {
-  const anchor = useRef<HTMLDivElement>(null);
-  const content = useRef<HTMLDivElement>(null);
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   // Closed by a click or focus elsewhere: focus stays where the user put it.
-  const leftOutside = useRef(false);
+  const wasLeftOutsideRef = useRef(false);
   const descriptionId = useId();
+  const { isReadOnly, isOpen, show, hide, repositoryHref } = explanation;
 
-  if (!explanation.readOnly) {
+  function handleOpenChange(isOpening: boolean) {
+    if (isOpening) {
+      show();
+    } else {
+      hide();
+    }
+  }
+
+  function handleGotItClick() {
+    hide();
+  }
+
+  function handleOpenAutoFocus(event: Event) {
+    event.preventDefault();
+    contentRef.current?.focus();
+  }
+
+  function handleCloseAutoFocus(event: Event) {
+    event.preventDefault();
+    if (!wasLeftOutsideRef.current) {
+      anchorRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus();
+    }
+    wasLeftOutsideRef.current = false;
+  }
+
+  function handleInteractOutside(event: Event) {
+    // The control itself decides: it shows the popover again, or toggles it.
+    if (event.target instanceof Node && anchorRef.current?.contains(event.target)) {
+      event.preventDefault();
+      return;
+    }
+    wasLeftOutsideRef.current = true;
+  }
+
+  if (!isReadOnly) {
     return children;
   }
 
   return (
-    <Popover
-      open={explanation.open}
-      onOpenChange={(open) => (open ? explanation.show() : explanation.hide())}
-    >
-      <PopoverAnchor ref={anchor} className={cn("inline-flex", className)}>
+    <Popover open={isOpen} onOpenChange={handleOpenChange}>
+      <PopoverAnchor ref={anchorRef} className={cn("inline-flex", className)}>
         {children}
       </PopoverAnchor>
       <PopoverContent
-        ref={content}
+        ref={contentRef}
         // Inside the page's landmarks, beside the control.
         portalled={false}
         side={side}
@@ -61,25 +95,9 @@ export function ReadOnlyExplanation({
         tabIndex={-1}
         aria-label={t.title}
         aria-describedby={descriptionId}
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          content.current?.focus();
-        }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          if (!leftOutside.current) {
-            anchor.current?.querySelector<HTMLElement>(focusable)?.focus();
-          }
-          leftOutside.current = false;
-        }}
-        onInteractOutside={(event) => {
-          // The control itself decides: it shows the popover again, or toggles it.
-          if (event.target instanceof Node && anchor.current?.contains(event.target)) {
-            event.preventDefault();
-            return;
-          }
-          leftOutside.current = true;
-        }}
+        onOpenAutoFocus={handleOpenAutoFocus}
+        onCloseAutoFocus={handleCloseAutoFocus}
+        onInteractOutside={handleInteractOutside}
         className="flex w-75 flex-col gap-1.5 rounded-[4px] border px-4 py-3.5 text-left ring-0"
       >
         <p className="text-sm font-semibold">{t.title}</p>
@@ -87,14 +105,14 @@ export function ReadOnlyExplanation({
           {t.description}
         </p>
         <div className="mt-1.5 flex gap-2">
-          <Button asChild className={buttonClass}>
-            <a href={explanation.repositoryHref}>{t.viewOnGithub}</a>
+          <Button asChild className={BUTTON_CLASS}>
+            <a href={repositoryHref}>{t.viewOnGithub}</a>
           </Button>
           <Button
             type="button"
             variant="outline"
-            onClick={explanation.hide}
-            className={cn(buttonClass, "border-input bg-transparent dark:bg-transparent")}
+            onClick={handleGotItClick}
+            className={cn(BUTTON_CLASS, "border-input bg-transparent dark:bg-transparent")}
           >
             {t.gotIt}
           </Button>
@@ -103,5 +121,3 @@ export function ReadOnlyExplanation({
     </Popover>
   );
 }
-
-const buttonClass = "h-8 rounded-[3px] px-3 text-[13px] font-semibold";

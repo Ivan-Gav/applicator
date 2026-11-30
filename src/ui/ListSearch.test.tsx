@@ -7,7 +7,7 @@ import { ListSearch, type ListSearchProps } from "./ListSearch";
 
 vi.mock("next/navigation", () => ({ useRouter: vi.fn() }));
 
-const replace = vi.fn();
+const mockReplace = vi.fn();
 const t = messages.applications.search;
 const props: ListSearchProps = {
   label: t.label,
@@ -23,12 +23,14 @@ const props: ListSearchProps = {
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  vi.mocked(useRouter).mockReturnValue({ replace } as unknown as ReturnType<typeof useRouter>);
+  vi.mocked(useRouter).mockReturnValue({ replace: mockReplace } as unknown as ReturnType<
+    typeof useRouter
+  >);
 });
 
 afterEach(() => {
   vi.useRealTimers();
-  replace.mockReset();
+  mockReplace.mockReset();
 });
 
 function renderSearch(overrides: Partial<ListSearchProps> = {}) {
@@ -45,12 +47,15 @@ describe("ListSearch", () => {
     const { field, user } = renderSearch();
 
     await user.type(field, "acme");
-    expect(replace).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
     await act(() => vi.advanceTimersByTimeAsync(300));
 
-    expect(replace).toHaveBeenCalledExactlyOnceWith("/list?q=acme&status=applied&sort=company", {
-      scroll: false,
-    });
+    expect(mockReplace).toHaveBeenCalledExactlyOnceWith(
+      "/list?q=acme&status=applied&sort=company",
+      {
+        scroll: false,
+      },
+    );
   });
 
   // A browser submits a lone search field on Enter; jsdom does not, so this submits directly.
@@ -60,9 +65,12 @@ describe("ListSearch", () => {
     await user.type(field, "acme");
     fireEvent.submit(screen.getByRole("search"));
 
-    expect(replace).toHaveBeenCalledExactlyOnceWith("/list?q=acme&status=applied&sort=company", {
-      scroll: false,
-    });
+    expect(mockReplace).toHaveBeenCalledExactlyOnceWith(
+      "/list?q=acme&status=applied&sort=company",
+      {
+        scroll: false,
+      },
+    );
   });
 
   it("leaves a blank search out of the URL", async () => {
@@ -72,7 +80,7 @@ describe("ListSearch", () => {
     await user.type(field, "   ");
     await act(() => vi.advanceTimersByTimeAsync(300));
 
-    expect(replace).toHaveBeenLastCalledWith("/list?status=applied&sort=company", {
+    expect(mockReplace).toHaveBeenLastCalledWith("/list?status=applied&sort=company", {
       scroll: false,
     });
   });

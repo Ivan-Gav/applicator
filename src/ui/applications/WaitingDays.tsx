@@ -3,17 +3,16 @@ import { messages } from "@/ui/messages";
 const t = messages.applications.waiting;
 
 /**
- * Days without a response, as `daysWithoutResponse` counts them; `null` when
+ * Days without a response, as `countDaysWithoutResponse` counts them; `null` when
  * not waiting. Short ("14 d") where columns are tight, spelled out ("14 days") where there is room.
  */
-export function WaitingDays({
-  days,
-  spelledOut = false,
-}: {
+export type WaitingDaysProps = {
   days: number | null;
-  spelledOut?: boolean;
-}) {
-  if (spelledOut && days !== null) {
+  isSpelledOut?: boolean;
+};
+
+export function WaitingDays({ days, isSpelledOut = false }: WaitingDaysProps) {
+  if (isSpelledOut && days !== null) {
     return t.daysSpoken(days);
   }
   return (

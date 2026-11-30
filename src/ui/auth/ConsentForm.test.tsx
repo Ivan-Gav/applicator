@@ -6,10 +6,18 @@ import { messages } from "@/ui/messages";
 import { ConsentForm } from "./ConsentForm";
 
 const t = messages.oauthConsent;
-const redirectUri = "https://claude.ai/api/mcp/auth_callback";
+const AUTHORIZATION_ID = "authorization-1";
+const REDIRECT_URI = "https://claude.ai/api/mcp/auth_callback";
 
-function renderForm(decide = vi.fn().mockResolvedValue(ConsentFailure.Unavailable)) {
-  render(<ConsentForm clientName="Claude" redirectUri={redirectUri} decide={decide} />);
+function renderForm(mockDecide = vi.fn().mockResolvedValue(ConsentFailure.Unavailable)) {
+  render(
+    <ConsentForm
+      authorizationId={AUTHORIZATION_ID}
+      clientName="Claude"
+      redirectUri={REDIRECT_URI}
+      decide={mockDecide}
+    />,
+  );
 }
 
 describe("ConsentForm", () => {
@@ -18,19 +26,19 @@ describe("ConsentForm", () => {
 
     expect(screen.getByRole("heading", { name: t.heading("Claude") })).toBeInTheDocument();
     expect(screen.getByText(t.access)).toBeInTheDocument();
-    expect(screen.getByText(redirectUri)).toBeInTheDocument();
+    expect(screen.getByText(REDIRECT_URI)).toBeInTheDocument();
   });
 
   it.each([
     [t.allow, ConsentDecision.Allow],
     [t.deny, ConsentDecision.Deny],
-  ])("passes on %s", async (button, decision) => {
-    const decide = vi.fn().mockResolvedValue(ConsentFailure.Unavailable);
-    renderForm(decide);
+  ])("passes on %s for the authorization it shows", async (button, decision) => {
+    const mockDecide = vi.fn().mockResolvedValue(ConsentFailure.Unavailable);
+    renderForm(mockDecide);
 
     await userEvent.click(screen.getByRole("button", { name: button }));
 
-    expect(decide).toHaveBeenCalledExactlyOnceWith(decision);
+    expect(mockDecide).toHaveBeenCalledExactlyOnceWith(AUTHORIZATION_ID, decision);
   });
 
   it("says why the decision was not saved and lets the user try again", async () => {

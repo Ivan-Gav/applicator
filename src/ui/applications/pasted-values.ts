@@ -8,20 +8,23 @@ import { applicationFormFields } from "./application-form-fields";
 const t = messages.applications.form.paste;
 
 /** The line shown under a field for a value pasted into it and rejected: text in quotes, anything else as JSON. */
-export function pastedValueError({ value }: RejectedValue): { message: string } {
+export function toPastedValueError({ value }: RejectedValue): { message: string } {
   const shown = typeof value === "string" ? `“${value}”` : JSON.stringify(value);
   return { message: t.rejectedValue(shown) };
 }
 
 /** The rejected values meant for `field` or for one of its parts. */
-export function rejectedWithin(rejected: readonly RejectedValue[], field: string): RejectedValue[] {
+export function findRejectedWithin(
+  rejected: readonly RejectedValue[],
+  field: string,
+): RejectedValue[] {
   return rejected.filter(
     (rejection) => rejection.field === field || rejection.field.startsWith(`${field}.`),
   );
 }
 
 /** Whether a change of the form value `changed` concerns `field`: the same one, a part of it, or the block it belongs to. */
-export function changeConcerns(changed: string, field: JsonApplicationField): boolean {
+export function isFieldAffected(changed: string, field: JsonApplicationField): boolean {
   return changed === field || field.startsWith(`${changed}.`) || changed.startsWith(`${field}.`);
 }
 
@@ -40,7 +43,7 @@ const controlsInFormOrder: readonly FormControl[] = [
 ];
 
 /** The control a rejected value is shown at, where focus goes to point it out. */
-export function pastedValueControl(field: JsonApplicationField): FormControl {
+export function getPastedValueControl(field: JsonApplicationField): FormControl {
   if (field === "salary") {
     return "salary.advertised.min";
   }
@@ -52,9 +55,9 @@ export function pastedValueControl(field: JsonApplicationField): FormControl {
 }
 
 /** The control of the rejected value the form shows first. */
-export function firstPastedValueControl(
+export function findFirstPastedValueControl(
   rejected: readonly RejectedValue[],
 ): FormControl | undefined {
-  const controls = rejected.map(({ field }) => pastedValueControl(field));
+  const controls = rejected.map(({ field }) => getPastedValueControl(field));
   return controlsInFormOrder.find((control) => controls.includes(control));
 }

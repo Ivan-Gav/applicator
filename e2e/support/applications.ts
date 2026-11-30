@@ -6,7 +6,7 @@ import type { ApplicationStatus } from "@/domain/application/model";
 import { type CreateApplicationInput, createApplicationSchema } from "@/domain/application/schema";
 
 /** The id of the user whose session `request` carries. */
-export async function signedInUserId(request: APIRequestContext): Promise<string> {
+export async function fetchSignedInUserId(request: APIRequestContext): Promise<string> {
   const response = await request.get(routes.apiMe, { maxRedirects: 0 });
   if (!response.ok()) {
     throw new Error(`${routes.apiMe} answered ${response.status()}; is the session stored?`);
@@ -17,7 +17,7 @@ export async function signedInUserId(request: APIRequestContext): Promise<string
 
 /** Deletes every application of the user whose session `request` carries. */
 export async function removeApplications(request: APIRequestContext): Promise<void> {
-  const userId = await signedInUserId(request);
+  const userId = await fetchSignedInUserId(request);
   const { error } = await createServiceRoleClient()
     .from("application")
     .delete()
@@ -48,7 +48,7 @@ export async function seedApplication(
   input: CreateApplicationInput,
   statusChangedAt?: Date,
 ): Promise<string> {
-  const userId = await signedInUserId(request);
+  const userId = await fetchSignedInUserId(request);
   const { data, error } = await createServiceRoleClient()
     .from("application")
     .insert({
@@ -68,7 +68,7 @@ export async function seedApplications(
   request: APIRequestContext,
   inputs: readonly CreateApplicationInput[],
 ): Promise<void> {
-  const userId = await signedInUserId(request);
+  const userId = await fetchSignedInUserId(request);
   const { error } = await createServiceRoleClient()
     .from("application")
     .insert(inputs.map((input) => toRow(userId, createApplicationSchema.parse(input))));

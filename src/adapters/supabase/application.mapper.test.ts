@@ -15,12 +15,12 @@ import {
   toUpdateRow,
 } from "./application.mapper";
 
-const userId = "00000000-0000-4000-8000-00000000000a";
+const USER_ID = "00000000-0000-4000-8000-00000000000a";
 
 // Every value distinct, so a swapped column cannot pass unnoticed.
 const fullRow: ApplicationRow = {
   id: "00000000-0000-4000-8000-0000000000a1",
-  user_id: userId,
+  user_id: USER_ID,
   company_name: "Acme",
   position_title: "Backend Engineer",
   seniority: "senior",
@@ -161,7 +161,7 @@ const emptyInput: CreateApplication = {
 };
 
 // What the database adds to an insert: the columns toRow leaves to defaults.
-function stored(insert: ApplicationInsertRow): ApplicationRow {
+function toStoredRow(insert: ApplicationInsertRow): ApplicationRow {
   return {
     ...emptyRow,
     ...insert,
@@ -230,8 +230,8 @@ describe("toDomain", () => {
 
 describe("toRow", () => {
   it("maps every field to its column, owned by the given user", () => {
-    expect(toRow(userId, fullInput)).toEqual({
-      user_id: userId,
+    expect(toRow(USER_ID, fullInput)).toEqual({
+      user_id: USER_ID,
       company_name: "Acme",
       position_title: "Backend Engineer",
       status: "interview",
@@ -262,7 +262,7 @@ describe("toRow", () => {
   });
 
   it("writes unknown values as null rather than leaving them to column defaults", () => {
-    const row = toRow(userId, emptyInput);
+    const row = toRow(USER_ID, emptyInput);
 
     expect(row.applied_at).toBeNull();
     // salary_currency defaults to EUR in the table; an explicit null must survive.
@@ -292,7 +292,7 @@ describe("toRow", () => {
   });
 
   it("leaves identity, timestamps and archiving to the database", () => {
-    const row = toRow(userId, fullInput);
+    const row = toRow(USER_ID, fullInput);
 
     for (const column of [
       "id",
@@ -313,7 +313,7 @@ describe("round trip", () => {
     ["every optional field null", emptyInput],
   ])("returns what went in with %s", (_, input) => {
     const { id, statusChangedAt, lastContactAt, archivedAt, ...roundTripped } = toDomain(
-      stored(toRow(userId, input)),
+      toStoredRow(toRow(USER_ID, input)),
     );
 
     expect(roundTripped).toEqual(input);
@@ -398,7 +398,7 @@ describe("toStatusTransitionRow", () => {
 describe("statusEventToDomain", () => {
   const row: StatusEventRow = {
     id: "00000000-0000-4000-8000-0000000000e1",
-    user_id: userId,
+    user_id: USER_ID,
     application_id: fullRow.id,
     status: "screening",
     occurred_at: "2026-09-05T00:00:00+02:00",

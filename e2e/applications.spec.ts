@@ -1,31 +1,31 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
-  applicationPath,
-  applicationsPageSize,
-  applicationsPath,
+  buildApplicationPath,
+  APPLICATIONS_PAGE_SIZE,
+  buildApplicationsPath,
   ApplicationsView,
   routes,
 } from "@/app/routes";
 import { ApplicationSort, defaultListQuery, SortDirection } from "@/domain/application/list";
-import { likelyNextStatuses, otherNextStatuses } from "@/domain/application/rules";
+import { getLikelyNextStatuses, getOtherNextStatuses } from "@/domain/application/rules";
 import { knownSources } from "@/domain/source/known-sources";
 import type { ApplicationStatus } from "@/domain/application/model";
 import { formatDay } from "@/lib/date";
 import { messages } from "@/ui/messages";
 import { removeApplications, seedApplication, seedApplications } from "./support/applications";
-import { applicationsStateFile } from "./support/auth";
+import { APPLICATIONS_STATE_FILE } from "./support/auth";
 import { isAt } from "./support/urls";
 
 const t = messages.applications;
 
 // East of UTC: midnight there is still the previous day in UTC, so a date
 // shown without the browser's zone would be off by one.
-const timeZone = "Asia/Tokyo";
+const TIME_ZONE = "Asia/Tokyo";
 // Midnight of 1 September in Tokyo.
 const firstOfSeptember = new Date("2026-08-31T15:00:00.000Z");
-const appliedOn = formatDay(firstOfSeptember, timeZone);
+const appliedOn = formatDay(firstOfSeptember, TIME_ZONE);
 
-test.use({ storageState: applicationsStateFile, timezoneId: timeZone });
+test.use({ storageState: APPLICATIONS_STATE_FILE, timezoneId: TIME_ZONE });
 // One user for the whole file, emptied before each test: one at a time.
 test.describe.configure({ mode: "default" });
 
@@ -33,18 +33,18 @@ test.beforeEach(async ({ page }) => {
   await removeApplications(page.request);
 });
 
-function rowOf(page: Page, company: string) {
+function getRow(page: Page, company: string) {
   return page.getByRole("row").filter({ hasText: company });
 }
 
-function actionButton(page: Page, action: string, company: string, position: string) {
+function getActionButton(page: Page, action: string, company: string, position: string) {
   return page.getByRole("button", {
     name: t.actions.label(action, t.name({ companyName: company, positionTitle: position })),
   });
 }
 
 // The tag of an application in an open status, which is the menu that changes it.
-function statusTag(page: Page, status: ApplicationStatus, company: string, position: string) {
+function getStatusTag(page: Page, status: ApplicationStatus, company: string, position: string) {
   return page.getByRole("button", {
     name: t.statusChange.trigger(
       t.status[status],
@@ -84,15 +84,15 @@ test("an application created through the form or from pasted JSON is listed, edi
   await page.getByRole("button", { name: t.form.submit }).click();
 
   await expect(page).toHaveURL(isAt(routes.applications));
-  const row = rowOf(page, "Initech");
+  const row = getRow(page, "Initech");
   await expect(row).toContainText("Platform Engineer");
   await expect(row).toContainText(appliedOn);
-  await expect(statusTag(page, "applied", "Initech", "Platform Engineer")).toBeVisible();
+  await expect(getStatusTag(page, "applied", "Initech", "Platform Engineer")).toBeVisible();
 
   // Proves the row came from the database, not from client state.
   await page.reload();
   await expect(row).toContainText("Platform Engineer");
-  await expect(statusTag(page, "applied", "Initech", "Platform Engineer")).toBeVisible();
+  await expect(getStatusTag(page, "applied", "Initech", "Platform Engineer")).toBeVisible();
   await expect(page.getByRole("heading", { name: t.empty.title })).toBeHidden();
 
   const name = t.name({ companyName: "Initech", positionTitle: "Platform Engineer" });
@@ -155,11 +155,11 @@ test("an application created through the form or from pasted JSON is listed, edi
 
   await expect(page).toHaveURL(isAt(routes.applications));
   await page.reload();
-  const pastedRow = rowOf(page, "Globex");
+  const pastedRow = getRow(page, "Globex");
   await expect(pastedRow).toContainText("Backend Developer");
   await expect(pastedRow).toContainText("Hamburg");
   await expect(pastedRow).toContainText(appliedOn);
-  await expect(statusTag(page, "interview", "Globex", "Backend Developer")).toBeVisible();
+  await expect(getStatusTag(page, "interview", "Globex", "Backend Developer")).toBeVisible();
 });
 
 test("a status changed from the list is dated by the server and lands in the history", async ({
@@ -177,20 +177,22 @@ test("a status changed from the list is dated by the server and lands in the his
   );
   await page.goto(routes.applications);
 
-  await statusTag(page, "applied", "Hooli", "SRE").click();
+  await getStatusTag(page, "applied", "Hooli", "SRE").click();
   const menu = page.getByRole("menu");
   // The likely moves first, then every other status.
   await expect(menu.getByRole("menuitem")).toHaveText(
-    [...likelyNextStatuses("applied"), ...otherNextStatuses("applied")].map((to) => t.status[to]),
+    [...getLikelyNextStatuses("applied"), ...getOtherNextStatuses("applied")].map(
+      (to) => t.status[to],
+    ),
   );
   await menu.getByRole("menuitem", { name: t.status.screening }).click();
-  await expect(statusTag(page, "screening", "Hooli", "SRE")).toBeVisible();
+  await expect(getStatusTag(page, "screening", "Hooli", "SRE")).toBeVisible();
 
   await page.reload();
-  await expect(statusTag(page, "screening", "Hooli", "SRE")).toBeVisible();
+  await expect(getStatusTag(page, "screening", "Hooli", "SRE")).toBeVisible();
 
-  await page.goto(applicationPath(id));
-  const screenedOn = formatDay(new Date(), timeZone);
+  await page.goto(buildApplicationPath(id));
+  const screenedOn = formatDay(new Date(), TIME_ZONE);
   const history = page.getByRole("region", { name: t.page.history });
   await expect(history.getByRole("listitem")).toHaveText([
     `${t.status.applied}${appliedOn}`,
@@ -206,31 +208,31 @@ test("archiving hides an application until it is restored, and deleting removes 
   await seedApplication(page.request, { companyName: "Vandelay", positionTitle: "Importer" });
   await page.goto(routes.applications);
 
-  await actionButton(page, t.actions.archive, "Umbrella", "Engineer").click();
-  await expect(rowOf(page, "Umbrella")).toBeHidden();
+  await getActionButton(page, t.actions.archive, "Umbrella", "Engineer").click();
+  await expect(getRow(page, "Umbrella")).toBeHidden();
 
-  await page.goto(applicationsPath(ApplicationsView.Archived));
-  await expect(rowOf(page, "Umbrella")).toBeVisible();
-  await expect(rowOf(page, "Vandelay")).toBeHidden();
-  await actionButton(page, t.actions.unarchive, "Umbrella", "Engineer").click();
+  await page.goto(buildApplicationsPath(ApplicationsView.Archived));
+  await expect(getRow(page, "Umbrella")).toBeVisible();
+  await expect(getRow(page, "Vandelay")).toBeHidden();
+  await getActionButton(page, t.actions.unarchive, "Umbrella", "Engineer").click();
   await expect(page.getByRole("heading", { name: t.emptyArchived.title })).toBeVisible();
 
   await page.goto(routes.applications);
-  await expect(rowOf(page, "Umbrella")).toBeVisible();
+  await expect(getRow(page, "Umbrella")).toBeVisible();
 
-  await actionButton(page, t.actions.delete, "Vandelay", "Importer").click();
+  await getActionButton(page, t.actions.delete, "Vandelay", "Importer").click();
   const confirm = page.getByRole("alertdialog", { name: t.deleteDialog.title });
   await expect(confirm).toContainText(
     t.deleteDialog.description(t.name({ companyName: "Vandelay", positionTitle: "Importer" })),
   );
   await confirm.getByRole("button", { name: t.deleteDialog.confirm }).click();
-  await expect(rowOf(page, "Vandelay")).toBeHidden();
+  await expect(getRow(page, "Vandelay")).toBeHidden();
 
   await page.reload();
-  await expect(rowOf(page, "Umbrella")).toBeVisible();
-  await expect(rowOf(page, "Vandelay")).toBeHidden();
-  await page.goto(applicationsPath(ApplicationsView.Archived));
-  await expect(rowOf(page, "Vandelay")).toBeHidden();
+  await expect(getRow(page, "Umbrella")).toBeVisible();
+  await expect(getRow(page, "Vandelay")).toBeHidden();
+  await page.goto(buildApplicationsPath(ApplicationsView.Archived));
+  await expect(getRow(page, "Vandelay")).toBeHidden();
 });
 
 test("a click outside the status menu or the delete dialog only closes it", async ({ page }) => {
@@ -240,7 +242,7 @@ test("a click outside the status menu or the delete dialog only closes it", asyn
     status: "applied",
   });
   await page.goto(routes.applications);
-  const rowLink = rowOf(page, "Soylent").getByRole("link");
+  const rowLink = getRow(page, "Soylent").getByRole("link");
   // Taken while nothing covers the row: an open dialog hides it from role queries.
   const box = await rowLink.boundingBox();
   expect(box).not.toBeNull();
@@ -248,13 +250,13 @@ test("a click outside the status menu or the delete dialog only closes it", asyn
   // A click where the row's own link lies: whatever covers it must take the click.
   const clickOnRowLink = () => page.mouse.click(x + width / 2, y + height / 2);
 
-  await statusTag(page, "applied", "Soylent", "Chef").click();
+  await getStatusTag(page, "applied", "Soylent", "Chef").click();
   await expect(page.getByRole("menu")).toBeVisible();
   await clickOnRowLink();
   await expect(page.getByRole("menu")).toBeHidden();
   await expect(page).toHaveURL(isAt(routes.applications));
 
-  await actionButton(page, t.actions.delete, "Soylent", "Chef").click();
+  await getActionButton(page, t.actions.delete, "Soylent", "Chef").click();
   const confirm = page.getByRole("alertdialog", { name: t.deleteDialog.title });
   await expect(confirm).toBeVisible();
   await clickOnRowLink();
@@ -270,7 +272,7 @@ test("the list shows a page at a time, and the server applies what the URL asks 
   // One more than a page, applied a day apart: "Company 50" is the newest.
   await seedApplications(
     page.request,
-    Array.from({ length: applicationsPageSize + 1 }, (_, index) => ({
+    Array.from({ length: APPLICATIONS_PAGE_SIZE + 1 }, (_, index) => ({
       companyName: `Company ${String(index).padStart(2, "0")}`,
       positionTitle: "Engineer",
       status: "applied",
@@ -281,26 +283,28 @@ test("the list shows a page at a time, and the server applies what the URL asks 
   const showMore = page.getByRole("link", { name: t.showMore });
 
   await page.goto(routes.applications);
-  await expect(rows).toHaveCount(applicationsPageSize + 1);
+  await expect(rows).toHaveCount(APPLICATIONS_PAGE_SIZE + 1);
   await expect(rows.nth(1)).toContainText("Company 50");
 
   await showMore.click();
   await expect(page).toHaveURL(
-    isAt(applicationsPath(ApplicationsView.Active, defaultListQuery, 2 * applicationsPageSize)),
+    isAt(
+      buildApplicationsPath(ApplicationsView.Active, defaultListQuery, 2 * APPLICATIONS_PAGE_SIZE),
+    ),
   );
-  await expect(rows).toHaveCount(applicationsPageSize + 2);
+  await expect(rows).toHaveCount(APPLICATIONS_PAGE_SIZE + 2);
   await expect(rows.last()).toContainText("Company 00");
   await expect(showMore).toBeHidden();
 
   await page.goto(
-    applicationsPath(ApplicationsView.Active, { ...defaultListQuery, search: "company 07" }),
+    buildApplicationsPath(ApplicationsView.Active, { ...defaultListQuery, search: "company 07" }),
   );
   await page.reload();
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(1)).toContainText("Company 07");
 
   await page.goto(
-    applicationsPath(ApplicationsView.Active, { ...defaultListQuery, search: "nowhere" }),
+    buildApplicationsPath(ApplicationsView.Active, { ...defaultListQuery, search: "nowhere" }),
   );
   await expect(page.getByRole("heading", { name: t.nothingMatches.title })).toBeVisible();
 });
@@ -338,34 +342,34 @@ test("search, filters and order live in the URL and survive a reload", async ({ 
     },
   ]);
   // Each row's one link reads company, then position.
-  const companies = () =>
+  const readCompanies = () =>
     page.getByRole("table", { name: t.title }).getByRole("cell").getByRole("link");
-  const startingWith = (names: string[]) => names.map((name) => new RegExp(`^${name}`));
+  const toStartPatterns = (names: string[]) => names.map((name) => new RegExp(`^${name}`));
   await page.goto(routes.applications);
 
   // Searching as one types, then clearing it.
   await page.getByRole("searchbox", { name: t.search.label }).fill("glo");
   await expect(page).toHaveURL(
-    isAt(applicationsPath(ApplicationsView.Active, { ...defaultListQuery, search: "glo" })),
+    isAt(buildApplicationsPath(ApplicationsView.Active, { ...defaultListQuery, search: "glo" })),
   );
-  await expect(companies()).toHaveText(startingWith(["Globex"]));
+  await expect(readCompanies()).toHaveText(toStartPatterns(["Globex"]));
   await page.getByRole("link", { name: t.filters.clear }).click();
   await expect(page.getByRole("searchbox", { name: t.search.label })).toHaveValue("");
-  await expect(companies()).toHaveCount(4);
+  await expect(readCompanies()).toHaveCount(4);
 
   // A status filter and an order, both kept in the URL.
   const applied = page.getByRole("button", { name: `${t.status.applied} 2` });
   await applied.click();
   await expect(applied).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("link", { name: t.columns.company }).click();
-  const filteredAndOrdered = applicationsPath(ApplicationsView.Active, {
+  const filteredAndOrdered = buildApplicationsPath(ApplicationsView.Active, {
     ...defaultListQuery,
     statuses: ["applied"],
     sort: ApplicationSort.Company,
     direction: SortDirection.Ascending,
   });
   await expect(page).toHaveURL(isAt(filteredAndOrdered));
-  await expect(companies()).toHaveText(startingWith(["Acme", "Initech"]));
+  await expect(readCompanies()).toHaveText(toStartPatterns(["Acme", "Initech"]));
 
   await page.reload();
   await expect(applied).toHaveAttribute("aria-pressed", "true");
@@ -373,30 +377,30 @@ test("search, filters and order live in the URL and survive a reload", async ({ 
     "aria-sort",
     "ascending",
   );
-  await expect(companies()).toHaveText(startingWith(["Acme", "Initech"]));
+  await expect(readCompanies()).toHaveText(toStartPatterns(["Acme", "Initech"]));
   await expect(page.getByText(t.countFiltered(2, 4))).toBeVisible();
 
   // Clearing the filters keeps the order.
   await page.getByRole("link", { name: t.filters.clear }).click();
-  await expect(companies()).toHaveText(startingWith(["Acme", "Globex", "Hooli", "Initech"]));
+  await expect(readCompanies()).toHaveText(toStartPatterns(["Acme", "Globex", "Hooli", "Initech"]));
 
   // Several cities at once, each a parameter of its own.
   await page.getByRole("button", { name: t.filters.cities([]) }).click();
   await page.getByRole("menuitemcheckbox", { name: /^Berlin/ }).click();
   await page.getByRole("menuitemcheckbox", { name: /^Vienna/ }).click();
   await page.keyboard.press("Escape");
-  const twoCities = applicationsPath(ApplicationsView.Active, {
+  const twoCities = buildApplicationsPath(ApplicationsView.Active, {
     ...defaultListQuery,
     cities: ["Berlin", "Vienna"],
     sort: ApplicationSort.Company,
     direction: SortDirection.Ascending,
   });
   await expect(page).toHaveURL(isAt(twoCities));
-  await expect(companies()).toHaveText(startingWith(["Hooli", "Initech"]));
+  await expect(readCompanies()).toHaveText(toStartPatterns(["Hooli", "Initech"]));
 
   await page.reload();
   await expect(
     page.getByRole("button", { name: t.filters.cities(["Berlin", "Vienna"]) }),
   ).toBeVisible();
-  await expect(companies()).toHaveText(startingWith(["Hooli", "Initech"]));
+  await expect(readCompanies()).toHaveText(toStartPatterns(["Hooli", "Initech"]));
 });

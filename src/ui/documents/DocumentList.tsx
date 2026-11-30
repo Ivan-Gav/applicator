@@ -1,31 +1,25 @@
 import Link from "next/link";
 import type { DocumentUse } from "@/domain/application/model";
 import { DocumentSort } from "@/domain/document/list";
-import type {
-  Document,
-  DocumentDeleteFailure,
-  DocumentLanguage,
-  DocumentType,
-  DocumentUploadOutcome,
-} from "@/domain/document/model";
+import type { Document, DocumentLanguage, DocumentType } from "@/domain/document/model";
 import { FilterChip, type FilterToggle } from "@/ui/FilterChip";
 import { Button } from "@/ui/kit/button";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/ui/kit/table";
 import { ListSearch, type ListSearchQuery } from "@/ui/ListSearch";
 import { messages } from "@/ui/messages";
 import { SortableHead, type SortLink } from "@/ui/SortableHead";
+import { toDocumentRowData } from "./document-row-data";
 import { DocumentRow } from "./DocumentRow";
-import { documentRowData } from "./document-row-data";
-import { TypeSwatch } from "./TypeTag";
-import { type UploadDocument, UploadDocumentDialog } from "./UploadDocumentDialog";
+import type { DocumentActionHandlers } from "./DocumentRowActions";
+import { TypeSwatch } from "./TypeSwatch";
+import type { UploadDocument } from "./upload-document";
+import { UploadDocumentDialog } from "./UploadDocumentDialog";
+
+const t = messages.documents;
 
 /** The document actions, each taking the document it acts on first. */
-export type DocumentListActions = {
+export type DocumentListActions = DocumentActionHandlers & {
   upload: UploadDocument;
-  addVersion: (documentId: string, form: FormData) => Promise<DocumentUploadOutcome>;
-  rename: (documentId: string, title: string) => Promise<boolean>;
-  /** Resolves with why nothing was deleted, or null. */
-  delete: (documentId: string) => Promise<DocumentDeleteFailure | null>;
 };
 
 /** Search, filters and counts; absent while there is no document at all. */
@@ -42,7 +36,7 @@ export type DocumentListControls = {
   /** The documents the search and filters let through. */
   matching: number;
   /** Whether anything narrows the list. */
-  filtered: boolean;
+  isFiltered: boolean;
 };
 
 export type DocumentListProps = {
@@ -51,7 +45,7 @@ export type DocumentListProps = {
   controls: DocumentListControls | null;
   sorting: Record<DocumentSort, SortLink>;
   /** No document shown because the search and filters let none through. */
-  nothingMatches: boolean;
+  isFilteredToNothing: boolean;
   /** Where "Show more" leads; null once every matching document is shown. */
   showMoreHref: string | null;
   /** Where a version's file is saved from. */
@@ -67,13 +61,11 @@ export type DocumentListProps = {
   actions: DocumentListActions;
 };
 
-const t = messages.documents;
-
 export function DocumentList({
   documents,
   controls,
   sorting,
-  nothingMatches,
+  isFilteredToNothing,
   showMoreHref,
   fileHref,
   fileOpenHref,
@@ -82,41 +74,26 @@ export function DocumentList({
   timeZone,
   actions,
 }: DocumentListProps) {
-  const empty = nothingMatches ? t.nothingMatches : t.empty;
+  const emptyText = isFilteredToNothing ? t.nothingMatches : t.empty;
 
   return (
     <div className="flex flex-col gap-4.5">
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          {controls && (
-            <>
-              <div className="w-full max-w-115">
-                <ListSearch
-                  {...controls.search}
-                  label={t.search.label}
-                  placeholder={t.search.placeholder}
-                />
-              </div>
-              <p className="text-[13px] text-muted-foreground" aria-live="polite">
-                {controls.filtered
-                  ? t.countFiltered(controls.matching, controls.total)
-                  : t.count(controls.total)}
-              </p>
-            </>
-          )}
+          {controls !== null && <SearchAndCount {...controls} />}
           <div className="ml-auto">
             <UploadDocumentDialog upload={actions.upload} />
           </div>
         </div>
-        {controls && <Filters controls={controls} />}
+        {controls !== null && <DocumentFilters {...controls} />}
       </div>
 
       {documents.length === 0 ? (
         <section aria-labelledby="documents-empty-title" className="flex flex-col gap-3">
           <h2 id="documents-empty-title" className="text-lg font-medium">
-            {empty.title}
+            {emptyText.title}
           </h2>
-          <p className="max-w-prose text-muted-foreground">{empty.description}</p>
+          <p className="max-w-prose text-muted-foreground">{emptyText.description}</p>
         </section>
       ) : (
         <div className="overflow-hidden rounded-lg border bg-card">
@@ -154,21 +131,16 @@ export function DocumentList({
                 <DocumentRow
                   // Changes with a new version, which then starts out chosen.
                   key={`${document.id}:${document.versions[0]?.id}`}
-                  row={documentRowData(document, fileHref, fileOpenHref, uses, applicationHref)}
+                  row={toDocumentRowData(document, fileHref, fileOpenHref, uses, applicationHref)}
                   timeZone={timeZone}
-                  // Bound here: a client component receives server actions, not closures.
-                  actions={{
-                    addVersion: actions.addVersion.bind(null, document.id),
-                    rename: actions.rename.bind(null, document.id),
-                    delete: actions.delete.bind(null, document.id),
-                  }}
+                  actions={actions}
                 />
               ))}
             </TableBody>
           </Table>
         </div>
       )}
-      {showMoreHref && (
+      {showMoreHref !== null && (
         <Button asChild variant="outline" className="self-center">
           {/* Stays where it is: the new documents appear below the ones already read. */}
           <Link href={showMoreHref} scroll={false}>
@@ -180,24 +152,44 @@ export function DocumentList({
   );
 }
 
-function Filters({ controls }: { controls: DocumentListControls }) {
+type SearchAndCountProps = Pick<
+  DocumentListControls,
+  "search" | "total" | "matching" | "isFiltered"
+>;
+
+function SearchAndCount({ search, total, matching, isFiltered }: SearchAndCountProps) {
+  return (
+    <>
+      <div className="w-full max-w-115">
+        <ListSearch {...search} label={t.search.label} placeholder={t.search.placeholder} />
+      </div>
+      <p className="text-[13px] text-muted-foreground" aria-live="polite">
+        {isFiltered ? t.countFiltered(matching, total) : t.count(total)}
+      </p>
+    </>
+  );
+}
+
+type DocumentFiltersProps = Pick<DocumentListControls, "types" | "languages" | "clearHref">;
+
+function DocumentFilters({ types, languages, clearHref }: DocumentFiltersProps) {
   return (
     <div role="group" aria-label={t.filters.label} className="flex flex-wrap items-center gap-2">
-      {controls.types.map(({ type, ...toggle }) => (
+      {types.map(({ type, ...toggle }) => (
         <FilterChip key={type} {...toggle}>
           <TypeSwatch type={type} />
           {t.type[type]}
         </FilterChip>
       ))}
-      {controls.languages.length > 0 && <span aria-hidden className="mx-1 h-5 w-px bg-border" />}
-      {controls.languages.map(({ language, ...toggle }) => (
+      {languages.length > 0 && <span aria-hidden className="mx-1 h-5 w-px bg-border" />}
+      {languages.map(({ language, ...toggle }) => (
         <FilterChip key={language} {...toggle}>
           {t.language[language]}
         </FilterChip>
       ))}
-      {controls.clearHref && (
+      {clearHref !== null && (
         <Link
-          href={controls.clearHref}
+          href={clearHref}
           scroll={false}
           className="ml-1 text-[13px] text-muted-foreground underline underline-offset-4 hover:text-foreground"
         >

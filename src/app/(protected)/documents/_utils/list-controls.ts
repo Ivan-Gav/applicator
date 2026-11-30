@@ -1,10 +1,10 @@
-import { documentsPath, documentsSearchParam, routes } from "@/app/routes";
+import { buildDocumentsPath, documentsSearchParam, routes } from "@/app/routes";
 import {
   type DocumentListQuery,
   type DocumentListView,
   DocumentSort,
   defaultDocumentListQuery,
-  firstDocumentDirection,
+  getFirstDocumentDirection,
   isDocumentListFiltered,
 } from "@/domain/document/list";
 import { documentLanguages, documentTypes } from "@/domain/document/model";
@@ -17,14 +17,15 @@ import type { SortLink } from "@/ui/SortableHead";
  * Every link starts the list over at its first page. Null while there is no
  * document at all.
  */
-export function documentListControls(
+export function buildDocumentListControls(
   query: DocumentListQuery,
   list: DocumentListView,
 ): DocumentListControls | null {
   if (list.total === 0) {
     return null;
   }
-  const path = (changed: Partial<DocumentListQuery>) => documentsPath({ ...query, ...changed });
+  const buildPath = (changed: Partial<DocumentListQuery>) =>
+    buildDocumentsPath({ ...query, ...changed });
   // A value filtered on stays offered, so it can be switched off, even once no document holds it.
   const typeCounts = new Map(list.typeCounts.map(({ value, count }) => [value, count]));
   const languageCounts = new Map(list.languageCounts.map(({ value, count }) => [value, count]));
@@ -34,26 +35,26 @@ export function documentListControls(
       action: routes.documents,
       name: documentsSearchParam.search,
       value: query.search,
-      hiddenFields: [...new URLSearchParams(path({ search: "" }).split("?")[1])],
+      hiddenFields: [...new URLSearchParams(buildPath({ search: "" }).split("?")[1])],
     },
     types: documentTypes
       .filter((type) => typeCounts.has(type) || query.types.includes(type))
       .map((type) => ({
         type,
         count: typeCounts.get(type) ?? 0,
-        on: query.types.includes(type),
-        href: path({ types: toggled(documentTypes, query.types, type) }),
+        isOn: query.types.includes(type),
+        href: buildPath({ types: toggleValue(documentTypes, query.types, type) }),
       })),
     languages: documentLanguages
       .filter((language) => languageCounts.has(language) || query.languages.includes(language))
       .map((language) => ({
         language,
         count: languageCounts.get(language) ?? 0,
-        on: query.languages.includes(language),
-        href: path({ languages: toggled(documentLanguages, query.languages, language) }),
+        isOn: query.languages.includes(language),
+        href: buildPath({ languages: toggleValue(documentLanguages, query.languages, language) }),
       })),
     clearHref: isDocumentListFiltered(query)
-      ? path({
+      ? buildPath({
           search: defaultDocumentListQuery.search,
           types: defaultDocumentListQuery.types,
           languages: defaultDocumentListQuery.languages,
@@ -61,35 +62,37 @@ export function documentListControls(
       : null,
     total: list.total,
     matching: list.matching,
-    filtered: isDocumentListFiltered(query),
+    isFiltered: isDocumentListFiltered(query),
   };
 }
 
 /** Each sortable column's header link: the ordered column reverses, any other starts in its first direction. */
-export function documentSortLinks(query: DocumentListQuery): Record<DocumentSort, SortLink> {
-  const link = (sort: DocumentSort): SortLink => {
-    const ordered = query.sort === sort;
-    const direction = ordered ? reversed(query.direction) : firstDocumentDirection(sort);
+export function buildDocumentSortLinks(query: DocumentListQuery): Record<DocumentSort, SortLink> {
+  const buildSortLink = (sort: DocumentSort): SortLink => {
+    const isOrdered = query.sort === sort;
+    const direction = isOrdered
+      ? reverseDirection(query.direction)
+      : getFirstDocumentDirection(sort);
     return {
-      href: documentsPath({ ...query, sort, direction }),
-      direction: ordered ? query.direction : null,
+      href: buildDocumentsPath({ ...query, sort, direction }),
+      direction: isOrdered ? query.direction : null,
     };
   };
   return {
-    [DocumentSort.Title]: link(DocumentSort.Title),
-    [DocumentSort.Uploaded]: link(DocumentSort.Uploaded),
-    [DocumentSort.Type]: link(DocumentSort.Type),
-    [DocumentSort.Language]: link(DocumentSort.Language),
+    [DocumentSort.Title]: buildSortLink(DocumentSort.Title),
+    [DocumentSort.Uploaded]: buildSortLink(DocumentSort.Uploaded),
+    [DocumentSort.Type]: buildSortLink(DocumentSort.Type),
+    [DocumentSort.Language]: buildSortLink(DocumentSort.Language),
   };
 }
 
 // The chosen values with `value` switched, kept in list order.
-function toggled<T extends string>(all: readonly T[], chosen: readonly T[], value: T): T[] {
+function toggleValue<T extends string>(all: readonly T[], chosen: readonly T[], value: T): T[] {
   return all.filter((candidate) =>
     candidate === value ? !chosen.includes(value) : chosen.includes(candidate),
   );
 }
 
-function reversed(direction: SortDirection): SortDirection {
+function reverseDirection(direction: SortDirection): SortDirection {
   return direction === SortDirection.Ascending ? SortDirection.Descending : SortDirection.Ascending;
 }

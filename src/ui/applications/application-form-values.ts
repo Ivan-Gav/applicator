@@ -6,25 +6,25 @@ import {
   type SalaryRange,
 } from "@/domain/application/model";
 import type { CreateApplicationInput } from "@/domain/application/schema";
-import { startOfLocalDay } from "@/lib/date";
+import { getStartOfLocalDay } from "@/lib/date";
 
 const unknownRange: SalaryRange = { min: null, max: null };
 
 // Text inputs hold "" for an unknown value; the schema turns it back into null.
-const text = (value: string | null) => value ?? "";
+const toText = (value: string | null) => value ?? "";
 
-function contactValues(contact: Contact | null): CreateApplicationInput["contact"] {
+function toContactValues(contact: Contact | null): CreateApplicationInput["contact"] {
   return {
-    name: text(contact?.name ?? null),
-    role: text(contact?.role ?? null),
-    email: text(contact?.email ?? null),
-    phone: text(contact?.phone ?? null),
-    url: text(contact?.url ?? null),
+    name: toText(contact?.name ?? null),
+    role: toText(contact?.role ?? null),
+    email: toText(contact?.email ?? null),
+    phone: toText(contact?.phone ?? null),
+    url: toText(contact?.url ?? null),
   };
 }
 
 /** What the form starts with: blank for a new application, else its stored values. */
-export function applicationFormValues(application?: Application): CreateApplicationInput {
+export function toApplicationFormValues(application?: Application): CreateApplicationInput {
   if (!application) {
     return {
       companyName: "",
@@ -47,7 +47,7 @@ export function applicationFormValues(application?: Application): CreateApplicat
         currency: "EUR",
         period: defaultSalaryPeriod,
       },
-      contact: contactValues(null),
+      contact: toContactValues(null),
     };
   }
   return {
@@ -56,22 +56,22 @@ export function applicationFormValues(application?: Application): CreateApplicat
     seniority: application.seniority,
     status: application.status,
     appliedAt: application.appliedAt,
-    city: text(application.city),
-    country: text(application.country),
+    city: toText(application.city),
+    country: toText(application.country),
     workMode: application.workMode,
     channel: application.channel,
-    source: text(application.source),
-    sourceUrl: text(application.sourceUrl),
-    applicationUrl: text(application.applicationUrl),
-    notes: text(application.notes),
+    source: toText(application.source),
+    sourceUrl: toText(application.sourceUrl),
+    applicationUrl: toText(application.applicationUrl),
+    notes: toText(application.notes),
     salary: {
       advertised: application.salary.advertised,
       estimated: application.salary.estimated,
       asked: application.salary.asked,
-      currency: text(application.salary.currency),
+      currency: toText(application.salary.currency),
       period: application.salary.period,
     },
-    contact: contactValues(application.contact),
+    contact: toContactValues(application.contact),
   };
 }
 
@@ -99,11 +99,11 @@ export function hasSalary({
  * empty rather than at the default. A day applied starts in this runtime's
  * time zone, as one picked in the form does.
  */
-export function formValuesFromJson({
+export function jsonReadingToFormValues({
   values,
   rejected,
 }: ApplicationJsonReading): CreateApplicationInput {
-  const blank = applicationFormValues();
+  const blank = toApplicationFormValues();
   const { appliedAt, salary, contact, ...plain } = values;
   const filledSalary = { ...blank.salary, ...salary };
   if (rejected.some(({ field }) => field === "salary.currency")) {
@@ -112,7 +112,7 @@ export function formValuesFromJson({
   return {
     ...blank,
     ...plain,
-    appliedAt: appliedAt === undefined ? null : startOfLocalDay(appliedAt),
+    appliedAt: appliedAt === undefined ? null : getStartOfLocalDay(appliedAt),
     salary: filledSalary,
     contact: { ...blank.contact, ...contact },
   };

@@ -12,35 +12,35 @@ import {
 } from "@/domain/user/model";
 import {
   authenticate,
-  authorizationIdOf,
+  readAuthorizationId,
   decideAuthorization,
   lookUpAuthorization,
   saveUserTimeZone,
   signInWithPassword,
 } from "./auth";
 import {
-  authBasePath,
-  oauthAuthorizationIdParam,
+  AUTH_BASE_PATH,
+  OAUTH_AUTHORIZATION_ID_PARAM,
   supabaseErrorCode,
   userMetadataKey,
 } from "./auth.constants";
 import {
-  fakeAnonKey,
-  fakeSupabaseUrl,
-  issuedSession,
-  requestWith,
-  requestWithSession,
-  sessionCookie,
-  stored,
+  FAKE_ANON_KEY,
+  FAKE_SUPABASE_URL,
+  buildIssuedSession,
+  buildRequest,
+  buildRequestWithSession,
+  SESSION_COOKIE_NAME,
+  storedTokens,
   supabaseUser,
-  tokenEndpoint,
-  userEndpoint,
+  TOKEN_ENDPOINT,
+  USER_ENDPOINT,
 } from "./proxy-session.fixtures";
 
 vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 
 // The request's own cookie jar stands in for the one Next.js hands a route.
-function withCookiesOf(request: NextRequest) {
+function mockCookiesOf(request: NextRequest) {
   vi.mocked(cookies).mockResolvedValue(
     request.cookies as unknown as Awaited<ReturnType<typeof cookies>>,
   );
@@ -50,8 +50,8 @@ const server = setupServer();
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 beforeEach(() => {
-  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", fakeSupabaseUrl);
-  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", fakeAnonKey);
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", FAKE_SUPABASE_URL);
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", FAKE_ANON_KEY);
 });
 afterEach(() => {
   server.resetHandlers();
@@ -61,14 +61,14 @@ afterAll(() => server.close());
 
 describe("authenticate", () => {
   it("reports signed out without asking Supabase when there is no session", async () => {
-    withCookiesOf(requestWith());
+    mockCookiesOf(buildRequest());
 
     expect(await authenticate()).toEqual({ status: AuthenticationStatus.SignedOut });
   });
 
   it("returns the user Supabase vouches for", async () => {
-    server.use(http.get(userEndpoint, () => HttpResponse.json(supabaseUser)));
-    withCookiesOf(requestWithSession(3600));
+    server.use(http.get(USER_ENDPOINT, () => HttpResponse.json(supabaseUser)));
+    mockCookiesOf(buildRequestWithSession(3600));
 
     expect(await authenticate()).toEqual({
       status: AuthenticationStatus.SignedIn,
@@ -76,7 +76,7 @@ describe("authenticate", () => {
         id: supabaseUser.id,
         email: supabaseUser.email,
         createdAt: new Date(supabaseUser.created_at),
-        readOnly: false,
+        isReadOnly: false,
         timeZone: null,
       },
     });
@@ -84,18 +84,18 @@ describe("authenticate", () => {
 
   it("reports signed out when Supabase rejects the token", async () => {
     server.use(
-      http.get(userEndpoint, () =>
+      http.get(USER_ENDPOINT, () =>
         HttpResponse.json({ code: 403, error_code: supabaseErrorCode.badJwt }, { status: 403 }),
       ),
     );
-    withCookiesOf(requestWithSession(3600));
+    mockCookiesOf(buildRequestWithSession(3600));
 
     expect(await authenticate()).toEqual({ status: AuthenticationStatus.SignedOut });
   });
 
   it("reports unavailable, not signed out, when Supabase cannot be reached", async () => {
-    server.use(http.get(userEndpoint, () => HttpResponse.error()));
-    withCookiesOf(requestWithSession(3600));
+    server.use(http.get(USER_ENDPOINT, () => HttpResponse.error()));
+    mockCookiesOf(buildRequestWithSession(3600));
 
     expect(await authenticate()).toEqual({ status: AuthenticationStatus.Unavailable });
   });
@@ -108,38 +108,38 @@ describe("signInWithPassword", () => {
   it("stores the session Supabase issues", async () => {
     let sent: unknown;
     server.use(
-      http.post(tokenEndpoint, async ({ request }) => {
+      http.post(TOKEN_ENDPOINT, async ({ request }) => {
         sent = await request.json();
-        return HttpResponse.json({ ...issuedSession(), user: supabaseUser });
+        return HttpResponse.json({ ...buildIssuedSession(), user: supabaseUser });
       }),
     );
-    const request = requestWith();
-    withCookiesOf(request);
+    const request = buildRequest();
+    mockCookiesOf(request);
 
     expect(await signInWithPassword(email, password)).toBe(PasswordSignInStatus.SignedIn);
     expect(sent).toMatchObject({ email, password });
-    expect(request.cookies.get(sessionCookie)).toBeDefined();
+    expect(request.cookies.get(SESSION_COOKIE_NAME)).toBeDefined();
   });
 
   it("reports refused credentials, storing no session", async () => {
     server.use(
-      http.post(tokenEndpoint, () =>
+      http.post(TOKEN_ENDPOINT, () =>
         HttpResponse.json(
           { code: 400, error_code: supabaseErrorCode.invalidCredentials },
           { status: 400 },
         ),
       ),
     );
-    const request = requestWith();
-    withCookiesOf(request);
+    const request = buildRequest();
+    mockCookiesOf(request);
 
     expect(await signInWithPassword(email, password)).toBe(PasswordSignInStatus.Refused);
-    expect(request.cookies.get(sessionCookie)).toBeUndefined();
+    expect(request.cookies.get(SESSION_COOKIE_NAME)).toBeUndefined();
   });
 
   it("reports unavailable when Supabase cannot be reached", async () => {
-    server.use(http.post(tokenEndpoint, () => HttpResponse.error()));
-    withCookiesOf(requestWith());
+    server.use(http.post(TOKEN_ENDPOINT, () => HttpResponse.error()));
+    mockCookiesOf(buildRequest());
 
     expect(await signInWithPassword(email, password)).toBe(PasswordSignInStatus.Unavailable);
   });
@@ -149,38 +149,40 @@ describe("saveUserTimeZone", () => {
   it("writes the zone into the user's own metadata", async () => {
     let sent: unknown;
     server.use(
-      http.put(userEndpoint, async ({ request }) => {
+      http.put(USER_ENDPOINT, async ({ request }) => {
         sent = await request.json();
         return HttpResponse.json(supabaseUser);
       }),
     );
-    withCookiesOf(requestWithSession(3600));
+    mockCookiesOf(buildRequestWithSession(3600));
 
     expect(await saveUserTimeZone("Europe/Berlin")).toBe(true);
     expect(sent).toMatchObject({ data: { [userMetadataKey.timeZone]: "Europe/Berlin" } });
   });
 
   it("reports that nothing was saved when Supabase cannot be reached", async () => {
-    server.use(http.put(userEndpoint, () => HttpResponse.error()));
-    withCookiesOf(requestWithSession(3600));
+    server.use(http.put(USER_ENDPOINT, () => HttpResponse.error()));
+    mockCookiesOf(buildRequestWithSession(3600));
 
     expect(await saveUserTimeZone("Europe/Berlin")).toBe(false);
   });
 });
 
-describe("authorizationIdOf", () => {
+describe("readAuthorizationId", () => {
   it("reads the id Supabase sends the browser with", () => {
-    expect(authorizationIdOf({ [oauthAuthorizationIdParam]: "abc_DEF-123" })).toBe("abc_DEF-123");
+    expect(readAuthorizationId({ [OAUTH_AUTHORIZATION_ID_PARAM]: "abc_DEF-123" })).toBe(
+      "abc_DEF-123",
+    );
   });
 
   it.each([undefined, "", "../user", "a/b", ["one", "two"]])("refuses %j", (value) => {
-    expect(authorizationIdOf({ [oauthAuthorizationIdParam]: value })).toBeNull();
+    expect(readAuthorizationId({ [OAUTH_AUTHORIZATION_ID_PARAM]: value })).toBeNull();
   });
 });
 
 describe("the consent request", () => {
   const authorizationId = "auth-123";
-  const authorizationEndpoint = `${fakeSupabaseUrl}${authBasePath}/oauth/authorizations/${authorizationId}`;
+  const authorizationEndpoint = `${FAKE_SUPABASE_URL}${AUTH_BASE_PATH}/oauth/authorizations/${authorizationId}`;
   const consentEndpoint = `${authorizationEndpoint}/consent`;
   const clientRedirect = "https://claude.ai/api/mcp/auth_callback";
 
@@ -198,7 +200,7 @@ describe("the consent request", () => {
         });
       }),
     );
-    withCookiesOf(requestWithSession(3600));
+    mockCookiesOf(buildRequestWithSession(3600));
 
     expect(await lookUpAuthorization(authorizationId)).toEqual({
       status: AuthorizationLookupStatus.Pending,
@@ -209,7 +211,7 @@ describe("the consent request", () => {
         redirectUri: clientRedirect,
       },
     });
-    expect(token).toBe(`Bearer ${stored.accessToken}`);
+    expect(token).toBe(`Bearer ${storedTokens.accessToken}`);
   });
 
   it("goes straight on when the user has allowed the program before", async () => {
@@ -217,7 +219,7 @@ describe("the consent request", () => {
     server.use(
       http.get(authorizationEndpoint, () => HttpResponse.json({ redirect_url: redirectUrl })),
     );
-    withCookiesOf(requestWithSession(3600));
+    mockCookiesOf(buildRequestWithSession(3600));
 
     expect(await lookUpAuthorization(authorizationId)).toEqual({
       status: AuthorizationLookupStatus.Decided,
@@ -231,7 +233,7 @@ describe("the consent request", () => {
         HttpResponse.json({ code: 404, msg: "authorization not found" }, { status: 404 }),
       ),
     );
-    withCookiesOf(requestWithSession(3600));
+    mockCookiesOf(buildRequestWithSession(3600));
 
     expect(await lookUpAuthorization(authorizationId)).toEqual({
       status: AuthorizationLookupStatus.Unknown,
@@ -239,7 +241,7 @@ describe("the consent request", () => {
   });
 
   it("is unknown, without asking Supabase, for an id that cannot be one", async () => {
-    withCookiesOf(requestWithSession(3600));
+    mockCookiesOf(buildRequestWithSession(3600));
 
     expect(await lookUpAuthorization("../../admin")).toEqual({
       status: AuthorizationLookupStatus.Unknown,
@@ -248,7 +250,7 @@ describe("the consent request", () => {
 
   it("is unavailable when Supabase cannot be reached", async () => {
     server.use(http.get(authorizationEndpoint, () => HttpResponse.error()));
-    withCookiesOf(requestWithSession(3600));
+    mockCookiesOf(buildRequestWithSession(3600));
 
     expect(await lookUpAuthorization(authorizationId)).toEqual({
       status: AuthorizationLookupStatus.Unavailable,
@@ -267,7 +269,7 @@ describe("the consent request", () => {
         return HttpResponse.json({ redirect_url: redirectUrl });
       }),
     );
-    withCookiesOf(requestWithSession(3600));
+    mockCookiesOf(buildRequestWithSession(3600));
 
     expect(await decideAuthorization(authorizationId, decision)).toEqual({ ok: true, redirectUrl });
     expect(sent).toEqual({ action });
@@ -279,7 +281,7 @@ describe("the consent request", () => {
         HttpResponse.json({ code: 404, msg: "authorization not found" }, { status: 404 }),
       ),
     );
-    withCookiesOf(requestWithSession(3600));
+    mockCookiesOf(buildRequestWithSession(3600));
 
     expect(await decideAuthorization(authorizationId, ConsentDecision.Allow)).toEqual({
       ok: false,
@@ -289,7 +291,7 @@ describe("the consent request", () => {
 
   it("reports a decision Supabase could not be reached for", async () => {
     server.use(http.post(consentEndpoint, () => HttpResponse.error()));
-    withCookiesOf(requestWithSession(3600));
+    mockCookiesOf(buildRequestWithSession(3600));
 
     expect(await decideAuthorization(authorizationId, ConsentDecision.Deny)).toEqual({
       ok: false,

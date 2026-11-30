@@ -12,20 +12,20 @@ import {
   workModes,
 } from "@/domain/application/model";
 import type { ApplicationRepository } from "@/domain/application/repository";
-import { applicationsToCompany } from "@/domain/application/rules";
+import { findApplicationsToCompany } from "@/domain/application/rules";
 import {
   applicationIdSchema,
   createApplicationSchema,
-  invalidApplicationFields,
+  findInvalidApplicationFields,
 } from "@/domain/application/schema";
 import { DocumentSort, sortDocuments } from "@/domain/document/list";
 import { documentTypes } from "@/domain/document/model";
 import type { DocumentRepository } from "@/domain/document/repository";
-import { dayInZone } from "@/lib/calendar-day";
-import { startOfDayIn } from "@/lib/date";
+import { getDayInZone } from "@/lib/calendar-day";
+import { getStartOfDayIn } from "@/lib/date";
 import { SortDirection } from "@/lib/sort-direction";
 import packageJson from "../../../../../package.json" with { type: "json" };
-import { applicationRecord, documentRecord, fullApplicationRecord } from "./records";
+import { toApplicationRecord, toDocumentRecord, toFullApplicationRecord } from "./records";
 
 export const ToolName = {
   ListApplications: "list_applications",
@@ -51,20 +51,20 @@ export type TrackerServerOptions = {
   documents: DocumentRepository;
 };
 
-const quoted = (values: readonly string[]) => values.map((value) => `"${value}"`).join(", ");
+const quoteValues = (values: readonly string[]) => values.map((value) => `"${value}"`).join(", ");
 
 // The JSON format, field by field. Listed for the assistant only: what is
 // valid is decided by readApplicationObject() and createApplicationSchema.
 const formatFields = {
   companyName: "The employer's name, up to 200 characters. Required.",
   positionTitle: "The job title as advertised, up to 200 characters. Required.",
-  seniority: `One of ${quoted(seniorities)}.`,
-  status: `One of ${quoted(applicationStatuses)}; "draft" (not applied yet) when left out. "assignment" is a take-home task.`,
+  seniority: `One of ${quoteValues(seniorities)}.`,
+  status: `One of ${quoteValues(applicationStatuses)}; "draft" (not applied yet) when left out. "assignment" is a take-home task.`,
   appliedAt: 'The day the application was sent, as "YYYY-MM-DD". Leave out if not sent yet.',
   city: 'Any city name, e.g. "Munich".',
   country: 'Any country name, e.g. "Germany".',
-  workMode: `One of ${quoted(workModes)}.`,
-  channel: `How the application is sent: one of ${quoted(channels)}; "direct" when left out.`,
+  workMode: `One of ${quoteValues(workModes)}.`,
+  channel: `How the application is sent: one of ${quoteValues(channels)}; "direct" when left out.`,
   source: 'Where the vacancy was found, e.g. "LinkedIn".',
   sourceUrl: "The vacancy's web address, http:// or https://.",
   applicationUrl: "Where to apply, http:// or https://.",
@@ -73,7 +73,7 @@ const formatFields = {
     'An object: "advertised" (what the vacancy states), "estimated" and "asked" (what the ' +
     'application asks for) are ranges { "min": whole number, "max": whole number }, either ' +
     'end left out when unknown, min no higher than max; "currency" is a three-letter ISO 4217 ' +
-    `code, "EUR" when left out; "period" is one of ${quoted(salaryPeriods)}, "year" when left out.`,
+    `code, "EUR" when left out; "period" is one of ${quoteValues(salaryPeriods)}, "year" when left out.`,
   contact:
     'One person: an object with any of "name", "role", "email", "phone", "url" (http:// or https://), all strings.',
 } satisfies Record<keyof ApplicationJson, string>;
@@ -100,12 +100,12 @@ const instructions =
   `created in one shape; ${ToolName.CreateApplication} takes the "application" object the ` +
   "other tools return.";
 
-function json(value: unknown): CallToolResult {
+function toJsonResult(value: unknown): CallToolResult {
   return { content: [{ type: "text", text: JSON.stringify(value) }] };
 }
 
-function refused(value: unknown): CallToolResult {
-  return { ...json(value), isError: true };
+function toRefusedResult(value: unknown): CallToolResult {
+  return { ...toJsonResult(value), isError: true };
 }
 
 /** The tracker's tools, acting on `userId`'s data only; none changes or deletes anything stored. */
@@ -119,10 +119,10 @@ export function createTrackerServer({
     { name: packageJson.name, version: packageJson.version },
     { instructions },
   );
-  const day = dayInZone(timeZone);
-  const record = (application: Application) => applicationRecord(application, day);
+  const day = getDayInZone(timeZone);
+  const toRecord = (application: Application) => toApplicationRecord(application, day);
 
-  async function allApplications() {
+  async function listAllApplications() {
     const withHistory = await applications.listWithStatusHistory(userId);
     return withHistory.map(({ application }) => application);
   }
@@ -145,9 +145,9 @@ export function createTrackerServer({
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async ({ company }) => {
-      const all = await allApplications();
+      const all = await listAllApplications();
       const shown = company === undefined ? all : all.filter((one) => matchesCompany(one, company));
-      return json(shown.map(record));
+      return toJsonResult(shown.map(toRecord));
     },
   );
 
@@ -164,14 +164,16 @@ export function createTrackerServer({
     async ({ id }) => {
       const application = await applications.find(userId, id);
       if (!application) {
-        return refused({ error: `There is no application with the id ${id}.` });
+        return toRefusedResult({ error: `There is no application with the id ${id}.` });
       }
       const [history, attached, allDocuments] = await Promise.all([
-        applications.statusHistory(userId, id),
-        applications.attachedVersions(userId, id),
+        applications.listStatusHistory(userId, id),
+        applications.listAttachedVersions(userId, id),
         documents.list(userId),
       ]);
-      return json(fullApplicationRecord(application, history, attached, allDocuments, day));
+      return toJsonResult(
+        toFullApplicationRecord(application, history, attached, allDocuments, day),
+      );
     },
   );
 
@@ -181,15 +183,15 @@ export function createTrackerServer({
       title: "Documents",
       description:
         `Every document (CVs, cover letters, certificates, ...) with its versions, newest ` +
-        `first; the first version is the current one. Types: ${quoted(documentTypes)}. ` +
+        `first; the first version is the current one. Types: ${quoteValues(documentTypes)}. ` +
         "File contents are not returned.",
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async () => {
       const all = await documents.list(userId);
-      return json(
+      return toJsonResult(
         sortDocuments(all, DocumentSort.Type, SortDirection.Ascending).map((document) =>
-          documentRecord(document, day),
+          toDocumentRecord(document, day),
         ),
       );
     },
@@ -217,24 +219,28 @@ export function createTrackerServer({
       const { values, rejected, unknownKeys } = readApplicationObject(given);
       const parsed = createApplicationSchema.safeParse({
         ...values,
-        appliedAt: values.appliedAt === undefined ? null : startOfDayIn(values.appliedAt, timeZone),
+        appliedAt:
+          values.appliedAt === undefined ? null : getStartOfDayIn(values.appliedAt, timeZone),
       });
       if (!parsed.success || rejected.length > 0 || unknownKeys.length > 0) {
-        return refused({
+        return toRefusedResult({
           refusal: CreateRefusal.Invalid,
-          invalidFields: parsed.success ? [] : invalidApplicationFields(parsed.error),
+          invalidFields: parsed.success ? [] : findInvalidApplicationFields(parsed.error),
           rejectedValues: rejected,
           unknownKeys,
         });
       }
-      const existing = applicationsToCompany(await allApplications(), parsed.data.companyName);
+      const existing = findApplicationsToCompany(
+        await listAllApplications(),
+        parsed.data.companyName,
+      );
       if (existing.length > 0) {
-        return refused({
+        return toRefusedResult({
           refusal: CreateRefusal.Duplicate,
-          existing: existing.map(record),
+          existing: existing.map(toRecord),
         });
       }
-      return json(record(await applications.create(userId, parsed.data)));
+      return toJsonResult(toRecord(await applications.create(userId, parsed.data)));
     },
   );
 

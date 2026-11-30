@@ -2,7 +2,7 @@
  * The middle value; with an even count, the mean of the middle two rounded to
  * a whole number (halves up). `null` for no values.
  */
-export function roundedMedian(values: readonly number[]): number | null {
+export function calculateRoundedMedian(values: readonly number[]): number | null {
   if (values.length === 0) {
     return null;
   }

@@ -147,7 +147,7 @@ export type ApplicationRejection = { invalidFields: ApplicationField[] };
 const topLevelFields = new Set<PropertyKey>(Object.keys(createApplicationSchema.shape));
 const salaryParts = new Set<PropertyKey>(Object.keys(salarySchema.shape));
 
-function fieldOf([top, part]: readonly PropertyKey[]): ApplicationField | null {
+function toApplicationField([top, part]: readonly PropertyKey[]): ApplicationField | null {
   if (top === "salary" && salaryParts.has(part as PropertyKey)) {
     return `salary.${part as SalaryPart}`;
   }
@@ -155,7 +155,7 @@ function fieldOf([top, part]: readonly PropertyKey[]): ApplicationField | null {
 }
 
 /** The fields a failed parse of the create or update input complained about, each once. */
-export function invalidApplicationFields(error: z.ZodError): ApplicationField[] {
-  const fields = error.issues.map((issue) => fieldOf(issue.path));
+export function findInvalidApplicationFields(error: z.ZodError): ApplicationField[] {
+  const fields = error.issues.map((issue) => toApplicationField(issue.path));
   return [...new Set(fields)].filter((field) => field !== null);
 }

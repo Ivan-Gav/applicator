@@ -12,19 +12,24 @@ import type { CalendarDay } from "@/lib/calendar-day";
 import { cn } from "@/lib/utils";
 import { messages } from "@/ui/messages";
 import {
-  segmentedItemClass,
-  segmentedItemOffClass,
-  segmentedItemOnClass,
-  segmentedTrackClass,
+  SEGMENTED_ITEM_CLASS,
+  SEGMENTED_ITEM_OFF_CLASS,
+  SEGMENTED_ITEM_ON_CLASS,
+  SEGMENTED_TRACK_CLASS,
 } from "@/ui/segmented";
-import { dayLabel, dayTitle, monthLabel, monthTitle } from "./calendar-labels";
-import { xLabelEvery, yScale, yTicks } from "./chart-scale";
-import { DashboardCard, hintClass } from "./DashboardCard";
+import {
+  formatDayLabel,
+  formatDayTitle,
+  formatMonthLabel,
+  formatMonthTitle,
+} from "./calendar-labels";
+import { calculateXLabelInterval, calculateYScale, calculateYTicks } from "./chart-scale";
+import { DashboardCard, HINT_CLASS } from "./DashboardCard";
 
 const t = messages.dashboard.overTime;
 
 // How each line is drawn. The colours are the dashboard palette's.
-const seriesStyle: Record<ChartSeries, { color: string; dash?: string }> = {
+const styleBySeries: Record<ChartSeries, { color: string; dash?: string }> = {
   [ChartSeries.Sent]: { color: "var(--series-sent)" },
   [ChartSeries.Screening]: { color: "var(--series-screening)", dash: "6 4" },
   [ChartSeries.Assignments]: { color: "var(--series-assignments)", dash: "10 3 2 3" },
@@ -35,17 +40,29 @@ const seriesStyle: Record<ChartSeries, { color: string; dash?: string }> = {
 };
 
 // The drawing's own units; the SVG scales to the card's width.
-const width = 1100;
-const height = 280;
-const left = 40;
-const right = 12;
-const top = 14;
-const bottom = 30;
-const plotWidth = width - left - right;
-const plotHeight = height - top - bottom;
+const CHART_WIDTH = 1100;
+const CHART_HEIGHT = 280;
+const PLOT_LEFT = 40;
+const PLOT_RIGHT = 12;
+const PLOT_TOP = 14;
+const PLOT_BOTTOM = 30;
+const PLOT_WIDTH = CHART_WIDTH - PLOT_LEFT - PLOT_RIGHT;
+const PLOT_HEIGHT = CHART_HEIGHT - PLOT_TOP - PLOT_BOTTOM;
 
 // Past this many points, thinner lines and no dots.
-const densePoints = 60;
+const DENSE_POINT_COUNT = 60;
+
+function formatBucketLabel(bucket: CalendarDay, step: ChartStep): string {
+  return step === ChartStep.Month ? formatMonthLabel(bucket) : formatDayLabel(bucket);
+}
+
+function formatBucketTitle(bucket: CalendarDay, step: ChartStep): string {
+  return step === ChartStep.Month ? formatMonthTitle(bucket) : formatDayTitle(bucket);
+}
+
+function toPercent(value: number, whole: number): string {
+  return `${((value / whole) * 100).toFixed(2)}%`;
+}
 
 export type OverTimeCardProps = {
   overTime: OverTime;
@@ -63,12 +80,12 @@ export function OverTimeCard({
   onStepChange,
   onLinesChange,
 }: OverTimeCardProps) {
-  const { step, buckets } = overTime;
-  const shown = overTime.lines.filter(({ series }) => lines.includes(series));
+  const { step, buckets, lines: allLines } = overTime;
+  const shownLines = allLines.filter(({ series }) => lines.includes(series));
 
-  function toggle(series: ChartSeries) {
+  function handleSeriesToggle(series: ChartSeries) {
     onLinesChange(
-      overTime.lines
+      allLines
         .map((line) => line.series)
         .filter((candidate) => (candidate === series) !== lines.includes(candidate)),
     );
@@ -77,39 +94,14 @@ export function OverTimeCard({
   return (
     <DashboardCard
       title={t.title}
-      aside={
-        <div role="group" aria-label={t.steps.label} className={segmentedTrackClass}>
-          {chartSteps.map((candidate) => {
-            const offered = stepsOffered[candidate];
-            const on = candidate === step;
-            return (
-              <button
-                key={candidate}
-                type="button"
-                aria-pressed={on}
-                aria-disabled={!offered}
-                title={offered ? undefined : t.stepTooLong[candidate]}
-                onClick={() => offered && !on && onStepChange(candidate)}
-                className={cn(
-                  segmentedItemClass,
-                  "outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                  on ? segmentedItemOnClass : segmentedItemOffClass,
-                  !offered && "cursor-not-allowed opacity-45 hover:text-muted-foreground",
-                )}
-              >
-                {t.steps[candidate]}
-              </button>
-            );
-          })}
-        </div>
-      }
+      aside={<StepSwitch step={step} stepsOffered={stepsOffered} onStepChange={onStepChange} />}
     >
       <div
         role="group"
         aria-label={t.lines}
         className="flex flex-wrap items-center gap-x-5.5 gap-y-2"
       >
-        {overTime.lines.map(({ series, total }) => (
+        {allLines.map(({ series, total }) => (
           <label
             key={series}
             className="inline-flex cursor-pointer items-center gap-1.75 text-[13px]"
@@ -117,7 +109,7 @@ export function OverTimeCard({
             <input
               type="checkbox"
               checked={lines.includes(series)}
-              onChange={() => toggle(series)}
+              onChange={() => handleSeriesToggle(series)}
               className="size-3.75 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             />
             <LineSample series={series} />
@@ -126,12 +118,59 @@ export function OverTimeCard({
           </label>
         ))}
       </div>
-      <LineChart step={step} buckets={buckets} lines={shown} />
+      <LineChart step={step} buckets={buckets} lines={shownLines} />
     </DashboardCard>
   );
 }
 
-function LineSample({ series }: { series: ChartSeries }) {
+type StepSwitchProps = {
+  step: ChartStep;
+  stepsOffered: Record<ChartStep, boolean>;
+  onStepChange: (step: ChartStep) => void;
+};
+
+function StepSwitch({ step, stepsOffered, onStepChange }: StepSwitchProps) {
+  function handleStepClick(candidate: ChartStep) {
+    if (stepsOffered[candidate] && candidate !== step) {
+      onStepChange(candidate);
+    }
+  }
+
+  return (
+    <div role="group" aria-label={t.steps.label} className={SEGMENTED_TRACK_CLASS}>
+      {chartSteps.map((candidate) => {
+        const isOffered = stepsOffered[candidate];
+        const isOn = candidate === step;
+        return (
+          <button
+            key={candidate}
+            type="button"
+            aria-pressed={isOn}
+            aria-disabled={!isOffered}
+            title={isOffered ? undefined : t.stepTooLong[candidate]}
+            onClick={() => handleStepClick(candidate)}
+            className={cn(
+              SEGMENTED_ITEM_CLASS,
+              "outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              isOn ? SEGMENTED_ITEM_ON_CLASS : SEGMENTED_ITEM_OFF_CLASS,
+              !isOffered && "cursor-not-allowed opacity-45 hover:text-muted-foreground",
+            )}
+          >
+            {t.steps[candidate]}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+type LineSampleProps = {
+  series: ChartSeries;
+};
+
+function LineSample({ series }: LineSampleProps) {
+  const { color, dash } = styleBySeries[series];
+
   return (
     <svg aria-hidden focusable="false" width="18" height="6" className="shrink-0">
       <line
@@ -139,43 +178,43 @@ function LineSample({ series }: { series: ChartSeries }) {
         y1="3"
         x2="17"
         y2="3"
-        stroke={seriesStyle[series].color}
+        stroke={color}
         strokeWidth="2.5"
         strokeLinecap="round"
-        strokeDasharray={seriesStyle[series].dash}
+        strokeDasharray={dash}
       />
     </svg>
   );
 }
 
-function bucketLabel(bucket: CalendarDay, step: ChartStep): string {
-  return step === ChartStep.Month ? monthLabel(bucket) : dayLabel(bucket);
-}
-
-function bucketTitle(bucket: CalendarDay, step: ChartStep): string {
-  return step === ChartStep.Month ? monthTitle(bucket) : dayTitle(bucket);
-}
-
-const percent = (value: number, of: number) => `${((value / of) * 100).toFixed(2)}%`;
-
-function LineChart({
-  step,
-  buckets,
-  lines,
-}: {
+type LineChartProps = {
   step: ChartStep;
   buckets: readonly CalendarDay[];
   lines: readonly ChartLine[];
-}) {
-  const [hovered, setHovered] = useState<number | null>(null);
-  const count = buckets.length;
-  const scale = yScale(Math.max(0, ...lines.flatMap(({ values }) => values)));
-  const dense = count > densePoints;
-  const labelEvery = xLabelEvery(count);
-  const xAt = (index: number) =>
-    left + (count === 1 ? plotWidth / 2 : (plotWidth * (index + 0.5)) / count);
-  const yAt = (value: number) => top + plotHeight - (value / scale.top) * plotHeight;
-  const hoveredBucket = hovered === null ? undefined : buckets[hovered];
+};
+
+function LineChart({ step, buckets, lines }: LineChartProps) {
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const bucketCount = buckets.length;
+  const scale = calculateYScale(Math.max(0, ...lines.flatMap(({ values }) => values)));
+  const isDense = bucketCount > DENSE_POINT_COUNT;
+  const labelEvery = calculateXLabelInterval(bucketCount);
+  const hoveredBucket = hoveredIndex === null ? undefined : buckets[hoveredIndex];
+
+  function toX(index: number): number {
+    const offset = bucketCount === 1 ? PLOT_WIDTH / 2 : (PLOT_WIDTH * (index + 0.5)) / bucketCount;
+    return PLOT_LEFT + offset;
+  }
+
+  function toY(value: number): number {
+    return PLOT_TOP + PLOT_HEIGHT - (value / scale.top) * PLOT_HEIGHT;
+  }
+
+  function buildLinePath(values: readonly number[]): string {
+    return values
+      .map((value, index) => `${index === 0 ? "M" : "L"}${toX(index)} ${toY(value)}`)
+      .join(" ");
+  }
 
   return (
     <div className="grid grid-cols-[22px_minmax(0,1fr)] items-stretch gap-1">
@@ -187,7 +226,7 @@ function LineChart({
       <div className="flex flex-col gap-1.5">
         <div className="relative">
           <svg
-            viewBox={`0 0 ${width} ${height}`}
+            viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
             width="100%"
             role="img"
             aria-label={t.description(
@@ -195,15 +234,15 @@ function LineChart({
               lines.map(({ series, total }) => ({ label: t.series[series], total })),
             )}
             className="block overflow-visible"
-            onMouseLeave={() => setHovered(null)}
+            onMouseLeave={() => setHoveredIndex(null)}
           >
-            {yTicks(scale).map((tick) => (
+            {calculateYTicks(scale).map((tick) => (
               <line
                 key={tick}
-                x1={left}
-                x2={width - right}
-                y1={yAt(tick)}
-                y2={yAt(tick)}
+                x1={PLOT_LEFT}
+                x2={CHART_WIDTH - PLOT_RIGHT}
+                y1={toY(tick)}
+                y2={toY(tick)}
                 stroke="var(--border)"
                 strokeWidth="1"
               />
@@ -211,35 +250,33 @@ function LineChart({
             {buckets.map((bucket, index) => (
               <rect
                 key={bucket}
-                x={left + (plotWidth * index) / count}
-                y={top}
-                width={plotWidth / count}
-                height={plotHeight}
-                className={index === hovered ? "fill-accent" : "fill-transparent"}
-                onMouseEnter={() => setHovered(index)}
+                x={PLOT_LEFT + (PLOT_WIDTH * index) / bucketCount}
+                y={PLOT_TOP}
+                width={PLOT_WIDTH / bucketCount}
+                height={PLOT_HEIGHT}
+                className={index === hoveredIndex ? "fill-accent" : "fill-transparent"}
+                onMouseEnter={() => setHoveredIndex(index)}
               />
             ))}
             {lines.map(({ series, values }) => (
               <g key={series} pointerEvents="none">
                 <path
-                  d={values
-                    .map((value, index) => `${index === 0 ? "M" : "L"}${xAt(index)} ${yAt(value)}`)
-                    .join(" ")}
+                  d={buildLinePath(values)}
                   fill="none"
-                  stroke={seriesStyle[series].color}
-                  strokeWidth={dense ? 1.5 : 2.5}
+                  stroke={styleBySeries[series].color}
+                  strokeWidth={isDense ? 1.5 : 2.5}
                   strokeLinejoin="round"
                   strokeLinecap="round"
-                  strokeDasharray={seriesStyle[series].dash}
+                  strokeDasharray={styleBySeries[series].dash}
                 />
-                {!dense &&
+                {!isDense &&
                   values.map((value, index) => (
                     <circle
                       key={buckets[index]}
-                      cx={xAt(index)}
-                      cy={yAt(value)}
+                      cx={toX(index)}
+                      cy={toY(value)}
                       r="4"
-                      fill={seriesStyle[series].color}
+                      fill={styleBySeries[series].color}
                       stroke="var(--card)"
                       strokeWidth="2"
                     />
@@ -247,12 +284,15 @@ function LineChart({
               </g>
             ))}
           </svg>
-          {yTicks(scale).map((tick) => (
+          {calculateYTicks(scale).map((tick) => (
             <span
               key={tick}
               aria-hidden
               className="absolute -translate-y-1/2 font-mono text-[11px] leading-none text-muted-foreground"
-              style={{ right: percent(width - left + 8, width), top: percent(yAt(tick), height) }}
+              style={{
+                right: toPercent(CHART_WIDTH - PLOT_LEFT + 8, CHART_WIDTH),
+                top: toPercent(toY(tick), CHART_HEIGHT),
+              }}
             >
               {tick}
             </span>
@@ -265,32 +305,37 @@ function LineChart({
                   aria-hidden
                   className="absolute -translate-x-1/2 font-mono text-[11px] leading-none whitespace-nowrap text-muted-foreground"
                   style={{
-                    left: percent(xAt(index), width),
-                    top: percent(top + plotHeight + 10, height),
+                    left: toPercent(toX(index), CHART_WIDTH),
+                    top: toPercent(PLOT_TOP + PLOT_HEIGHT + 10, CHART_HEIGHT),
                   }}
                 >
-                  {bucketLabel(bucket, step)}
+                  {formatBucketLabel(bucket, step)}
                 </span>
               ),
           )}
-          {hovered !== null && hoveredBucket !== undefined && lines.length > 0 && (
+          {hoveredIndex !== null && hoveredBucket !== undefined && lines.length > 0 && (
             <div
               aria-hidden
               className="pointer-events-none absolute z-10 -translate-x-1/2 rounded-md border bg-popover px-2.5 py-1.5 text-xs whitespace-nowrap text-popover-foreground shadow-md"
-              style={{ left: percent(xAt(hovered), width), top: percent(top, height) }}
+              style={{
+                left: toPercent(toX(hoveredIndex), CHART_WIDTH),
+                top: toPercent(PLOT_TOP, CHART_HEIGHT),
+              }}
             >
-              <div className="mb-1 font-semibold">{bucketTitle(hoveredBucket, step)}</div>
+              <div className="mb-1 font-semibold">{formatBucketTitle(hoveredBucket, step)}</div>
               {lines.map(({ series, values }) => (
                 <div key={series} className="flex items-center gap-1.5">
                   <LineSample series={series} />
                   {t.series[series]}
-                  <span className="ml-auto pl-3 font-mono">{values[hovered]}</span>
+                  <span className="ml-auto pl-3 font-mono">{values[hoveredIndex]}</span>
                 </div>
               ))}
             </div>
           )}
           {lines.length === 0 && (
-            <p className={cn(hintClass, "absolute inset-x-0 top-[40%] text-center")}>{t.noLines}</p>
+            <p className={cn(HINT_CLASS, "absolute inset-x-0 top-[40%] text-center")}>
+              {t.noLines}
+            </p>
           )}
         </div>
         <span className="text-center text-xs font-semibold">{t.xAxis[step]}</span>
@@ -310,7 +355,7 @@ function LineChart({
         <tbody>
           {buckets.map((bucket, index) => (
             <tr key={bucket}>
-              <th scope="row">{bucketTitle(bucket, step)}</th>
+              <th scope="row">{formatBucketTitle(bucket, step)}</th>
               {lines.map(({ series, values }) => (
                 <td key={series}>{values[index]}</td>
               ))}

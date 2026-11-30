@@ -5,7 +5,7 @@ import { assertValidDataset } from "./rules";
 const march = new Date("2026-03-02T09:00:00.000Z");
 const april = new Date("2026-04-06T09:00:00.000Z");
 
-function cv(versions = 2): DatasetDocument {
+function buildCv(versions = 2): DatasetDocument {
   return {
     key: "cv",
     details: { type: "cv", title: "CV", language: "en" },
@@ -19,7 +19,7 @@ function cv(versions = 2): DatasetDocument {
   };
 }
 
-function application(overrides: Partial<DatasetApplication> = {}): DatasetApplication {
+function buildDatasetApplication(overrides: Partial<DatasetApplication> = {}): DatasetApplication {
   return {
     fields: { companyName: "Acme", positionTitle: "Engineer" },
     history: [
@@ -32,55 +32,63 @@ function application(overrides: Partial<DatasetApplication> = {}): DatasetApplic
   };
 }
 
-function dataset(overrides: Partial<Dataset> = {}): Dataset {
-  return { documents: [cv()], applications: [application()], ...overrides };
+function buildDataset(overrides: Partial<Dataset> = {}): Dataset {
+  return { documents: [buildCv()], applications: [buildDatasetApplication()], ...overrides };
 }
 
 describe("assertValidDataset", () => {
   it("accepts a dataset whose histories and attachments hold together", () => {
-    expect(() => assertValidDataset(dataset())).not.toThrow();
+    expect(() => assertValidDataset(buildDataset())).not.toThrow();
   });
 
   it("refuses two documents under one key", () => {
-    expect(() => assertValidDataset(dataset({ documents: [cv(), cv()] }))).toThrow(/key "cv"/);
-  });
-
-  it("refuses a document without a version", () => {
-    expect(() => assertValidDataset(dataset({ documents: [cv(0)], applications: [] }))).toThrow(
-      /no version/,
+    expect(() => assertValidDataset(buildDataset({ documents: [buildCv(), buildCv()] }))).toThrow(
+      /key "cv"/,
     );
   });
 
+  it("refuses a document without a version", () => {
+    expect(() =>
+      assertValidDataset(buildDataset({ documents: [buildCv(0)], applications: [] })),
+    ).toThrow(/no version/);
+  });
+
   it("refuses versions that are not oldest first", () => {
-    const document = cv();
+    const document = buildCv();
     const reversed = { ...document, versions: [...document.versions].reverse() };
 
-    expect(() => assertValidDataset(dataset({ documents: [reversed] }))).toThrow(/oldest first/);
+    expect(() => assertValidDataset(buildDataset({ documents: [reversed] }))).toThrow(
+      /oldest first/,
+    );
   });
 
   it("refuses an application without a status history", () => {
-    const empty = application({ history: [] });
+    const empty = buildDatasetApplication({ history: [] });
 
-    expect(() => assertValidDataset(dataset({ applications: [empty] }))).toThrow(
+    expect(() => assertValidDataset(buildDataset({ applications: [empty] }))).toThrow(
       /no status history/,
     );
   });
 
   it("refuses a status history that is not oldest first", () => {
-    const reversed = application({
+    const reversed = buildDatasetApplication({
       history: [
         { status: "rejected", at: april },
         { status: "applied", at: march },
       ],
     });
 
-    expect(() => assertValidDataset(dataset({ applications: [reversed] }))).toThrow(/oldest first/);
+    expect(() => assertValidDataset(buildDataset({ applications: [reversed] }))).toThrow(
+      /oldest first/,
+    );
   });
 
   it("refuses an application archived before it was recorded", () => {
-    const early = application({ archivedAt: new Date("2026-01-01T00:00:00.000Z") });
+    const early = buildDatasetApplication({ archivedAt: new Date("2026-01-01T00:00:00.000Z") });
 
-    expect(() => assertValidDataset(dataset({ applications: [early] }))).toThrow(/archived before/);
+    expect(() => assertValidDataset(buildDataset({ applications: [early] }))).toThrow(
+      /archived before/,
+    );
   });
 
   it.each([
@@ -88,21 +96,21 @@ describe("assertValidDataset", () => {
     ["a version past the last", { document: "cv", version: 2 }],
     ["a negative version", { document: "cv", version: -1 }],
   ])("refuses an attachment of %s", (_, attachment) => {
-    const attaching = application({ attachments: [attachment] });
+    const attaching = buildDatasetApplication({ attachments: [attachment] });
 
-    expect(() => assertValidDataset(dataset({ applications: [attaching] }))).toThrow(
+    expect(() => assertValidDataset(buildDataset({ applications: [attaching] }))).toThrow(
       /does not exist/,
     );
   });
 
   it("refuses a document attached twice to one application", () => {
-    const twice = application({
+    const twice = buildDatasetApplication({
       attachments: [
         { document: "cv", version: 0 },
         { document: "cv", version: 1 },
       ],
     });
 
-    expect(() => assertValidDataset(dataset({ applications: [twice] }))).toThrow(/twice/);
+    expect(() => assertValidDataset(buildDataset({ applications: [twice] }))).toThrow(/twice/);
   });
 });

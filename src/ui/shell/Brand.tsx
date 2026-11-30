@@ -10,17 +10,21 @@ export const BrandSize = {
 } as const;
 export type BrandSize = (typeof BrandSize)[keyof typeof BrandSize];
 
+export type BrandProps = {
+  size: BrandSize;
+};
+
 /** The alligator and the wordmark, in the logo colour. The caller supplies the element around them. */
-export function Brand({ size }: { size: BrandSize }) {
-  const hero = size === BrandSize.Hero;
+export function Brand({ size }: BrandProps) {
+  const isHero = size === BrandSize.Hero;
 
   return (
-    <span className={cn("flex items-center text-primary", hero ? "gap-2" : "gap-1.25")}>
-      <Logo className={hero ? "size-11.25" : "size-7.5"} />
+    <span className={cn("flex items-center text-primary", isHero ? "gap-2" : "gap-1.25")}>
+      <Logo className={isHero ? "size-11.25" : "size-7.5"} />
       <span
         className={cn(
           "font-wordmark font-bold italic",
-          hero ? "text-[32px]" : "sr-only text-[21px] sm:not-sr-only",
+          isHero ? "text-[32px]" : "sr-only text-[21px] sm:not-sr-only",
         )}
       >
         {messages.app.name}

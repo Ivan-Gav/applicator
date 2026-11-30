@@ -2,7 +2,12 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { authenticate } from "@/adapters/supabase/auth";
-import { requestedPathHeader, routes, signInPath, signInReasonHeader } from "@/app/routes";
+import {
+  REQUESTED_PATH_HEADER,
+  routes,
+  buildSignInPath,
+  SIGN_IN_REASON_HEADER,
+} from "@/app/routes";
 import {
   type Authentication,
   AuthenticationStatus,
@@ -25,11 +30,14 @@ const user: User = {
   id: "00000000-0000-4000-8000-000000000000",
   email: "ivan@example.test",
   createdAt: new Date("2026-09-01T08:30:00.000Z"),
-  readOnly: false,
+  isReadOnly: false,
   timeZone: null,
 };
 
-function given(authentication: Authentication, requestHeaders: Record<string, string> = {}) {
+function mockAuthentication(
+  authentication: Authentication,
+  requestHeaders: Record<string, string> = {},
+) {
   vi.mocked(authenticate).mockResolvedValue(authentication);
   vi.mocked(headers).mockResolvedValue(new Headers(requestHeaders));
 }
@@ -40,60 +48,71 @@ afterEach(() => {
 
 describe("requireUser", () => {
   it("returns the signed-in user", async () => {
-    given({ status: AuthenticationStatus.SignedIn, user });
+    mockAuthentication({ status: AuthenticationStatus.SignedIn, user });
 
     await expect(requireUser()).resolves.toEqual(user);
     expect(redirect).not.toHaveBeenCalled();
   });
 
   it("sends a signed-out visitor to sign-in, carrying the requested path", async () => {
-    given(
+    mockAuthentication(
       { status: AuthenticationStatus.SignedOut },
-      { [requestedPathHeader]: "/applications?status=offer" },
+      { [REQUESTED_PATH_HEADER]: "/applications?status=offer" },
     );
 
     await expect(requireUser()).rejects.toThrow("redirected");
-    expect(redirect).toHaveBeenCalledWith(signInPath({ redirectTo: "/applications?status=offer" }));
+    expect(redirect).toHaveBeenCalledWith(
+      buildSignInPath({ redirectTo: "/applications?status=offer" }),
+    );
   });
 
   it("sends a signed-out visitor to plain sign-in when the requested path is unknown", async () => {
-    given({ status: AuthenticationStatus.SignedOut });
+    mockAuthentication({ status: AuthenticationStatus.SignedOut });
 
     await expect(requireUser()).rejects.toThrow("redirected");
-    expect(redirect).toHaveBeenCalledWith(signInPath());
+    expect(redirect).toHaveBeenCalledWith(buildSignInPath());
   });
 
   it("drops a requested path that leads off-site", async () => {
-    given({ status: AuthenticationStatus.SignedOut }, { [requestedPathHeader]: "//evil.com" });
+    mockAuthentication(
+      { status: AuthenticationStatus.SignedOut },
+      { [REQUESTED_PATH_HEADER]: "//evil.com" },
+    );
 
     await expect(requireUser()).rejects.toThrow("redirected");
-    expect(redirect).toHaveBeenCalledWith(signInPath());
+    expect(redirect).toHaveBeenCalledWith(buildSignInPath());
   });
 
   it("says the session expired when the proxy found it so", async () => {
-    given(
+    mockAuthentication(
       { status: AuthenticationStatus.SignedOut },
       {
-        [signInReasonHeader]: SignInFailureReason.SessionExpired,
-        [requestedPathHeader]: routes.applications,
+        [SIGN_IN_REASON_HEADER]: SignInFailureReason.SessionExpired,
+        [REQUESTED_PATH_HEADER]: routes.applications,
       },
     );
 
     await expect(requireUser()).rejects.toThrow("redirected");
     expect(redirect).toHaveBeenCalledWith(
-      signInPath({ reason: SignInFailureReason.SessionExpired, redirectTo: routes.applications }),
+      buildSignInPath({
+        reason: SignInFailureReason.SessionExpired,
+        redirectTo: routes.applications,
+      }),
     );
   });
 
   it("ignores a reason it does not know", async () => {
-    given({ status: AuthenticationStatus.SignedOut }, { [signInReasonHeader]: "<script>" });
+    mockAuthentication(
+      { status: AuthenticationStatus.SignedOut },
+      { [SIGN_IN_REASON_HEADER]: "<script>" },
+    );
 
     await expect(requireUser()).rejects.toThrow("redirected");
-    expect(redirect).toHaveBeenCalledWith(signInPath());
+    expect(redirect).toHaveBeenCalledWith(buildSignInPath());
   });
 
   it("does not treat an outage as signed out", async () => {
-    given({ status: AuthenticationStatus.Unavailable });
+    mockAuthentication({ status: AuthenticationStatus.Unavailable });
 
     const error: unknown = await requireUser().catch((thrown: unknown) => thrown);
 

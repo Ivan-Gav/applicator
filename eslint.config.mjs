@@ -6,6 +6,7 @@ import tseslint from "typescript-eslint";
 import testingLibrary from "eslint-plugin-testing-library";
 import vitest from "@vitest/eslint-plugin";
 import playwright from "eslint-plugin-playwright";
+import checkFile from "eslint-plugin-check-file";
 
 const supabaseOnlyInAdapters = {
   group: ["@supabase/*", "@supabase/**"],
@@ -48,6 +49,66 @@ const uiMustNotDependOnApp = {
     "UI components must not depend on routing or server actions. " +
     "Take routes and actions as props from the page in src/app/ instead.",
 };
+
+// The guidelines in docs/guidelines/; section numbers below refer to naming.md.
+const BOOLEAN_PREFIXES = ["is", "has", "can", "should", "was", "did", "will"];
+const HUNGARIAN_NOTATION = { regex: "^(str|num|arr|obj|bool|fn)[A-Z]", match: false };
+const NO_ASYNC_SUFFIX = { regex: "Async$", match: false };
+const PASCAL_CASE_FILE = "+([A-Z])*([a-zA-Z0-9])";
+const NEXT_JS_FILES = "@(page|layout|error|global-error|not-found|loading|template|default)";
+
+const namingConvention = [
+  // 2.1, 10: camelCase by default, no leading or trailing underscores
+  {
+    selector: "default",
+    format: ["camelCase"],
+    leadingUnderscore: "forbid",
+    trailingUnderscore: "forbid",
+  },
+  { selector: "import", format: ["camelCase", "PascalCase"] },
+
+  // 2.1, 11.2: PascalCase for components and `as const` objects of values
+  { selector: "variable", format: ["camelCase", "PascalCase"], custom: HUNGARIAN_NOTATION },
+  // 2.3: UPPER_CASE only at module level
+  {
+    selector: "variable",
+    modifiers: ["const", "global"],
+    format: ["camelCase", "PascalCase", "UPPER_CASE"],
+    custom: HUNGARIAN_NOTATION,
+  },
+
+  // 4.1; a destructured name is the one its source chose
+  { selector: "variable", types: ["boolean"], format: ["PascalCase"], prefix: BOOLEAN_PREFIXES },
+  { selector: "parameter", types: ["boolean"], format: ["PascalCase"], prefix: BOOLEAN_PREFIXES },
+  { selector: ["variable", "parameter"], modifiers: ["destructured"], format: null },
+
+  // 10: a leading underscore marks an unused parameter
+  { selector: "parameter", format: ["camelCase", "PascalCase"], leadingUnderscore: "allow" },
+
+  // 5, 11.5
+  { selector: "function", format: ["camelCase", "PascalCase"], custom: NO_ASYNC_SUFFIX },
+  { selector: ["method", "classMethod"], format: ["camelCase"], custom: NO_ASYNC_SUFFIX },
+
+  // 2.2, 7.2, 11.1, 11.6, 11.7
+  { selector: "typeLike", format: ["PascalCase"] },
+  {
+    selector: "interface",
+    format: ["PascalCase"],
+    custom: { regex: "^I[A-Z]|Interface$", match: false },
+  },
+  { selector: "typeAlias", format: ["PascalCase"], custom: { regex: "^T[A-Z]", match: false } },
+  { selector: "class", format: ["PascalCase"], custom: { regex: "Impl$", match: false } },
+  // 8
+  {
+    selector: "typeParameter",
+    format: ["PascalCase"],
+    custom: { regex: "^([A-Z]|T[A-Z][A-Za-z]+)$", match: true },
+  },
+
+  // 11.4: `as const` members and external payloads keep their own casing
+  { selector: "objectLiteralProperty", format: null },
+  { selector: ["property", "method"], modifiers: ["requiresQuotes"], format: null },
+];
 
 export default defineConfig([
   globalIgnores([
@@ -170,6 +231,96 @@ export default defineConfig([
   {
     ...playwright.configs["flat/recommended"],
     files: ["e2e/**"],
+  },
+
+  {
+    name: "guidelines/naming",
+    files: ["**/*.{ts,tsx,mts,cts}"],
+    rules: {
+      "@typescript-eslint/naming-convention": ["error", ...namingConvention],
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+      "@typescript-eslint/no-this-alias": "error",
+    },
+  },
+  {
+    // The plugin is registered by eslint-config-next.
+    name: "guidelines/react",
+    files: ["**/*.tsx"],
+    rules: {
+      "react/jsx-pascal-case": "error",
+      "react/hook-use-state": "error",
+      // The prefix is placed into a regular expression: the alternation also
+      // accepts a received `on…` prop passed on, and a state setter.
+      "react/jsx-handler-names": [
+        "error",
+        {
+          eventHandlerPrefix: "(handle|on|set)",
+          eventHandlerPropPrefix: "on",
+          checkLocalVariables: true,
+        },
+      ],
+    },
+  },
+  {
+    name: "guidelines/files",
+    files: ["src/**/*.{ts,tsx}", "e2e/**/*.ts", "scripts/**/*.{ts,mts}"],
+    plugins: { "check-file": checkFile },
+    rules: {
+      "check-file/filename-naming-convention": [
+        "error",
+        {
+          "**/*.{ts,mts}": "KEBAB_CASE",
+          "src/ui/kit/**/*.tsx": "KEBAB_CASE",
+          "src/ui/!(kit)/**/*.tsx": PASCAL_CASE_FILE,
+          "src/app/**/*.tsx": `@(${NEXT_JS_FILES}|${PASCAL_CASE_FILE})`,
+        },
+        { ignoreMiddleExtensions: true },
+      ],
+      "check-file/folder-naming-convention": [
+        "error",
+        {
+          "src/app/!(.well-known)/**/": "NEXT_JS_APP_ROUTER_CASE",
+          "src/!(app)/**/": "KEBAB_CASE",
+        },
+      ],
+    },
+  },
+  {
+    // Mocks are named `mock…` (naming.md 14.3), which this rule would call handlers.
+    name: "guidelines/react-in-tests",
+    files: ["**/*.test.tsx"],
+    rules: {
+      "react/jsx-handler-names": "off",
+    },
+  },
+  {
+    // Generated by the shadcn CLI; its props are shadcn's API.
+    name: "guidelines/not-for-shadcn",
+    files: ["src/ui/kit/**"],
+    rules: {
+      "@typescript-eslint/naming-convention": "off",
+      "react/jsx-handler-names": "off",
+      "react/hook-use-state": "off",
+    },
+  },
+  {
+    name: "guidelines/test-files",
+    files: ["src/**/*.{ts,tsx}", "scripts/**/*.ts"],
+    plugins: { vitest },
+    rules: {
+      "vitest/consistent-test-filename": ["error", { pattern: ".*\\.test\\.tsx?$" }],
+    },
+  },
+  {
+    name: "guidelines/tests",
+    files: ["**/*.test.{ts,tsx}"],
+    rules: {
+      "vitest/consistent-test-it": ["error", { fn: "it", withinDescribe: "it" }],
+      "vitest/valid-title": [
+        "error",
+        { mustNotMatch: { it: ["^should\\b", "Describe behavior in the present tense"] } },
+      ],
+    },
   },
 
   prettier,

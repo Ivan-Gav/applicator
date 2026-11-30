@@ -10,7 +10,7 @@ const user: User = {
   id: "00000000-0000-4000-8000-000000000000",
   email: "ivan@example.test",
   createdAt: new Date("2026-09-01T08:30:00.000Z"),
-  readOnly: false,
+  isReadOnly: false,
   timeZone: null,
 };
 
@@ -26,7 +26,7 @@ describe("requireWriter", () => {
   });
 
   it("refuses a read-only user with an error recognisable by its digest", async () => {
-    vi.mocked(requireUser).mockResolvedValue({ ...user, readOnly: true });
+    vi.mocked(requireUser).mockResolvedValue({ ...user, isReadOnly: true });
 
     const refusal = requireWriter();
 

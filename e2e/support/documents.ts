@@ -1,16 +1,16 @@
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext } from "@playwright/test";
 import { createServiceRoleClient } from "@/adapters/supabase/service-role.client";
-import { documentsBucket } from "@/adapters/supabase/storage.constants";
+import { DOCUMENTS_BUCKET } from "@/adapters/supabase/storage.constants";
 import { formatDetails } from "@/domain/document/format";
 import type { DocumentType } from "@/domain/document/model";
-import { signedInUserId } from "./applications";
+import { fetchSignedInUserId } from "./applications";
 
 /** The keys of every file stored for the user whose session `request` carries. */
-export async function storedFileKeys(request: APIRequestContext): Promise<string[]> {
-  const userId = await signedInUserId(request);
+export async function fetchStoredFileKeys(request: APIRequestContext): Promise<string[]> {
+  const userId = await fetchSignedInUserId(request);
   const { data, error } = await createServiceRoleClient()
-    .storage.from(documentsBucket)
+    .storage.from(DOCUMENTS_BUCKET)
     .list(userId, { limit: 1000 });
   if (error) {
     throw error;
@@ -23,7 +23,7 @@ export async function storedFileKeys(request: APIRequestContext): Promise<string
  * carries, first detaching them from the user's applications.
  */
 export async function removeDocuments(request: APIRequestContext): Promise<void> {
-  const userId = await signedInUserId(request);
+  const userId = await fetchSignedInUserId(request);
   const client = createServiceRoleClient();
   const detached = await client.from("application_document").delete().eq("user_id", userId);
   if (detached.error) {
@@ -33,9 +33,9 @@ export async function removeDocuments(request: APIRequestContext): Promise<void>
   if (error) {
     throw error;
   }
-  const keys = await storedFileKeys(request);
+  const keys = await fetchStoredFileKeys(request);
   if (keys.length > 0) {
-    const removed = await client.storage.from(documentsBucket).remove(keys);
+    const removed = await client.storage.from(DOCUMENTS_BUCKET).remove(keys);
     if (removed.error) {
       throw removed.error;
     }
@@ -51,7 +51,7 @@ export async function seedDocument(
   request: APIRequestContext,
   { title, type, versions }: { title: string; type: DocumentType; versions: number },
 ): Promise<string> {
-  const userId = await signedInUserId(request);
+  const userId = await fetchSignedInUserId(request);
   const client = createServiceRoleClient();
   const { data, error } = await client
     .from("document")

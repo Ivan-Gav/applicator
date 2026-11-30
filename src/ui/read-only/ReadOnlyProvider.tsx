@@ -25,7 +25,7 @@ type OpenExplanation = {
 function createOpenExplanation(): OpenExplanation {
   let openId: string | null = null;
   const listeners = new Set<() => void>();
-  const set = (next: string | null) => {
+  const setOpenId = (next: string | null) => {
     if (next === openId) return;
     openId = next;
     for (const listener of listeners) listener();
@@ -33,9 +33,9 @@ function createOpenExplanation(): OpenExplanation {
 
   return {
     isOpen: (id) => openId === id,
-    open: (id) => set(id),
+    open: (id) => setOpenId(id),
     close: (id) => {
-      if (openId === id) set(null);
+      if (openId === id) setOpenId(null);
     },
     subscribe: (onChange) => {
       listeners.add(onChange);
@@ -45,7 +45,7 @@ function createOpenExplanation(): OpenExplanation {
 }
 
 type ReadOnlyContextValue = {
-  readOnly: boolean;
+  isReadOnly: boolean;
   /** Where the popover's "View on GitHub" leads. */
   repositoryHref: string;
   openExplanation: OpenExplanation;
@@ -53,55 +53,57 @@ type ReadOnlyContextValue = {
 
 // Outside a provider nothing is read-only: every control writes as usual.
 const ReadOnlyContext = createContext<ReadOnlyContextValue>({
-  readOnly: false,
+  isReadOnly: false,
   repositoryHref: "",
   openExplanation: createOpenExplanation(),
 });
 
 export type ReadOnlyProviderProps = {
   /** Whether the signed-in user may change nothing. */
-  readOnly: boolean;
+  isReadOnly: boolean;
   repositoryHref: string;
   children: ReactNode;
 };
 
-export function ReadOnlyProvider({ readOnly, repositoryHref, children }: ReadOnlyProviderProps) {
+export function ReadOnlyProvider({ isReadOnly, repositoryHref, children }: ReadOnlyProviderProps) {
+  // Created once per provider and never replaced, so it has no setter.
+  // eslint-disable-next-line react/hook-use-state
   const [openExplanation] = useState(createOpenExplanation);
-  const value = useMemo(
-    () => ({ readOnly, repositoryHref, openExplanation }),
-    [readOnly, repositoryHref, openExplanation],
+  const contextValue = useMemo(
+    () => ({ isReadOnly, repositoryHref, openExplanation }),
+    [isReadOnly, repositoryHref, openExplanation],
   );
-  return <ReadOnlyContext value={value}>{children}</ReadOnlyContext>;
+  return <ReadOnlyContext value={contextValue}>{children}</ReadOnlyContext>;
 }
 
 /** One control's explanation of why it does not write. */
 export type ReadOnlyExplanationState = {
   /** Whether the user may change nothing; the control then explains instead of writing. */
-  readOnly: boolean;
-  open: boolean;
+  isReadOnly: boolean;
+  isOpen: boolean;
   show: () => void;
   hide: () => void;
   repositoryHref: string;
 };
 
-const closedOnServer = () => false;
+const getServerSnapshot = () => false;
 
 /**
- * For a control that writes: when `readOnly`, it calls `show()` instead, and
+ * For a control that writes: when `isReadOnly`, it calls `show()` instead, and
  * renders inside a ReadOnlyExplanation given this state.
  */
 export function useReadOnlyExplanation(): ReadOnlyExplanationState {
   const id = useId();
-  const { readOnly, repositoryHref, openExplanation } = useContext(ReadOnlyContext);
-  const isOpen = useSyncExternalStore(
+  const { isReadOnly, repositoryHref, openExplanation } = useContext(ReadOnlyContext);
+  const isOpenHere = useSyncExternalStore(
     openExplanation.subscribe,
     () => openExplanation.isOpen(id),
-    closedOnServer,
+    getServerSnapshot,
   );
 
   return {
-    readOnly,
-    open: readOnly && isOpen,
+    isReadOnly,
+    isOpen: isReadOnly && isOpenHere,
     show: () => openExplanation.open(id),
     // Only its own: closing one must not close another opened meanwhile.
     hide: () => openExplanation.close(id),
@@ -117,7 +119,7 @@ export function explainInstead(
   event: { preventDefault: () => void },
   explanation: ReadOnlyExplanationState,
 ): void {
-  if (explanation.readOnly) {
+  if (explanation.isReadOnly) {
     event.preventDefault();
     explanation.show();
   }

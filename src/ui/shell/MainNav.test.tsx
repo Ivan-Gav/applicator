@@ -9,7 +9,7 @@ const items = [{ href: "/list", label: "Applications" }];
 
 function renderAt(pathname: string) {
   vi.mocked(usePathname).mockReturnValue(pathname);
-  render(<MainNav items={items} />);
+  render(<MainNav links={items} />);
   return screen.getByRole("link", { name: "Applications" });
 }
 

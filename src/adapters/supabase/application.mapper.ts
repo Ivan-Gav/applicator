@@ -19,7 +19,7 @@ export type ApplicationInsertRow = TablesInsert<"application">;
 export type ApplicationUpdateRow = TablesUpdate<"application">;
 export type StatusEventRow = Tables<"status_event">;
 
-/** The column holding each field distinctValues() reads. */
+/** The column holding each field listDistinctValues() reads. */
 export const distinctValueColumns = {
   companyName: "company_name",
   source: "source",
@@ -28,7 +28,7 @@ export const distinctValueColumns = {
 // The CHECK constraints keep these columns in range; a value outside it means
 // the schema and the domain have drifted apart. `column` is table-qualified
 // unless it is on application.
-function oneOf<T extends string>(allowed: readonly T[], value: string, column: string): T {
+function toOneOf<T extends string>(allowed: readonly T[], value: string, column: string): T {
   if (!(allowed as readonly string[]).includes(value)) {
     const qualified = column.includes(".") ? column : `application.${column}`;
     throw new Error(`${qualified} holds unknown value "${value}"`);
@@ -36,15 +36,15 @@ function oneOf<T extends string>(allowed: readonly T[], value: string, column: s
   return value as T;
 }
 
-function oneOfOrNull<T extends string>(
+function toOneOfOrNull<T extends string>(
   allowed: readonly T[],
   value: string | null,
   column: string,
 ): T | null {
-  return value === null ? null : oneOf(allowed, value, column);
+  return value === null ? null : toOneOf(allowed, value, column);
 }
 
-function dateOrNull(value: string | null): Date | null {
+function toDateOrNull(value: string | null): Date | null {
   return value === null ? null : new Date(value);
 }
 
@@ -53,24 +53,24 @@ export function toDomain(row: ApplicationRow): Application {
     id: row.id,
     companyName: row.company_name,
     positionTitle: row.position_title,
-    seniority: oneOfOrNull(seniorities, row.seniority, "seniority"),
+    seniority: toOneOfOrNull(seniorities, row.seniority, "seniority"),
     city: row.city,
     country: row.country,
-    workMode: oneOfOrNull(workModes, row.work_mode, "work_mode"),
-    channel: oneOf(channels, row.channel, "channel"),
+    workMode: toOneOfOrNull(workModes, row.work_mode, "work_mode"),
+    channel: toOneOf(channels, row.channel, "channel"),
     source: row.source,
     sourceUrl: row.source_url,
     applicationUrl: row.application_url,
-    status: oneOf(applicationStatuses, row.status, "status"),
+    status: toOneOf(applicationStatuses, row.status, "status"),
     statusChangedAt: new Date(row.status_changed_at),
-    appliedAt: dateOrNull(row.applied_at),
-    lastContactAt: dateOrNull(row.last_contact_at),
+    appliedAt: toDateOrNull(row.applied_at),
+    lastContactAt: toDateOrNull(row.last_contact_at),
     salary: {
       advertised: { min: row.salary_advertised_min, max: row.salary_advertised_max },
       estimated: { min: row.salary_estimated_min, max: row.salary_estimated_max },
       asked: { min: row.salary_asked_min, max: row.salary_asked_max },
       currency: row.salary_currency,
-      period: oneOf(salaryPeriods, row.salary_period, "salary_period"),
+      period: toOneOf(salaryPeriods, row.salary_period, "salary_period"),
     },
     contact: {
       name: row.contact_name,
@@ -80,7 +80,7 @@ export function toDomain(row: ApplicationRow): Application {
       url: row.contact_url,
     },
     notes: row.notes,
-    archivedAt: dateOrNull(row.archived_at),
+    archivedAt: toDateOrNull(row.archived_at),
   };
 }
 
@@ -152,7 +152,7 @@ export function toUpdateRow(patch: UpdateApplication): ApplicationUpdateRow {
   return Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined));
 }
 
-/** The columns statusTransition() changes. */
+/** The columns buildStatusTransition() changes. */
 export function toStatusTransitionRow(moved: Application): ApplicationUpdateRow {
   return {
     status: moved.status,
@@ -167,12 +167,14 @@ export type StatusEventFields = Pick<StatusEventRow, "status" | "occurred_at">;
 
 export function statusEventToDomain(row: StatusEventFields): StatusEvent {
   return {
-    status: oneOf(applicationStatuses, row.status, "status_event.status"),
+    status: toOneOf(applicationStatuses, row.status, "status_event.status"),
     occurredAt: new Date(row.occurred_at),
   };
 }
 
 export type ApplicationWithHistoryRow = ApplicationRow & {
+  // The embedded table's own name, as Supabase returns it.
+  // eslint-disable-next-line @typescript-eslint/naming-convention
   status_event: StatusEventFields[];
 };
 

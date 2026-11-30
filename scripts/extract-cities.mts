@@ -145,15 +145,15 @@ function unzip(zip: Buffer, fileName: string): Buffer {
   throw new Error(`${fileName} is not in the zip`);
 }
 
-function rows(text: string): string[][] {
+function readRows(text: string): string[][] {
   return text
     .split("\n")
     .filter((line) => line !== "" && !line.startsWith("#"))
     .map((line) => line.split("\t"));
 }
 
-function namesByCode(text: string): Record<string, string> {
-  return Object.fromEntries(rows(text).map(([key = "", name = ""]) => [key, name]));
+function buildNamesByCode(text: string): Record<string, string> {
+  return Object.fromEntries(readRows(text).map(([key = "", name = ""]) => [key, name]));
 }
 
 function isListed(featureCode: string, country: string, population: number): boolean {
@@ -167,7 +167,7 @@ function isListed(featureCode: string, country: string, population: number): boo
 }
 
 /** A country's own languages, from countryInfo.txt: "de-CH,fr-CH" gives de and fr. */
-function languagesOf(countryInfoLanguages: string): string[] {
+function readLanguages(countryInfoLanguages: string): string[] {
   return countryInfoLanguages
     .split(",")
     .map((language) => language.split("-")[0] ?? "")
@@ -181,7 +181,7 @@ function languagesOf(countryInfoLanguages: string): string[] {
  * dialects ("Nürnbarg" is Low German), and colloquial names. Historic ones
  * stay: GeoNames flags them unevenly, and some are still in use ("Алма-Ата").
  */
-function rankOf(row: readonly string[], ownLanguages: readonly string[]): number | null {
+function getRank(row: readonly string[], ownLanguages: readonly string[]): number | null {
   const [, , language = "", name = "", preferred, , colloquial] = row;
   if (colloquial === "1" || !writtenName.test(name)) {
     return null;
@@ -203,7 +203,7 @@ function rankOf(row: readonly string[], ownLanguages: readonly string[]): number
 }
 
 /** Alternate names, most useful first, each once, without the city's own name. */
-function alternateNamesOf(name: string, alternates: readonly AlternateName[]): string {
+function joinAlternateNames(name: string, alternates: readonly AlternateName[]): string {
   const seen = new Set([name.toLocaleLowerCase()]);
   const kept: string[] = [];
   for (const alternate of alternates.toSorted((a, b) => a.rank - b.rank)) {
@@ -217,7 +217,7 @@ function alternateNamesOf(name: string, alternates: readonly AlternateName[]): s
 }
 
 /** The alternate-names file of every country in scope, by country, a few downloads at a time. */
-async function alternateNameFiles(): Promise<Map<string, string>> {
+async function readAlternateNameFiles(): Promise<Map<string, string>> {
   const files = new Map<string, string>();
   const atOnce = 8;
   for (let start = 0; start < countries.length; start += atOnce) {
@@ -242,14 +242,14 @@ async function main() {
     download("countryInfo.txt"),
     download("admin1CodesASCII.txt"),
     download("admin2Codes.txt"),
-    alternateNameFiles(),
+    readAlternateNameFiles(),
   ]);
-  const countryInfoRows = rows(countryInfo.toString("utf8")).filter(([iso = ""]) =>
+  const countryInfoRows = readRows(countryInfo.toString("utf8")).filter(([iso = ""]) =>
     inScope.has(iso),
   );
 
   const listed = new Map<number, { row: string[]; alternates: AlternateName[] }>();
-  for (const row of rows(unzip(citiesZip, "cities500.txt").toString("utf8"))) {
+  for (const row of readRows(unzip(citiesZip, "cities500.txt").toString("utf8"))) {
     const [id, , , , , , featureClass, featureCode = "", country = ""] = row;
     const population = Number(row[14] ?? "0");
     if (
@@ -261,10 +261,12 @@ async function main() {
     }
   }
   for (const [country, file] of alternateFiles) {
-    const ownLanguages = languagesOf(countryInfoRows.find(([iso]) => iso === country)?.[15] ?? "");
-    for (const row of rows(file)) {
+    const ownLanguages = readLanguages(
+      countryInfoRows.find(([iso]) => iso === country)?.[15] ?? "",
+    );
+    for (const row of readRows(file)) {
       const city = listed.get(Number(row[1]));
-      const rank = city ? rankOf(row, ownLanguages) : null;
+      const rank = city ? getRank(row, ownLanguages) : null;
       if (city && rank !== null) {
         city.alternates.push({ name: row[3] ?? "", rank });
       }
@@ -281,7 +283,7 @@ async function main() {
       region,
       district,
       Number(population),
-      alternateNamesOf(name, alternates),
+      joinAlternateNames(name, alternates),
     ];
   });
   cities.sort((a, b) => a[2].localeCompare(b[2]) || a[1].localeCompare(b[1], "en") || a[0] - b[0]);
@@ -294,10 +296,14 @@ async function main() {
     cities.map(([, , country, region, district]) => `${country}.${region}.${district}`),
   );
   const regions = Object.fromEntries(
-    Object.entries(namesByCode(admin1.toString("utf8"))).filter(([key]) => usedRegions.has(key)),
+    Object.entries(buildNamesByCode(admin1.toString("utf8"))).filter(([key]) =>
+      usedRegions.has(key),
+    ),
   );
   const districts = Object.fromEntries(
-    Object.entries(namesByCode(admin2.toString("utf8"))).filter(([key]) => usedDistricts.has(key)),
+    Object.entries(buildNamesByCode(admin2.toString("utf8"))).filter(([key]) =>
+      usedDistricts.has(key),
+    ),
   );
 
   // One city per line, so that a refresh reads as a diff of the places it changed.

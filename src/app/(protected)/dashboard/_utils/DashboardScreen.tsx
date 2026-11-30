@@ -1,7 +1,12 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { ApplicationsView, applicationPath, applicationsPath, dashboardPath } from "@/app/routes";
+import {
+  ApplicationsView,
+  buildApplicationPath,
+  buildApplicationsPath,
+  buildDashboardPath,
+} from "@/app/routes";
 import {
   type DashboardApplication,
   type DashboardQuery,
@@ -11,7 +16,7 @@ import { defaultListQuery } from "@/domain/application/list";
 import { DashboardView } from "@/ui/dashboard/DashboardView";
 
 // The list showing what Waiting now counts.
-const waitingListHref = applicationsPath(ApplicationsView.Active, {
+const waitingListHref = buildApplicationsPath(ApplicationsView.Active, {
   ...defaultListQuery,
   statuses: openStatuses,
 });
@@ -37,17 +42,17 @@ export function DashboardScreen({
   timeZone,
 }: DashboardScreenProps) {
   const [query, setQuery] = useState(initialQuery);
-  const changeQuery = useCallback((next: DashboardQuery) => {
-    setQuery(next);
-    window.history.replaceState(null, "", dashboardPath(next));
+  const handleQueryChange = useCallback((nextQuery: DashboardQuery) => {
+    setQuery(nextQuery);
+    window.history.replaceState(null, "", buildDashboardPath(nextQuery));
   }, []);
 
   return (
     <DashboardView
       applications={applications}
       query={query}
-      onQueryChange={changeQuery}
-      applicationHref={applicationPath}
+      onQueryChange={handleQueryChange}
+      applicationHref={buildApplicationPath}
       waitingListHref={waitingListHref}
       now={now}
       timeZone={timeZone}

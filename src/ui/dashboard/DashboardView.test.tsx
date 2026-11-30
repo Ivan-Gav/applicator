@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   ChartSeries,
   ChartStep,
-  citiesListed,
+  LISTED_CITY_COUNT,
   type DashboardApplication,
   type DashboardQuery,
   DashboardRange,
@@ -16,11 +16,11 @@ import { DashboardView } from "./DashboardView";
 
 const t = messages.dashboard;
 const now = new Date("2026-11-10T12:00:00.000Z");
-const at = (day: string) => new Date(`${day}T09:00:00.000Z`);
+const toInstant = (day: string) => new Date(`${day}T09:00:00.000Z`);
 
 let nextId = 0;
 
-function sentOn(
+function buildSentApplication(
   day: string,
   status: ApplicationStatus = "applied",
   overrides: Partial<DashboardApplication> = {},
@@ -31,13 +31,13 @@ function sentOn(
     companyName: `Company ${nextId}`,
     positionTitle: "Engineer",
     status,
-    appliedAt: at(day),
+    appliedAt: toInstant(day),
     lastContactAt: null,
     archivedAt: null,
     source: null,
     city: null,
     country: null,
-    history: [{ status: "applied", occurredAt: at(day) }],
+    history: [{ status: "applied", occurredAt: toInstant(day) }],
     ...overrides,
   };
 }
@@ -46,46 +46,46 @@ function renderView(
   applications: readonly DashboardApplication[],
   query: Partial<DashboardQuery> = {},
 ) {
-  const onQueryChange = vi.fn();
+  const mockOnQueryChange = vi.fn();
   render(
     <DashboardView
       applications={applications}
       query={{ ...defaultDashboardQuery, ...query }}
-      onQueryChange={onQueryChange}
+      onQueryChange={mockOnQueryChange}
       applicationHref={(id) => `/applications/${id}`}
       waitingListHref="/applications?status=applied"
       now={now}
       timeZone="UTC"
     />,
   );
-  return { onQueryChange, user: userEvent.setup() };
+  return { onQueryChange: mockOnQueryChange, user: userEvent.setup() };
 }
 
-function card(title: string) {
+function getCard(title: string) {
   return screen.getByRole("region", { name: title });
 }
 
 describe("DashboardView", () => {
   it("shows the headline numbers of the period", () => {
     renderView([
-      sentOn("2026-10-01", "screening", {
+      buildSentApplication("2026-10-01", "screening", {
         history: [
-          { status: "applied", occurredAt: at("2026-10-01") },
-          { status: "screening", occurredAt: at("2026-10-04") },
+          { status: "applied", occurredAt: toInstant("2026-10-01") },
+          { status: "screening", occurredAt: toInstant("2026-10-04") },
         ],
       }),
-      sentOn("2026-10-20"),
-      sentOn("2026-10-21", "draft", { appliedAt: null }),
+      buildSentApplication("2026-10-20"),
+      buildSentApplication("2026-10-21", "draft", { appliedAt: null }),
     ]);
 
-    const summary = card(t.summary.title);
+    const summary = getCard(t.summary.title);
     expect(within(summary).getByText("3")).toBeVisible();
     expect(within(summary).getByText(t.summary.sentAndDrafts(2, 1))).toBeVisible();
     expect(within(summary).getByText("1 Oct 2026 – 10 Nov 2026")).toBeVisible();
     const statuses = within(summary).getByRole("list", { name: t.summary.statuses });
     expect(within(statuses).getAllByRole("listitem")).toHaveLength(8);
 
-    const first = card(t.firstResponse.title);
+    const first = getCard(t.firstResponse.title);
     expect(within(first).getByText("3")).toBeVisible();
     expect(within(first).getByText(t.firstResponse.answers(1))).toBeVisible();
   });
@@ -93,26 +93,28 @@ describe("DashboardView", () => {
   it("says when nothing was answered and nothing waits", () => {
     renderView([]);
 
-    expect(within(card(t.firstResponse.title)).getByText(t.firstResponse.none)).toBeVisible();
-    expect(within(card(t.waiting.title)).getByText(t.waiting.none)).toBeVisible();
+    expect(within(getCard(t.firstResponse.title)).getByText(t.firstResponse.none)).toBeVisible();
+    expect(within(getCard(t.waiting.title)).getByText(t.waiting.none)).toBeVisible();
   });
 
   it("shows no percentages while fewer than twenty were sent", () => {
-    renderView([sentOn("2026-10-01", "applied", { source: "LinkedIn" })]);
+    renderView([buildSentApplication("2026-10-01", "applied", { source: "LinkedIn" })]);
 
     expect(screen.queryByText(/%$/)).not.toBeInTheDocument();
   });
 
   it("shows percentages once twenty were sent", () => {
     renderView(
-      Array.from({ length: 20 }, () => sentOn("2026-10-01", "applied", { source: "LinkedIn" })),
+      Array.from({ length: 20 }, () =>
+        buildSentApplication("2026-10-01", "applied", { source: "LinkedIn" }),
+      ),
     );
 
-    expect(within(card(t.breakdown.bySource)).getByText("100%")).toBeVisible();
+    expect(within(getCard(t.breakdown.bySource)).getByText("100%")).toBeVisible();
   });
 
   it("names a step that does not fit the period and keeps it from being chosen", async () => {
-    const { onQueryChange, user } = renderView([sentOn("2026-10-01")], {
+    const { onQueryChange, user } = renderView([buildSentApplication("2026-10-01")], {
       range: DashboardRange.Custom,
       from: "2026-10-05",
       to: "2026-10-20",
@@ -133,7 +135,7 @@ describe("DashboardView", () => {
   });
 
   it("switches a line on or off, keeping the others", async () => {
-    const { onQueryChange, user } = renderView([sentOn("2026-10-01")]);
+    const { onQueryChange, user } = renderView([buildSentApplication("2026-10-01")]);
 
     await user.click(screen.getByRole("checkbox", { name: /^Offers/ }));
 
@@ -150,16 +152,16 @@ describe("DashboardView", () => {
   });
 
   it("describes the chart by its lines, and asks for one when none is chosen", () => {
-    renderView([sentOn("2026-10-01")], { lines: [ChartSeries.Sent] });
+    renderView([buildSentApplication("2026-10-01")], { lines: [ChartSeries.Sent] });
 
     expect(screen.getByRole("img", { name: "Events per week: Sent 1" })).toBeVisible();
 
-    renderView([sentOn("2026-10-01")], { lines: [] });
+    renderView([buildSentApplication("2026-10-01")], { lines: [] });
     expect(screen.getByText(t.overTime.noLines)).toBeVisible();
   });
 
   it("makes a typed day the start of a custom period", () => {
-    const { onQueryChange } = renderView([sentOn("2026-08-10")]);
+    const { onQueryChange } = renderView([buildSentApplication("2026-08-10")]);
     const from = screen.getByLabelText(t.period.from);
 
     expect(from).toHaveValue("2026-08-10");
@@ -177,10 +179,12 @@ describe("DashboardView", () => {
 
   it("links each waiting application, and the rest to the list", () => {
     const applications = Array.from({ length: 7 }, (_, index) =>
-      sentOn(`2026-10-0${index + 1}`, "applied", { companyName: `Waiting ${index + 1}` }),
+      buildSentApplication(`2026-10-0${index + 1}`, "applied", {
+        companyName: `Waiting ${index + 1}`,
+      }),
     );
     renderView(applications);
-    const waiting = card(t.waiting.title);
+    const waiting = getCard(t.waiting.title);
 
     expect(
       within(waiting).getByRole("link", {
@@ -195,26 +199,29 @@ describe("DashboardView", () => {
 
   it("reverses the waiting order", async () => {
     const { user } = renderView([
-      sentOn("2026-10-01", "applied", { companyName: "Older" }),
-      sentOn("2026-10-09", "applied", { companyName: "Newer" }),
+      buildSentApplication("2026-10-01", "applied", { companyName: "Older" }),
+      buildSentApplication("2026-10-09", "applied", { companyName: "Newer" }),
     ]);
-    const waiting = card(t.waiting.title);
-    const firstRow = () => within(waiting).getAllByRole("link")[0];
+    const waiting = getCard(t.waiting.title);
+    const getFirstRow = () => within(waiting).getAllByRole("link")[0];
 
-    expect(firstRow()).toHaveTextContent("Older");
+    expect(getFirstRow()).toHaveTextContent("Older");
     await user.click(within(waiting).getByRole("button", { name: t.waiting.sortLabel.asc }));
 
-    expect(firstRow()).toHaveTextContent("Newer");
+    expect(getFirstRow()).toHaveTextContent("Newer");
     expect(within(waiting).getByRole("button", { name: t.waiting.sortLabel.desc })).toBeVisible();
   });
 
   it("groups the cities past the first ten until asked to show all", async () => {
-    const cities = Array.from({ length: citiesListed + 3 }, (_, index) => `City ${index + 10}`);
+    const cities = Array.from(
+      { length: LISTED_CITY_COUNT + 3 },
+      (_, index) => `City ${index + 10}`,
+    );
     const { user } = renderView([
-      ...cities.map((city) => sentOn("2026-10-01", "applied", { city })),
-      sentOn("2026-10-01"),
+      ...cities.map((city) => buildSentApplication("2026-10-01", "applied", { city })),
+      buildSentApplication("2026-10-01"),
     ]);
-    const byCity = card(t.breakdown.byCity);
+    const byCity = getCard(t.breakdown.byCity);
 
     expect(within(byCity).getByText(t.breakdown.otherCities(3))).toBeVisible();
     expect(within(byCity).getByText(t.breakdown.notSpecified)).toBeVisible();
@@ -230,10 +237,12 @@ describe("DashboardView", () => {
   });
 
   it("counts archived applications once asked to", async () => {
-    const { onQueryChange, user } = renderView([sentOn("2026-10-01")]);
+    const { onQueryChange, user } = renderView([buildSentApplication("2026-10-01")]);
 
     await user.click(screen.getByRole("checkbox", { name: t.period.includeArchived }));
 
-    expect(onQueryChange).toHaveBeenCalledWith(expect.objectContaining({ includeArchived: true }));
+    expect(onQueryChange).toHaveBeenCalledWith(
+      expect.objectContaining({ shouldIncludeArchived: true }),
+    );
   });
 });

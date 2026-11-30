@@ -2,11 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { isTimeZone, timeZoneCookie } from "@/lib/time-zone";
+import { isTimeZone, TIME_ZONE_COOKIE } from "@/lib/time-zone";
 
-const oneYearInSeconds = 60 * 60 * 24 * 365;
+const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
 
-function currentCookie(name: string): string | null {
+function readCookie(name: string): string | null {
   const entry = document.cookie.split("; ").find((pair) => pair.startsWith(`${name}=`));
   return entry === undefined ? null : decodeURIComponent(entry.slice(name.length + 1));
 }
@@ -19,11 +19,11 @@ export function TimeZoneSync() {
   const router = useRouter();
 
   useEffect(() => {
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (!isTimeZone(zone) || currentCookie(timeZoneCookie) === zone) {
+    const browserTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!isTimeZone(browserTimeZone) || readCookie(TIME_ZONE_COOKIE) === browserTimeZone) {
       return;
     }
-    document.cookie = `${timeZoneCookie}=${encodeURIComponent(zone)}; path=/; max-age=${oneYearInSeconds}; samesite=lax`;
+    document.cookie = `${TIME_ZONE_COOKIE}=${encodeURIComponent(browserTimeZone)}; path=/; max-age=${COOKIE_MAX_AGE_SECONDS}; samesite=lax`;
     router.refresh();
   }, [router]);
 

@@ -20,10 +20,10 @@ const sessionUser = {
   id: "00000000-0000-4000-8000-00000000000a",
   email: "ivan@example.test",
   createdAt: new Date("2026-09-01T00:00:00.000Z"),
-  readOnly: false,
+  isReadOnly: false,
   timeZone: null,
 };
-const clientRedirect = "https://claude.ai/api/mcp/auth_callback?code=c&state=s";
+const CLIENT_REDIRECT = "https://claude.ai/api/mcp/auth_callback?code=c&state=s";
 
 beforeEach(() => {
   vi.mocked(requireWriter).mockResolvedValue(sessionUser);
@@ -37,11 +37,11 @@ describe("decideConsent", () => {
   it.each([ConsentDecision.Allow, ConsentDecision.Deny])(
     "records %s and sends the browser back to the program",
     async (decision) => {
-      vi.mocked(decideAuthorization).mockResolvedValue({ ok: true, redirectUrl: clientRedirect });
+      vi.mocked(decideAuthorization).mockResolvedValue({ ok: true, redirectUrl: CLIENT_REDIRECT });
 
       await expect(decideConsent("auth-123", decision)).rejects.toBeInstanceOf(Redirected);
       expect(decideAuthorization).toHaveBeenCalledWith("auth-123", decision);
-      expect(redirect).toHaveBeenCalledWith(clientRedirect);
+      expect(redirect).toHaveBeenCalledWith(CLIENT_REDIRECT);
     },
   );
 

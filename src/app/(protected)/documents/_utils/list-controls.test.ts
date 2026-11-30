@@ -1,46 +1,46 @@
 import { describe, expect, it } from "vitest";
-import { documentsPath, documentsSearchParam, routes } from "@/app/routes";
+import { buildDocumentsPath, documentsSearchParam, routes } from "@/app/routes";
 import {
   type DocumentListQuery,
   DocumentSort,
   defaultDocumentListQuery,
-  documentListView,
+  buildDocumentListView,
 } from "@/domain/document/list";
 import { SortDirection } from "@/lib/sort-direction";
-import { aDocument } from "@/test/document.fixture";
-import { documentListControls, documentSortLinks } from "./list-controls";
+import { buildDocument } from "@/test/document.fixture";
+import { buildDocumentListControls, buildDocumentSortLinks } from "./list-controls";
 
 const documents = [
-  aDocument({ id: "a", type: "cv", language: "en" }),
-  aDocument({ id: "b", type: "cv", language: "de" }),
-  aDocument({ id: "c", type: "diploma", language: null }),
+  buildDocument({ id: "a", type: "cv", language: "en" }),
+  buildDocument({ id: "b", type: "cv", language: "de" }),
+  buildDocument({ id: "c", type: "diploma", language: null }),
 ];
 
-function controls(query: DocumentListQuery) {
-  return documentListControls(query, documentListView(documents, query, 20));
+function buildControls(query: DocumentListQuery) {
+  return buildDocumentListControls(query, buildDocumentListView(documents, query, 20));
 }
 
-describe("documentListControls", () => {
+describe("buildDocumentListControls", () => {
   it("offers nothing while there is no document", () => {
     expect(
-      documentListControls(
+      buildDocumentListControls(
         defaultDocumentListQuery,
-        documentListView([], defaultDocumentListQuery, 20),
+        buildDocumentListView([], defaultDocumentListQuery, 20),
       ),
     ).toBeNull();
   });
 
   it("offers the types and languages the documents hold, counted, each switching itself", () => {
     const query = { ...defaultDocumentListQuery, types: ["cv"] as const };
-    const result = controls(query);
+    const result = buildControls(query);
 
     expect(result?.types).toEqual([
-      { type: "cv", count: 2, on: true, href: documentsPath(defaultDocumentListQuery) },
+      { type: "cv", count: 2, isOn: true, href: buildDocumentsPath(defaultDocumentListQuery) },
       {
         type: "diploma",
         count: 1,
-        on: false,
-        href: documentsPath({ ...query, types: ["cv", "diploma"] }),
+        isOn: false,
+        href: buildDocumentsPath({ ...query, types: ["cv", "diploma"] }),
       },
     ]);
     expect(result?.languages.map(({ language, count }) => [language, count])).toEqual([
@@ -50,9 +50,9 @@ describe("documentListControls", () => {
   });
 
   it("keeps a filter that is on offered though no document holds its value", () => {
-    const result = controls({ ...defaultDocumentListQuery, languages: ["ru"] });
+    const result = buildControls({ ...defaultDocumentListQuery, languages: ["ru"] });
 
-    expect(result?.languages.at(-1)).toMatchObject({ language: "ru", count: 0, on: true });
+    expect(result?.languages.at(-1)).toMatchObject({ language: "ru", count: 0, isOn: true });
   });
 
   it("clears search and filters but keeps the order, and searches keeping the rest", () => {
@@ -63,10 +63,14 @@ describe("documentListControls", () => {
       sort: DocumentSort.Type,
       direction: SortDirection.Ascending,
     };
-    const result = controls(query);
+    const result = buildControls(query);
 
     expect(result?.clearHref).toBe(
-      documentsPath({ ...defaultDocumentListQuery, sort: query.sort, direction: query.direction }),
+      buildDocumentsPath({
+        ...defaultDocumentListQuery,
+        sort: query.sort,
+        direction: query.direction,
+      }),
     );
     expect(result?.search).toMatchObject({
       action: routes.documents,
@@ -74,23 +78,23 @@ describe("documentListControls", () => {
       value: "cv",
     });
     expect(result?.search.hiddenFields).not.toContainEqual([documentsSearchParam.search, "cv"]);
-    expect(result).toMatchObject({ total: 3, matching: 2, filtered: true });
+    expect(result).toMatchObject({ total: 3, matching: 2, isFiltered: true });
   });
 });
 
-describe("documentSortLinks", () => {
+describe("buildDocumentSortLinks", () => {
   it("reverses the order it has, and starts any other in its first direction", () => {
     const query = { ...defaultDocumentListQuery, search: "cv" };
-    const links = documentSortLinks(query);
+    const links = buildDocumentSortLinks(query);
 
     expect(links[DocumentSort.Uploaded]).toEqual({
       direction: SortDirection.Descending,
-      href: documentsPath({ ...query, direction: SortDirection.Ascending }),
+      href: buildDocumentsPath({ ...query, direction: SortDirection.Ascending }),
     });
     for (const sort of [DocumentSort.Title, DocumentSort.Type, DocumentSort.Language]) {
       expect(links[sort]).toEqual({
         direction: null,
-        href: documentsPath({ ...query, sort, direction: SortDirection.Ascending }),
+        href: buildDocumentsPath({ ...query, sort, direction: SortDirection.Ascending }),
       });
     }
   });

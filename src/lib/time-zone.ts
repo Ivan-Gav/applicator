@@ -1,7 +1,7 @@
 // The browser reports its IANA time zone here; the server formats dates with it.
-export const timeZoneCookie = "tz";
+export const TIME_ZONE_COOKIE = "tz";
 
-export const fallbackTimeZone = "UTC";
+export const FALLBACK_TIME_ZONE = "UTC";
 
 export function isTimeZone(value: unknown): value is string {
   if (typeof value !== "string" || value === "") {
@@ -17,5 +17,5 @@ export function isTimeZone(value: unknown): value is string {
 
 /** The zone a cookie value names, or UTC when it names none. */
 export function resolveTimeZone(value: unknown): string {
-  return isTimeZone(value) ? value : fallbackTimeZone;
+  return isTimeZone(value) ? value : FALLBACK_TIME_ZONE;
 }

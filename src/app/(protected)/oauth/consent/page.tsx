@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { authorizationIdOf, lookUpAuthorization } from "@/adapters/supabase/auth";
+import { readAuthorizationId, lookUpAuthorization } from "@/adapters/supabase/auth";
 import { AuthUnavailableError } from "@/app/auth/_utils/auth-unavailable-error";
-import { currentUser } from "@/app/auth/_utils/current-user";
+import { getCurrentUser } from "@/app/auth/_utils/current-user";
 import { AuthorizationLookupStatus } from "@/domain/user/model";
 import { canWrite } from "@/domain/user/rules";
-import { ConsentForm, ConsentNotice } from "@/ui/auth/ConsentForm";
+import { ConsentForm } from "@/ui/auth/ConsentForm";
+import { ConsentNotice } from "@/ui/auth/ConsentNotice";
 import { messages } from "@/ui/messages";
 import { decideConsent } from "./actions";
 
@@ -20,16 +21,17 @@ export const metadata: Metadata = {
  * program, such as an assistant's MCP client, may act as them.
  */
 export default async function ConsentPage({ searchParams }: PageProps<"/oauth/consent">) {
-  const user = await currentUser();
+  const user = await getCurrentUser();
   // Only reachable while the layout is redirecting; that render is discarded.
   if (!user) {
     return null;
   }
+  const authorizationId = readAuthorizationId(await searchParams);
 
   return (
     <div className="flex flex-1 items-center justify-center p-8">
       {canWrite(user) ? (
-        await decision(authorizationIdOf(await searchParams))
+        <AuthorizationRequest authorizationId={authorizationId} />
       ) : (
         <ConsentNotice title={t.readOnly.title} description={t.readOnly.description} />
       )}
@@ -37,26 +39,36 @@ export default async function ConsentPage({ searchParams }: PageProps<"/oauth/co
   );
 }
 
-async function decision(authorizationId: string | null) {
-  const unknown = <ConsentNotice title={t.unknown.title} description={t.unknown.description} />;
+type AuthorizationRequestProps = {
+  authorizationId: string | null;
+};
+
+async function AuthorizationRequest({ authorizationId }: AuthorizationRequestProps) {
   if (authorizationId === null) {
-    return unknown;
+    return <UnknownAuthorizationNotice />;
   }
   const lookup = await lookUpAuthorization(authorizationId);
   switch (lookup.status) {
     case AuthorizationLookupStatus.Decided:
       return redirect(lookup.redirectUrl);
     case AuthorizationLookupStatus.Unknown:
-      return unknown;
+      return <UnknownAuthorizationNotice />;
     case AuthorizationLookupStatus.Unavailable:
       throw new AuthUnavailableError();
-    case AuthorizationLookupStatus.Pending:
+    case AuthorizationLookupStatus.Pending: {
+      const { id, clientName, redirectUri } = lookup.request;
       return (
         <ConsentForm
-          clientName={lookup.request.clientName}
-          redirectUri={lookup.request.redirectUri}
-          decide={decideConsent.bind(null, lookup.request.id)}
+          authorizationId={id}
+          clientName={clientName}
+          redirectUri={redirectUri}
+          decide={decideConsent}
         />
       );
+    }
   }
+}
+
+function UnknownAuthorizationNotice() {
+  return <ConsentNotice title={t.unknown.title} description={t.unknown.description} />;
 }

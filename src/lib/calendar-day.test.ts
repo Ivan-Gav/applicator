@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   addDays,
   addMonths,
-  dayInZone,
-  earlierDay,
-  firstOfMonth,
+  getDayInZone,
+  getEarlierDay,
+  getFirstOfMonth,
   isCalendarDay,
-  laterDay,
-  mondayOf,
+  getLaterDay,
+  getMondayOf,
 } from "./calendar-day";
 
 describe("isCalendarDay", () => {
@@ -34,21 +34,21 @@ describe("addDays", () => {
   });
 });
 
-describe("mondayOf", () => {
+describe("getMondayOf", () => {
   it("is the day itself on a Monday and the Monday before otherwise", () => {
-    expect(mondayOf("2026-11-09")).toBe("2026-11-09");
-    expect(mondayOf("2026-11-15")).toBe("2026-11-09");
+    expect(getMondayOf("2026-11-09")).toBe("2026-11-09");
+    expect(getMondayOf("2026-11-15")).toBe("2026-11-09");
   });
 
   it("reaches into the previous month and year", () => {
-    expect(mondayOf("2026-10-01")).toBe("2026-09-28");
-    expect(mondayOf("2027-01-01")).toBe("2026-12-28");
+    expect(getMondayOf("2026-10-01")).toBe("2026-09-28");
+    expect(getMondayOf("2027-01-01")).toBe("2026-12-28");
   });
 });
 
 describe("firstOfMonth and addMonths", () => {
   it("find the first of this and later months", () => {
-    expect(firstOfMonth("2026-11-30")).toBe("2026-11-01");
+    expect(getFirstOfMonth("2026-11-30")).toBe("2026-11-01");
     expect(addMonths("2026-01-31", 1)).toBe("2026-02-01");
     expect(addMonths("2026-12-15", 1)).toBe("2027-01-01");
   });
@@ -56,17 +56,17 @@ describe("firstOfMonth and addMonths", () => {
 
 describe("earlierDay and laterDay", () => {
   it("compare days in calendar order", () => {
-    expect(earlierDay("2026-10-01", "2026-09-30")).toBe("2026-09-30");
-    expect(laterDay("2026-10-01", "2026-09-30")).toBe("2026-10-01");
+    expect(getEarlierDay("2026-10-01", "2026-09-30")).toBe("2026-09-30");
+    expect(getLaterDay("2026-10-01", "2026-09-30")).toBe("2026-10-01");
   });
 });
 
-describe("dayInZone", () => {
+describe("getDayInZone", () => {
   it("is the day the instant falls on in the zone", () => {
     const instant = new Date("2026-08-31T22:30:00.000Z");
 
-    expect(dayInZone("UTC")(instant)).toBe("2026-08-31");
-    expect(dayInZone("Europe/Berlin")(instant)).toBe("2026-09-01");
-    expect(dayInZone("America/Los_Angeles")(instant)).toBe("2026-08-31");
+    expect(getDayInZone("UTC")(instant)).toBe("2026-08-31");
+    expect(getDayInZone("Europe/Berlin")(instant)).toBe("2026-09-01");
+    expect(getDayInZone("America/Los_Angeles")(instant)).toBe("2026-08-31");
   });
 });

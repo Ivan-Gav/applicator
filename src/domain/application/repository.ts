@@ -34,7 +34,7 @@ export interface ApplicationRepository {
 
   /**
    * Stores the status, `statusChangedAt`, `appliedAt` and `lastContactAt` of
-   * `moved`, a result of statusTransition(), only while the stored status is still
+   * `moved`, a result of buildStatusTransition(), only while the stored status is still
    * `from`. Returns whether it was stored.
    */
   recordStatusTransition(
@@ -50,10 +50,10 @@ export interface ApplicationRepository {
   delete(userId: string, id: string): Promise<void>;
 
   /** Every status the application has held, oldest first. */
-  statusHistory(userId: string, applicationId: string): Promise<StatusEvent[]>;
+  listStatusHistory(userId: string, applicationId: string): Promise<StatusEvent[]>;
 
   /** The versions attached to the application, in the order they are listed. */
-  attachedVersions(userId: string, applicationId: string): Promise<AttachedVersion[]>;
+  listAttachedVersions(userId: string, applicationId: string): Promise<AttachedVersion[]>;
 
   /**
    * Makes `versionIds`, in this order, the versions attached to the
@@ -74,5 +74,5 @@ export interface ApplicationRepository {
    * included, each once as stored, the most used first. Backs suggestions:
    * company and source are free text, not lookup tables.
    */
-  distinctValues(userId: string, field: DistinctValueField): Promise<string[]>;
+  listDistinctValues(userId: string, field: DistinctValueField): Promise<string[]>;
 }

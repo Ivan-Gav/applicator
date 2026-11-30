@@ -30,7 +30,7 @@ export type DocumentUseRow = {
   companyName: string;
   positionTitle: string;
   status: ApplicationStatus;
-  archived: boolean;
+  isArchived: boolean;
   /** The name of the version sent; null when the document has no versions to tell apart. */
   version: string | null;
 };
@@ -40,13 +40,14 @@ export type DocumentUseRow = {
  * storage keys and ids the row does not use stay on the server.
  */
 export type DocumentRowData = {
+  id: string;
   title: string;
   type: DocumentType;
   language: DocumentLanguage | null;
   /** Newest first, as the version select lists them. */
   versions: DocumentRowVersion[];
   /** Whether there are versions to tell apart; without, the row names no version. */
-  withVersions: boolean;
+  hasVersions: boolean;
   /** The applications holding the document, newest first; while any do, it cannot be deleted. */
   uses: DocumentUseRow[];
 };
@@ -54,7 +55,7 @@ export type DocumentRowData = {
 const t = messages.documents.versions;
 
 /** A version's label, or its place counting from the first upload, which is the original. */
-export function versionName(document: Document, version: DocumentVersion): string {
+export function formatVersionName(document: Document, version: DocumentVersion): string {
   if (version.label !== null) {
     return version.label;
   }
@@ -66,21 +67,22 @@ export function versionName(document: Document, version: DocumentVersion): strin
  * `uses` may hold other documents' uses, in the order to list them: newest
  * application first.
  */
-export function documentRowData(
+export function toDocumentRowData(
   document: Document,
   fileHref: (versionId: string) => string,
   fileOpenHref: (versionId: string) => string,
   uses: readonly DocumentUse[],
   applicationHref: (applicationId: string) => string,
 ): DocumentRowData {
-  const withVersions = hasVersions(document);
+  const hasVersionsToTellApart = hasVersions(document);
   return {
+    id: document.id,
     title: document.title,
     type: document.type,
     language: document.language,
     versions: document.versions.map((version) => ({
       id: version.id,
-      name: versionName(document, version),
+      name: formatVersionName(document, version),
       fileName: version.fileName,
       format: version.format,
       sizeBytes: version.sizeBytes,
@@ -88,7 +90,7 @@ export function documentRowData(
       open: fileOpenHref(version.id),
       download: fileHref(version.id),
     })),
-    withVersions,
+    hasVersions: hasVersionsToTellApart,
     uses: uses
       .filter((use) => use.documentId === document.id)
       .map(({ application, versionId }) => {
@@ -99,8 +101,8 @@ export function documentRowData(
           companyName: application.companyName,
           positionTitle: application.positionTitle,
           status: application.status,
-          archived: application.archivedAt !== null,
-          version: withVersions && version ? versionName(document, version) : null,
+          isArchived: application.archivedAt !== null,
+          version: hasVersionsToTellApart && version ? formatVersionName(document, version) : null,
         };
       }),
   };

@@ -4,7 +4,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { SessionState } from "@/domain/user/model";
 import { authCookieOptions } from "./client";
 import type { Database } from "./database.types";
-import { supabaseAnonKey, supabaseUrl } from "./env";
+import { getSupabaseAnonKey, getSupabaseUrl } from "./env";
 
 export type ProxySession = {
   state: SessionState;
@@ -19,7 +19,7 @@ export type ProxySession = {
 type CookiesToSet = Parameters<SetAllCookies>[0];
 type ResponseHeaders = Parameters<SetAllCookies>[1];
 
-function stateOf(hasSession: boolean, error: AuthError | null): SessionState {
+function toSessionState(hasSession: boolean, error: AuthError | null): SessionState {
   if (!error) {
     return hasSession ? SessionState.Active : SessionState.Missing;
   }
@@ -33,7 +33,7 @@ export async function resolveSession(request: NextRequest): Promise<ProxySession
   const cookiesToSet: CookiesToSet = [];
   const responseHeaders: ResponseHeaders = {};
 
-  const supabase = createServerClient<Database>(supabaseUrl(), supabaseAnonKey(), {
+  const supabase = createServerClient<Database>(getSupabaseUrl(), getSupabaseAnonKey(), {
     cookieOptions: authCookieOptions,
     cookies: {
       getAll() {
@@ -58,7 +58,7 @@ export async function resolveSession(request: NextRequest): Promise<ProxySession
   const { data, error } = await supabase.auth.getSession();
 
   return {
-    state: stateOf(data.session !== null, error),
+    state: toSessionState(data.session !== null, error),
     forward() {
       const response = NextResponse.next({ request });
       for (const { name, value, options } of cookiesToSet) {

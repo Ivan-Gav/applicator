@@ -1,7 +1,7 @@
 "use client";
 
 import { useTheme } from "next-themes";
-import { awaitingHydrationClass, useHydrated } from "@/ui/hooks/use-hydrated";
+import { AWAITING_HYDRATION_CLASS, useIsHydrated } from "@/ui/hooks/use-is-hydrated";
 import { IconTooltip } from "@/ui/IconTooltip";
 import { MoonIcon } from "@/ui/icons/MoonIcon";
 import { SunIcon } from "@/ui/icons/SunIcon";
@@ -20,21 +20,25 @@ const Theme = {
  */
 export function ThemeSwitch() {
   const { resolvedTheme, setTheme } = useTheme();
-  const hydrated = useHydrated();
-  const dark = hydrated && resolvedTheme === Theme.Dark;
+  const isHydrated = useIsHydrated();
+  const isDark = isHydrated && resolvedTheme === Theme.Dark;
+
+  function handleClick() {
+    setTheme(isDark ? Theme.Light : Theme.Dark);
+  }
 
   return (
     <IconTooltip label={messages.nav.darkTheme}>
       <button
         type="button"
         role="switch"
-        aria-checked={dark}
+        aria-checked={isDark}
         aria-label={messages.nav.darkTheme}
-        disabled={!hydrated}
-        onClick={() => setTheme(dark ? Theme.Light : Theme.Dark)}
+        disabled={!isHydrated}
+        onClick={handleClick}
         className={cn(
           "ml-1 inline-flex h-5.5 w-10 shrink-0 items-center rounded-full border-[1.5px] border-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-          !hydrated && awaitingHydrationClass,
+          !isHydrated && AWAITING_HYDRATION_CLASS,
         )}
       >
         <span className="flex size-3.75 translate-x-0.5 items-center justify-center rounded-full bg-foreground text-header transition-transform dark:translate-x-5">

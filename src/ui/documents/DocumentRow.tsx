@@ -1,20 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { formatDay, isoDay } from "@/lib/date";
 import { formatFileSize } from "@/lib/file-size";
 import { cn } from "@/lib/utils";
-import { TableCell, TableRow } from "@/ui/kit/table";
+import { FormattedDay } from "@/ui/FormattedDay";
 import { NativeSelect, NativeSelectOption } from "@/ui/kit/native-select";
+import { TableCell, TableRow } from "@/ui/kit/table";
 import { messages } from "@/ui/messages";
-import { aboveRowLinkClass, stretchedRowLinkClass } from "@/ui/row-link";
-import {
-  AddVersionDialog,
-  type DocumentActionHandlers,
-  DocumentRowActions,
-} from "./DocumentActions";
+import { ABOVE_ROW_LINK_CLASS, STRETCHED_ROW_LINK_CLASS } from "@/ui/row-link";
+import { AddVersionDialog } from "./AddVersionDialog";
 import type { DocumentRowData } from "./document-row-data";
+import { type DocumentActionHandlers, DocumentRowActions } from "./DocumentRowActions";
 import { TypeTag } from "./TypeTag";
+
+const t = messages.documents;
+const MUTED_CLASS = "block text-muted-foreground";
+// Holds its place in rows without versions, so the add-version buttons line up.
+const VERSION_SELECT_WIDTH_CLASS = "w-42.5";
 
 export type DocumentRowProps = {
   row: DocumentRowData;
@@ -23,22 +25,19 @@ export type DocumentRowProps = {
   actions: DocumentActionHandlers;
 };
 
-const t = messages.documents;
-const muted = "block text-muted-foreground";
-// Holds its place in rows without versions, so the add-version buttons line up.
-const versionSelectWidth = "w-42.5";
-
 /**
  * One document. The whole row opens the chosen version in a new tab; the
  * newest is chosen until another is picked, which only this view remembers.
  */
 export function DocumentRow({ row, timeZone, actions }: DocumentRowProps) {
-  const [newest] = row.versions;
-  const [chosenId, setChosenId] = useState(newest?.id);
-  const chosen = row.versions.find((version) => version.id === chosenId) ?? newest;
-  if (!chosen) {
+  const { id, title, type, language, versions, hasVersions, uses } = row;
+  const [newestVersion] = versions;
+  const [chosenId, setChosenId] = useState(newestVersion?.id);
+  const chosenVersion = versions.find((version) => version.id === chosenId) ?? newestVersion;
+  if (chosenVersion === undefined) {
     return null;
   }
+  const { name, fileName, format, sizeBytes, uploadedAt, open, download } = chosenVersion;
 
   return (
     <TableRow className="relative hover:bg-accent">
@@ -46,59 +45,58 @@ export function DocumentRow({ row, timeZone, actions }: DocumentRowProps) {
       <TableCell className="w-full max-w-0 min-w-65 whitespace-normal">
         {/* The one link of the row; its ::after covers the whole row. */}
         <a
-          href={chosen.open}
+          href={open}
           target="_blank"
           rel="noopener"
-          aria-label={t.open(row.title, row.withVersions ? chosen.name : null)}
-          className={stretchedRowLinkClass}
+          aria-label={t.open(title, hasVersions ? name : null)}
+          className={STRETCHED_ROW_LINK_CLASS}
         >
-          <span className="block text-sm font-semibold">{row.title}</span>
-          <span className={cn(muted, "truncate text-[13px]")}>{chosen.fileName}</span>
-          <span className={cn(muted, "text-xs")}>
-            {t.fileSummary(t.format[chosen.format], formatFileSize(chosen.sizeBytes))}
+          <span className="block text-sm font-semibold">{title}</span>
+          <span className={cn(MUTED_CLASS, "truncate text-[13px]")}>{fileName}</span>
+          <span className={cn(MUTED_CLASS, "text-xs")}>
+            {t.fileSummary(t.format[format], formatFileSize(sizeBytes))}
           </span>
         </a>
       </TableCell>
       <TableCell>
-        <TypeTag type={row.type} />
+        <TypeTag type={type} />
       </TableCell>
-      <TableCell>{row.language && t.language[row.language]}</TableCell>
+      <TableCell>{language === null ? null : t.language[language]}</TableCell>
       <TableCell>
-        <div className={cn(aboveRowLinkClass, "flex items-center gap-2")}>
-          {row.withVersions ? (
+        <div className={cn(ABOVE_ROW_LINK_CLASS, "flex items-center gap-2")}>
+          {hasVersions ? (
             <NativeSelect
-              aria-label={t.versions.select(row.title)}
-              value={chosen.id}
+              aria-label={t.versions.select(title)}
+              value={chosenVersion.id}
               onChange={(event) => setChosenId(event.target.value)}
               className={cn(
-                versionSelectWidth,
+                VERSION_SELECT_WIDTH_CLASS,
                 "[&>select]:h-7.5 [&>select]:font-mono [&>select]:text-[13px]",
               )}
             >
-              {row.versions.map((version) => (
+              {versions.map((version) => (
                 <NativeSelectOption key={version.id} value={version.id}>
                   {version.name}
                 </NativeSelectOption>
               ))}
             </NativeSelect>
           ) : (
-            <span aria-hidden className={versionSelectWidth} />
+            <span aria-hidden className={VERSION_SELECT_WIDTH_CLASS} />
           )}
-          <AddVersionDialog title={row.title} addVersion={actions.addVersion} />
+          <AddVersionDialog documentId={id} title={title} addVersion={actions.addVersion} />
         </div>
       </TableCell>
       <TableCell>
-        <time dateTime={isoDay(chosen.uploadedAt, timeZone)} className="font-mono text-[13px]">
-          {formatDay(chosen.uploadedAt, timeZone)}
-        </time>
+        <FormattedDay instant={uploadedAt} timeZone={timeZone} className="font-mono text-[13px]" />
       </TableCell>
       <TableCell>
-        <div className={aboveRowLinkClass}>
+        <div className={ABOVE_ROW_LINK_CLASS}>
           <DocumentRowActions
-            title={row.title}
-            downloadHref={chosen.download}
-            versionCount={row.withVersions ? row.versions.length : null}
-            uses={row.uses}
+            documentId={id}
+            title={title}
+            downloadHref={download}
+            versionCount={hasVersions ? versions.length : null}
+            uses={uses}
             actions={actions}
           />
         </div>

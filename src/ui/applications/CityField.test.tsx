@@ -11,7 +11,7 @@ import { CityField } from "./CityField";
 const t = messages.applications.form.city;
 const search = { action: "/api/cities", name: "q" };
 
-function aMatch(overrides: Partial<CityMatch> & Pick<CityMatch, "id" | "name">): CityMatch {
+function buildMatch(overrides: Partial<CityMatch> & Pick<CityMatch, "id" | "name">): CityMatch {
   return {
     country: "Germany",
     region: null,
@@ -21,11 +21,11 @@ function aMatch(overrides: Partial<CityMatch> & Pick<CityMatch, "id" | "name">):
   };
 }
 
-const munich = aMatch({ id: 1, name: "Munich", region: "Bavaria", matchedName: "München" });
-const muenster = aMatch({ id: 2, name: "Münster", region: "North Rhine-Westphalia" });
+const munich = buildMatch({ id: 1, name: "Munich", region: "Bavaria", matchedName: "München" });
+const muenster = buildMatch({ id: 2, name: "Münster", region: "North Rhine-Westphalia" });
 
 // Answers each search with the cities registered for it, and none for any other.
-function answering(bySearch: Record<string, CityMatch[]>) {
+function answerSearches(bySearch: Record<string, CityMatch[]>) {
   return http.get(`*${search.action}`, ({ request }) =>
     HttpResponse.json(bySearch[new URL(request.url).searchParams.get(search.name) ?? ""] ?? []),
   );
@@ -38,7 +38,7 @@ afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
 function renderField(initial = "") {
-  const onPick = vi.fn<(city: string, country: string) => void>();
+  const mockOnPick = vi.fn<(city: string, country: string) => void>();
   function Field() {
     const [value, setValue] = useState(initial);
     return (
@@ -51,19 +51,23 @@ function renderField(initial = "") {
           onChange={setValue}
           onPick={(city, country) => {
             setValue(city);
-            onPick(city, country);
+            mockOnPick(city, country);
           }}
         />
       </>
     );
   }
   render(<Field />);
-  return { onPick, input: screen.getByRole("combobox", { name: "City" }), user: userEvent.setup() };
+  return {
+    onPick: mockOnPick,
+    input: screen.getByRole("combobox", { name: "City" }),
+    user: userEvent.setup(),
+  };
 }
 
 describe("CityField", () => {
   it("suggests the cities found, with where they are, and takes the one picked with its country", async () => {
-    server.use(answering({ münchen: [munich] }));
+    server.use(answerSearches({ münchen: [munich] }));
     const { onPick, input, user } = renderField();
 
     await user.type(input, "münchen");
@@ -79,7 +83,7 @@ describe("CityField", () => {
   });
 
   it("picks with the arrow keys and Enter", async () => {
-    server.use(answering({ mu: [munich, muenster] }));
+    server.use(answerSearches({ mu: [munich, muenster] }));
     const { onPick, input, user } = renderField();
 
     await user.type(input, "mu");
@@ -91,7 +95,7 @@ describe("CityField", () => {
   });
 
   it("keeps any text typed, whether or not a suggestion is picked", async () => {
-    server.use(answering({}));
+    server.use(answerSearches({}));
     const { onPick, input, user } = renderField("Berlin");
 
     await user.clear(input);
@@ -103,7 +107,7 @@ describe("CityField", () => {
   });
 
   it("closes the suggestions on Escape and keeps the text", async () => {
-    server.use(answering({ mu: [munich] }));
+    server.use(answerSearches({ mu: [munich] }));
     const { input, user } = renderField();
 
     await user.type(input, "mu");

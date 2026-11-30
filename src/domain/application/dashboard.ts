@@ -2,14 +2,14 @@ import {
   addDays,
   addMonths,
   type CalendarDay,
-  dayInZone,
-  firstOfMonth,
-  laterDay,
-  earlierDay,
-  mondayOf,
+  getDayInZone,
+  getFirstOfMonth,
+  getLaterDay,
+  getEarlierDay,
+  getMondayOf,
 } from "@/lib/calendar-day";
-import { wholeDaysBetween } from "@/lib/date";
-import { roundedMedian } from "@/lib/median";
+import { countWholeDaysBetween } from "@/lib/date";
+import { calculateRoundedMedian } from "@/lib/median";
 import { normalizeForSearch } from "@/lib/normalize-for-search";
 import { SortDirection } from "@/lib/sort-direction";
 import { waitsLong } from "./list";
@@ -39,7 +39,7 @@ export type DashboardApplication = Pick<
   history: readonly StatusEvent[];
 };
 
-export function dashboardApplication({
+export function toDashboardApplication({
   application,
   history,
 }: ApplicationWithHistory): DashboardApplication {
@@ -129,10 +129,10 @@ export type DashboardQuery = {
   /** The custom period's days; for other ranges, ignored. */
   from: CalendarDay | null;
   to: CalendarDay | null;
-  /** The step asked for; {@link effectiveStep} says which one is shown. */
+  /** The step asked for; {@link chooseStep} says which one is shown. */
   step: ChartStep;
   lines: readonly ChartSeries[];
-  includeArchived: boolean;
+  shouldIncludeArchived: boolean;
 };
 
 export const defaultDashboardQuery: DashboardQuery = {
@@ -141,7 +141,7 @@ export const defaultDashboardQuery: DashboardQuery = {
   to: null,
   step: ChartStep.Week,
   lines: [ChartSeries.Sent, ChartSeries.Interviews, ChartSeries.Rejections],
-  includeArchived: false,
+  shouldIncludeArchived: false,
 };
 
 /** Statuses an employer moves an application to: any of them is an answer. Withdrawn is not. */
@@ -162,10 +162,10 @@ export const openStatuses: readonly ApplicationStatus[] = [
 ];
 
 /** Below this many applications sent in the period, no percentages are shown. */
-export const minimumForShares = 20;
+export const MIN_SENT_FOR_SHARES = 20;
 
 /** How many cities the city breakdown lists before grouping the rest. */
-export const citiesListed = 10;
+export const LISTED_CITY_COUNT = 10;
 
 /** Both days included. */
 export type Period = {
@@ -173,8 +173,8 @@ export type Period = {
   to: CalendarDay;
 };
 
-function counts(application: DashboardApplication, includeArchived: boolean): boolean {
-  return includeArchived || application.archivedAt === null;
+function isCounted(application: DashboardApplication, shouldIncludeArchived: boolean): boolean {
+  return shouldIncludeArchived || application.archivedAt === null;
 }
 
 /**
@@ -182,18 +182,18 @@ function counts(application: DashboardApplication, includeArchived: boolean): bo
  * an application was sent to today. A custom period is kept within all time
  * and put in order; a missing end takes all time's.
  */
-export function dashboardPeriod(
+export function calculateDashboardPeriod(
   applications: readonly DashboardApplication[],
   query: DashboardQuery,
   now: Date,
   timeZone: string,
 ): Period {
-  const dayOf = dayInZone(timeZone);
+  const dayOf = getDayInZone(timeZone);
   const today = dayOf(now);
   const sentDays = applications
-    .filter((application) => counts(application, query.includeArchived))
+    .filter((application) => isCounted(application, query.shouldIncludeArchived))
     .flatMap(({ appliedAt }) => (appliedAt ? [dayOf(appliedAt)] : []));
-  const firstSent = sentDays.reduce(earlierDay, today);
+  const firstSent = sentDays.reduce(getEarlierDay, today);
 
   switch (query.range) {
     case DashboardRange.All:
@@ -203,36 +203,37 @@ export function dashboardPeriod(
     case DashboardRange.Last90Days:
       return { from: addDays(today, -89), to: today };
     case DashboardRange.Custom: {
-      const within = (day: CalendarDay) => laterDay(firstSent, earlierDay(day, today));
-      const from = within(query.from ?? firstSent);
-      const to = within(query.to ?? today);
+      const clampToSentRange = (day: CalendarDay) =>
+        getLaterDay(firstSent, getEarlierDay(day, today));
+      const from = clampToSentRange(query.from ?? firstSent);
+      const to = clampToSentRange(query.to ?? today);
       return from <= to ? { from, to } : { from: to, to: from };
     }
   }
 }
 
-function inPeriod(day: CalendarDay, period: Period): boolean {
+function isInPeriod(day: CalendarDay, period: Period): boolean {
   return period.from <= day && day <= period.to;
 }
 
 /** The first move to a status the employer makes, from the status history. */
-export function firstResponse(history: readonly StatusEvent[]): StatusEvent | null {
+export function findFirstResponse(history: readonly StatusEvent[]): StatusEvent | null {
   return history.find(({ status }) => responseStatuses.includes(status)) ?? null;
 }
 
 /** Whole days from sending to the first response; `null` for one not sent or not answered. */
-export function daysToFirstResponse(
+export function countDaysToFirstResponse(
   application: Pick<DashboardApplication, "appliedAt" | "history">,
 ): number | null {
-  const response = firstResponse(application.history);
+  const response = findFirstResponse(application.history);
   if (application.appliedAt === null || response === null) {
     return null;
   }
-  return Math.max(0, wholeDaysBetween(application.appliedAt, response.occurredAt));
+  return Math.max(0, countWholeDaysBetween(application.appliedAt, response.occurredAt));
 }
 
 /** When each event a series counts happened; only a sent application has any. */
-export function seriesEvents(application: DashboardApplication, series: ChartSeries): Date[] {
+export function listSeriesEvents(application: DashboardApplication, series: ChartSeries): Date[] {
   if (application.appliedAt === null) {
     return [];
   }
@@ -246,18 +247,18 @@ export function seriesEvents(application: DashboardApplication, series: ChartSer
 }
 
 /** The first day of the bucket holding `day`; weeks start on Monday. */
-export function bucketOf(day: CalendarDay, step: ChartStep): CalendarDay {
+export function getBucketStart(day: CalendarDay, step: ChartStep): CalendarDay {
   switch (step) {
     case ChartStep.Day:
       return day;
     case ChartStep.Week:
-      return mondayOf(day);
+      return getMondayOf(day);
     case ChartStep.Month:
-      return firstOfMonth(day);
+      return getFirstOfMonth(day);
   }
 }
 
-function nextBucket(bucket: CalendarDay, step: ChartStep): CalendarDay {
+function getNextBucket(bucket: CalendarDay, step: ChartStep): CalendarDay {
   switch (step) {
     case ChartStep.Day:
       return addDays(bucket, 1);
@@ -269,12 +270,12 @@ function nextBucket(bucket: CalendarDay, step: ChartStep): CalendarDay {
 }
 
 /** The first day of every bucket the period touches, in order. */
-export function chartBuckets(period: Period, step: ChartStep): CalendarDay[] {
+export function buildChartBuckets(period: Period, step: ChartStep): CalendarDay[] {
   const buckets: CalendarDay[] = [];
   for (
-    let bucket = bucketOf(period.from, step);
+    let bucket = getBucketStart(period.from, step);
     bucket <= period.to;
-    bucket = nextBucket(bucket, step)
+    bucket = getNextBucket(bucket, step)
   ) {
     buckets.push(bucket);
   }
@@ -282,17 +283,17 @@ export function chartBuckets(period: Period, step: ChartStep): CalendarDay[] {
 }
 
 /** A step is offered unless the whole period fits in one of its buckets. */
-export function stepFits(period: Period, step: ChartStep): boolean {
-  return bucketOf(period.from, step) !== bucketOf(period.to, step);
+export function isStepOffered(period: Period, step: ChartStep): boolean {
+  return getBucketStart(period.from, step) !== getBucketStart(period.to, step);
 }
 
 /** The step asked for, or the first of week, day, month that fits; day for a single day. */
-export function effectiveStep(period: Period, asked: ChartStep): ChartStep {
-  if (stepFits(period, asked)) {
+export function chooseStep(period: Period, asked: ChartStep): ChartStep {
+  if (isStepOffered(period, asked)) {
     return asked;
   }
   return (
-    [ChartStep.Week, ChartStep.Day, ChartStep.Month].find((step) => stepFits(period, step)) ??
+    [ChartStep.Week, ChartStep.Day, ChartStep.Month].find((step) => isStepOffered(period, step)) ??
     ChartStep.Day
   );
 }
@@ -313,22 +314,22 @@ export type OverTime = {
 };
 
 /** Events counted by their own day in the period, whenever the application was sent. */
-export function overTime(
+export function buildOverTime(
   applications: readonly DashboardApplication[],
   period: Period,
   step: ChartStep,
   timeZone: string,
 ): OverTime {
-  const dayOf = dayInZone(timeZone);
-  const buckets = chartBuckets(period, step);
+  const dayOf = getDayInZone(timeZone);
+  const buckets = buildChartBuckets(period, step);
   const index = new Map(buckets.map((bucket, position) => [bucket, position]));
   const lines = chartSeries.map((series) => {
     const values = buckets.map(() => 0);
     for (const application of applications) {
-      for (const at of seriesEvents(application, series)) {
+      for (const at of listSeriesEvents(application, series)) {
         const day = dayOf(at);
-        const position = index.get(bucketOf(day, step));
-        if (inPeriod(day, period) && position !== undefined) {
+        const position = index.get(getBucketStart(day, step));
+        if (isInPeriod(day, period) && position !== undefined) {
           values[position] = (values[position] ?? 0) + 1;
         }
       }
@@ -339,8 +340,8 @@ export function overTime(
 }
 
 /** A percentage of the applications sent, or `null` when too few were sent to show one. */
-export function shareOf(count: number, sent: number): number | null {
-  return sent < minimumForShares ? null : Math.round((count * 100) / sent);
+export function calculateShare(count: number, sent: number): number | null {
+  return sent < MIN_SENT_FOR_SHARES ? null : Math.round((count * 100) / sent);
 }
 
 export type StatusTally = {
@@ -364,7 +365,7 @@ function isUnsentDraft(application: DashboardApplication): boolean {
   return application.status === "draft" && application.appliedAt === null;
 }
 
-export function summary(
+export function buildSummary(
   sent: readonly DashboardApplication[],
   drafts: readonly DashboardApplication[],
 ): Summary {
@@ -376,7 +377,7 @@ export function summary(
       const count = sent.filter((application) => application.status === status).length;
       return status === "draft"
         ? { status, count: count + drafts.length, share: null }
-        : { status, count, share: shareOf(count, sent.length) };
+        : { status, count, share: calculateShare(count, sent.length) };
     }),
   };
 }
@@ -387,12 +388,14 @@ export type FirstResponseSummary = {
   answers: number;
 };
 
-export function firstResponseSummary(sent: readonly DashboardApplication[]): FirstResponseSummary {
+export function summarizeFirstResponses(
+  sent: readonly DashboardApplication[],
+): FirstResponseSummary {
   const days = sent.flatMap((application) => {
-    const elapsed = daysToFirstResponse(application);
+    const elapsed = countDaysToFirstResponse(application);
     return elapsed === null ? [] : [elapsed];
   });
-  return { median: roundedMedian(days), answers: days.length };
+  return { median: calculateRoundedMedian(days), answers: days.length };
 }
 
 export type BreakdownRow = {
@@ -416,7 +419,10 @@ export type Breakdown = {
 export type BreakdownField = "source" | "country" | "city";
 
 /** How the applications sent split by one field. */
-export function breakdown(sent: readonly DashboardApplication[], field: BreakdownField): Breakdown {
+export function buildBreakdown(
+  sent: readonly DashboardApplication[],
+  field: BreakdownField,
+): Breakdown {
   const groups = new Map<string, { label: string; count: number }>();
   let blank = 0;
   for (const application of sent) {
@@ -429,20 +435,20 @@ export function breakdown(sent: readonly DashboardApplication[], field: Breakdow
     const group = groups.get(key) ?? { label: value, count: 0 };
     groups.set(key, { ...group, count: group.count + 1 });
   }
-  const row = (label: string, count: number) => ({
+  const buildRow = (label: string, count: number) => ({
     label,
     count,
-    share: shareOf(count, sent.length),
+    share: calculateShare(count, sent.length),
   });
   const rows = [...groups.values()]
     .sort(
       (a, b) =>
         b.count - a.count || a.label.localeCompare(b.label, undefined, { sensitivity: "base" }),
     )
-    .map(({ label, count }) => row(label, count));
+    .map(({ label, count }) => buildRow(label, count));
   return {
     rows,
-    notSpecified: blank > 0 ? row("", blank) : null,
+    notSpecified: blank > 0 ? buildRow("", blank) : null,
     distinct: rows.length,
     largest: Math.max(blank, ...rows.map(({ count }) => count), 0),
   };
@@ -458,7 +464,7 @@ export type CappedRows = {
  * The first `cap` rows and the rest summed. Grouping a single value would
  * hide it to save no space, so the rest is grouped only when it holds two or more.
  */
-export function cappedRows(breakdown: Breakdown, cap: number, sent: number): CappedRows {
+export function capRows(breakdown: Breakdown, cap: number, sent: number): CappedRows {
   if (breakdown.rows.length <= cap + 1) {
     return { shown: breakdown.rows, other: null };
   }
@@ -466,7 +472,7 @@ export function cappedRows(breakdown: Breakdown, cap: number, sent: number): Cap
   const count = rest.reduce((sum, row) => sum + row.count, 0);
   return {
     shown: breakdown.rows.slice(0, cap),
-    other: { values: rest.length, count, share: shareOf(count, sent) },
+    other: { values: rest.length, count, share: calculateShare(count, sent) },
   };
 }
 
@@ -481,7 +487,7 @@ export type Waiting = {
  * What waits on an answer now, whatever the period. Archived applications
  * are put away, so none of them waits, as on the applications list.
  */
-export function waitingNow(
+export function findWaitingNow(
   applications: readonly DashboardApplication[],
   now: Date,
   direction: SortDirection,
@@ -507,7 +513,7 @@ export type Dashboard = {
   /** Whether each step is offered for the period. */
   stepsOffered: Record<ChartStep, boolean>;
   /** Whether percentages are shown: enough applications were sent in the period. */
-  showsShares: boolean;
+  shouldShowShares: boolean;
   summary: Summary;
   firstResponse: FirstResponseSummary;
   overTime: OverTime;
@@ -521,34 +527,36 @@ export type Dashboard = {
  * response and the breakdowns count applications sent in the period; the
  * chart counts events by their own day; drafts count in the summary only.
  */
-export function dashboard(
+export function buildDashboard(
   applications: readonly DashboardApplication[],
   query: DashboardQuery,
   now: Date,
   timeZone: string,
 ): Dashboard {
-  const dayOf = dayInZone(timeZone);
-  const counted = applications.filter((application) => counts(application, query.includeArchived));
-  const period = dashboardPeriod(applications, query, now, timeZone);
-  const sent = counted.filter(
-    ({ appliedAt }) => appliedAt !== null && inPeriod(dayOf(appliedAt), period),
+  const dayOf = getDayInZone(timeZone);
+  const counted = applications.filter((application) =>
+    isCounted(application, query.shouldIncludeArchived),
   );
-  const step = effectiveStep(period, query.step);
+  const period = calculateDashboardPeriod(applications, query, now, timeZone);
+  const sent = counted.filter(
+    ({ appliedAt }) => appliedAt !== null && isInPeriod(dayOf(appliedAt), period),
+  );
+  const step = chooseStep(period, query.step);
 
   return {
     period,
     step,
     stepsOffered: {
-      [ChartStep.Day]: stepFits(period, ChartStep.Day),
-      [ChartStep.Week]: stepFits(period, ChartStep.Week),
-      [ChartStep.Month]: stepFits(period, ChartStep.Month),
+      [ChartStep.Day]: isStepOffered(period, ChartStep.Day),
+      [ChartStep.Week]: isStepOffered(period, ChartStep.Week),
+      [ChartStep.Month]: isStepOffered(period, ChartStep.Month),
     },
-    showsShares: sent.length >= minimumForShares,
-    summary: summary(sent, counted.filter(isUnsentDraft)),
-    firstResponse: firstResponseSummary(sent),
-    overTime: overTime(counted, period, step, timeZone),
-    bySource: breakdown(sent, "source"),
-    byCountry: breakdown(sent, "country"),
-    byCity: breakdown(sent, "city"),
+    shouldShowShares: sent.length >= MIN_SENT_FOR_SHARES,
+    summary: buildSummary(sent, counted.filter(isUnsentDraft)),
+    firstResponse: summarizeFirstResponses(sent),
+    overTime: buildOverTime(counted, period, step, timeZone),
+    bySource: buildBreakdown(sent, "source"),
+    byCountry: buildBreakdown(sent, "country"),
+    byCity: buildBreakdown(sent, "city"),
   };
 }

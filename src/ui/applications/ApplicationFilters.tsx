@@ -4,12 +4,12 @@ import Link from "next/link";
 import { ChevronDownIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
-import { longWaitDays } from "@/domain/application/list";
+import { LONG_WAIT_DAYS } from "@/domain/application/list";
 import type { ApplicationStatus } from "@/domain/application/model";
 import { cn } from "@/lib/utils";
 import { FilterChip, type FilterToggle } from "@/ui/FilterChip";
-import { filterChipClass, filterChipOffClass, filterChipOnClass } from "@/ui/filter-chip";
-import { awaitingHydrationClass, useHydrated } from "@/ui/hooks/use-hydrated";
+import { FILTER_CHIP_CLASS, FILTER_CHIP_OFF_CLASS, FILTER_CHIP_ON_CLASS } from "@/ui/filter-chip";
+import { AWAITING_HYDRATION_CLASS, useIsHydrated } from "@/ui/hooks/use-is-hydrated";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -48,25 +48,25 @@ export function ApplicationFilters({
 }: ApplicationFiltersProps) {
   return (
     <div role="group" aria-label={t.filters.label} className="flex flex-wrap items-center gap-2">
-      {statuses.map(({ status, count, on, href }) => (
-        <FilterChip key={status} on={on} href={href} count={count}>
+      {statuses.map(({ status, count, isOn, href }) => (
+        <FilterChip key={status} isOn={isOn} href={href} count={count}>
           <StatusSwatch status={status} />
           {t.status[status]}
         </FilterChip>
       ))}
-      {waitingLong && (
+      {waitingLong !== null && (
         <>
           <span aria-hidden className="mx-1 h-5 w-px bg-border" />
-          <FilterChip {...waitingLong}>{t.filters.waitingLong(longWaitDays)}</FilterChip>
+          <FilterChip {...waitingLong}>{t.filters.waitingLong(LONG_WAIT_DAYS)}</FilterChip>
         </>
       )}
-      {cities && (
+      {cities !== null && (
         <>
           <span aria-hidden className="mx-1 h-5 w-px bg-border" />
           <CityMenu cities={cities} />
         </>
       )}
-      {clearHref && (
+      {clearHref !== null && (
         <Link
           href={clearHref}
           scroll={false}
@@ -80,38 +80,44 @@ export function ApplicationFilters({
 }
 
 /** Several cities may be on at once; the menu stays open while they are switched. */
-function CityMenu({ cities }: { cities: readonly CityFilter[] }) {
+type CityMenuProps = {
+  cities: readonly CityFilter[];
+};
+
+function CityMenu({ cities }: CityMenuProps) {
   const router = useRouter();
-  const hydrated = useHydrated();
-  const chosen = cities.filter(({ on }) => on).map(({ city }) => city);
+  const isHydrated = useIsHydrated();
+  const chosenCities = cities.filter(({ isOn }) => isOn).map(({ city }) => city);
   // Each href holds the cities on now, so the next switch waits for the list this one leads to.
-  const [switching, startSwitching] = useTransition();
+  const [isSwitching, startSwitching] = useTransition();
+
+  function handleCitySelect(event: Event, href: string) {
+    event.preventDefault();
+    startSwitching(() => router.push(href, { scroll: false }));
+  }
 
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild disabled={!hydrated}>
+      <DropdownMenuTrigger asChild disabled={!isHydrated}>
         <button
           type="button"
           className={cn(
-            filterChipClass,
-            chosen.length > 0 ? filterChipOnClass : filterChipOffClass,
-            !hydrated && awaitingHydrationClass,
+            FILTER_CHIP_CLASS,
+            chosenCities.length > 0 ? FILTER_CHIP_ON_CLASS : FILTER_CHIP_OFF_CLASS,
+            !isHydrated && AWAITING_HYDRATION_CLASS,
           )}
         >
-          {t.filters.cities(chosen)}
+          {t.filters.cities(chosenCities)}
           <ChevronDownIcon aria-hidden className="size-3.5" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-auto min-w-48">
-        {cities.map(({ city, count, on, href }) => (
+        {cities.map(({ city, count, isOn, href }) => (
           <DropdownMenuCheckboxItem
             key={city}
-            checked={on}
-            disabled={switching}
-            onSelect={(event) => {
-              event.preventDefault();
-              startSwitching(() => router.push(href, { scroll: false }));
-            }}
+            checked={isOn}
+            disabled={isSwitching}
+            onSelect={(event) => handleCitySelect(event, href)}
           >
             {city} <span className="ml-auto font-mono text-xs text-muted-foreground">{count}</span>
           </DropdownMenuCheckboxItem>

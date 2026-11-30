@@ -1,16 +1,16 @@
 import { type ReactNode, useId } from "react";
 import { cn } from "@/lib/utils";
 
-export const bigNumberClass = "font-display text-[40px] leading-none font-semibold";
-export const hugeNumberClass = "font-display text-[64px] leading-[0.9] font-semibold";
-export const hintClass = "text-[13px] text-muted-foreground";
+export const BIG_NUMBER_CLASS = "font-display text-[40px] leading-none font-semibold";
+export const HUGE_NUMBER_CLASS = "font-display text-[64px] leading-[0.9] font-semibold";
+export const HINT_CLASS = "text-[13px] text-muted-foreground";
 
 export type DashboardCardProps = {
   title: string;
   /** Beside the title, at the right. */
   aside?: ReactNode;
   /** The roomier padding of the first row's cards. */
-  roomy?: boolean;
+  isRoomy?: boolean;
   className?: string;
   children: ReactNode;
 };
@@ -19,17 +19,18 @@ export type DashboardCardProps = {
 export function DashboardCard({
   title,
   aside,
-  roomy = false,
+  isRoomy = false,
   className,
   children,
 }: DashboardCardProps) {
   const titleId = useId();
+
   return (
     <section
       aria-labelledby={titleId}
       className={cn(
         "flex min-w-0 flex-col gap-4 rounded-lg border bg-card",
-        roomy ? "px-6 pt-5.5 pb-6" : "px-5 pt-4.5 pb-5",
+        isRoomy ? "px-6 pt-5.5 pb-6" : "px-5 pt-4.5 pb-5",
         className,
       )}
     >
@@ -41,23 +42,5 @@ export function DashboardCard({
       </div>
       {children}
     </section>
-  );
-}
-
-/** A big number with its word under it. */
-export function Figure({
-  value,
-  word,
-  muted = false,
-}: {
-  value: number;
-  word: string;
-  muted?: boolean;
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <span className={cn(bigNumberClass, muted && "text-muted-foreground")}>{value}</span>
-      <span className={hintClass}>{word}</span>
-    </div>
   );
 }

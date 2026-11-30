@@ -1,12 +1,12 @@
 import { expect, test as setup } from "@playwright/test";
 import { messages } from "@/ui/messages";
 import {
-  applicationsStateFile,
+  APPLICATIONS_STATE_FILE,
   applicationsUser,
-  authStateFile,
-  dashboardStateFile,
+  AUTH_STATE_FILE,
+  DASHBOARD_STATE_FILE,
   dashboardUser,
-  documentsStateFile,
+  DOCUMENTS_STATE_FILE,
   documentsUser,
   sharedUser,
   signInWithMagicLink,
@@ -18,10 +18,10 @@ setup("set up the demo account", async () => {
 });
 
 for (const { user, stateFile } of [
-  { user: sharedUser, stateFile: authStateFile },
-  { user: applicationsUser, stateFile: applicationsStateFile },
-  { user: documentsUser, stateFile: documentsStateFile },
-  { user: dashboardUser, stateFile: dashboardStateFile },
+  { user: sharedUser, stateFile: AUTH_STATE_FILE },
+  { user: applicationsUser, stateFile: APPLICATIONS_STATE_FILE },
+  { user: documentsUser, stateFile: DOCUMENTS_STATE_FILE },
+  { user: dashboardUser, stateFile: DASHBOARD_STATE_FILE },
 ]) {
   setup(`sign ${user.email} in`, async ({ page }) => {
     await signInWithMagicLink(page, user.email);

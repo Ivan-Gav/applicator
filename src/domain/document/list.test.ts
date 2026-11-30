@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { SortDirection } from "@/lib/sort-direction";
-import { aDocument, aVersion } from "@/test/document.fixture";
+import { buildDocument, buildVersion } from "@/test/document.fixture";
 import {
   DocumentSort,
   defaultDocumentListQuery,
-  documentListView,
-  firstDocumentDirection,
+  buildDocumentListView,
+  getFirstDocumentDirection,
   isDocumentListFiltered,
   isOfferedForAttaching,
   matchesDocumentSearch,
@@ -13,26 +13,32 @@ import {
 } from "./list";
 import type { Document } from "./model";
 
-const day = (date: string) => new Date(`${date}T09:00:00Z`);
+const toDay = (date: string) => new Date(`${date}T09:00:00Z`);
 
-function document(id: string, overrides: Partial<Document> & { uploaded?: string } = {}): Document {
+function buildListDocument(
+  id: string,
+  overrides: Partial<Document> & { uploaded?: string } = {},
+): Document {
   const { uploaded = "2026-09-01", ...rest } = overrides;
-  return aDocument({
+  return buildDocument({
     id,
     title: id,
-    versions: [aVersion({ id: `${id}-v`, uploadedAt: day(uploaded) })],
+    versions: [buildVersion({ id: `${id}-v`, uploadedAt: toDay(uploaded) })],
     ...rest,
   });
 }
 
-const ids = (documents: readonly Document[]) => documents.map((each) => each.id);
+const listIds = (documents: readonly Document[]) => documents.map((each) => each.id);
 
 describe("matchesDocumentSearch", () => {
-  const cv = aDocument({
+  const cv = buildDocument({
     title: "Lebenslauf Frontend",
     versions: [
-      aVersion({ fileName: "Ivan-Gavrilin-FrontEnd-Dev-DE-w-phone.pdf", label: "30.08.2026 DE" }),
-      aVersion({ fileName: "résumé-2025.pdf", label: null }),
+      buildVersion({
+        fileName: "Ivan-Gavrilin-FrontEnd-Dev-DE-w-phone.pdf",
+        label: "30.08.2026 DE",
+      }),
+      buildVersion({ fileName: "résumé-2025.pdf", label: null }),
     ],
   });
 
@@ -52,35 +58,47 @@ describe("matchesDocumentSearch", () => {
 });
 
 describe("sortDocuments", () => {
-  const older = document("older", { uploaded: "2026-08-01", type: "diploma", language: "ru" });
-  const newer = document("newer", { uploaded: "2026-10-01", type: "cv", language: "en" });
-  const middle = document("middle", { uploaded: "2026-09-01", type: "cv", language: null });
+  const older = buildListDocument("older", {
+    uploaded: "2026-08-01",
+    type: "diploma",
+    language: "ru",
+  });
+  const newer = buildListDocument("newer", { uploaded: "2026-10-01", type: "cv", language: "en" });
+  const middle = buildListDocument("middle", {
+    uploaded: "2026-09-01",
+    type: "cv",
+    language: null,
+  });
 
   it("orders by the newest upload, either way", () => {
     expect(
-      ids(sortDocuments([older, newer, middle], DocumentSort.Uploaded, SortDirection.Descending)),
+      listIds(
+        sortDocuments([older, newer, middle], DocumentSort.Uploaded, SortDirection.Descending),
+      ),
     ).toEqual(["newer", "middle", "older"]);
     expect(
-      ids(sortDocuments([older, newer, middle], DocumentSort.Uploaded, SortDirection.Ascending)),
+      listIds(
+        sortDocuments([older, newer, middle], DocumentSort.Uploaded, SortDirection.Ascending),
+      ),
     ).toEqual(["older", "middle", "newer"]);
   });
 
   it("orders by type in list order, the newest first within a type", () => {
     expect(
-      ids(sortDocuments([older, middle, newer], DocumentSort.Type, SortDirection.Ascending)),
+      listIds(sortDocuments([older, middle, newer], DocumentSort.Type, SortDirection.Ascending)),
     ).toEqual(["newer", "middle", "older"]);
     expect(
-      ids(sortDocuments([older, middle, newer], DocumentSort.Type, SortDirection.Descending)),
+      listIds(sortDocuments([older, middle, newer], DocumentSort.Type, SortDirection.Descending)),
     ).toEqual(["older", "newer", "middle"]);
   });
 
   it("puts what is reused before what is written for one application", () => {
-    const pack = document("pack", { type: "application_pack" });
-    const letter = document("letter", { type: "cover_letter" });
-    const anlagen = document("anlagen", { type: "attachment_set" });
+    const pack = buildListDocument("pack", { type: "application_pack" });
+    const letter = buildListDocument("letter", { type: "cover_letter" });
+    const anlagen = buildListDocument("anlagen", { type: "attachment_set" });
 
     expect(
-      ids(
+      listIds(
         sortDocuments([pack, letter, anlagen, newer], DocumentSort.Type, SortDirection.Ascending),
       ),
     ).toEqual(["newer", "anlagen", "letter", "pack"]);
@@ -88,67 +106,87 @@ describe("sortDocuments", () => {
 
   it("orders by language in list order, without a language last either way", () => {
     expect(
-      ids(sortDocuments([middle, older, newer], DocumentSort.Language, SortDirection.Ascending)),
+      listIds(
+        sortDocuments([middle, older, newer], DocumentSort.Language, SortDirection.Ascending),
+      ),
     ).toEqual(["newer", "older", "middle"]);
     expect(
-      ids(sortDocuments([middle, older, newer], DocumentSort.Language, SortDirection.Descending)),
+      listIds(
+        sortDocuments([middle, older, newer], DocumentSort.Language, SortDirection.Descending),
+      ),
     ).toEqual(["older", "newer", "middle"]);
   });
 
   it("orders by title alphabetically, ignoring case, either way", () => {
-    const b = document("b", { title: "bayootec" });
-    const a = document("a", { title: "Anschreiben" });
-    const c = document("c", { title: "Curriculum" });
+    const bayootec = buildListDocument("b", { title: "bayootec" });
+    const anschreiben = buildListDocument("a", { title: "Anschreiben" });
+    const curriculum = buildListDocument("c", { title: "Curriculum" });
 
-    expect(ids(sortDocuments([b, c, a], DocumentSort.Title, SortDirection.Ascending))).toEqual([
-      "a",
-      "b",
-      "c",
-    ]);
-    expect(ids(sortDocuments([b, c, a], DocumentSort.Title, SortDirection.Descending))).toEqual([
-      "c",
-      "b",
-      "a",
-    ]);
+    expect(
+      listIds(
+        sortDocuments(
+          [bayootec, curriculum, anschreiben],
+          DocumentSort.Title,
+          SortDirection.Ascending,
+        ),
+      ),
+    ).toEqual(["a", "b", "c"]);
+    expect(
+      listIds(
+        sortDocuments(
+          [bayootec, curriculum, anschreiben],
+          DocumentSort.Title,
+          SortDirection.Descending,
+        ),
+      ),
+    ).toEqual(["c", "b", "a"]);
   });
 
   it("sorts by the newest version, not the first", () => {
-    const revised = aDocument({
+    const revised = buildDocument({
       id: "revised",
       versions: [
-        aVersion({ uploadedAt: day("2026-10-15") }),
-        aVersion({ uploadedAt: day("2026-01-01") }),
+        buildVersion({ uploadedAt: toDay("2026-10-15") }),
+        buildVersion({ uploadedAt: toDay("2026-01-01") }),
       ],
     });
 
     expect(
-      ids(sortDocuments([newer, revised], DocumentSort.Uploaded, SortDirection.Descending)),
+      listIds(sortDocuments([newer, revised], DocumentSort.Uploaded, SortDirection.Descending)),
     ).toEqual(["revised", "newer"]);
   });
 });
 
-describe("documentListView", () => {
+describe("buildDocumentListView", () => {
   const documents = [
-    document("cv-en", { type: "cv", language: "en", uploaded: "2026-10-01" }),
-    document("cv-de", { type: "cv", language: "de", uploaded: "2026-09-01" }),
-    document("letter-de", { type: "cover_letter", language: "de", uploaded: "2026-08-01" }),
-    document("diploma", { type: "diploma", language: null, uploaded: "2026-07-01" }),
+    buildListDocument("cv-en", { type: "cv", language: "en", uploaded: "2026-10-01" }),
+    buildListDocument("cv-de", { type: "cv", language: "de", uploaded: "2026-09-01" }),
+    buildListDocument("letter-de", {
+      type: "cover_letter",
+      language: "de",
+      uploaded: "2026-08-01",
+    }),
+    buildListDocument("diploma", { type: "diploma", language: null, uploaded: "2026-07-01" }),
   ];
 
   it("filters by any of the chosen types and any of the chosen languages, together", () => {
-    const view = documentListView(
+    const view = buildDocumentListView(
       documents,
       { ...defaultDocumentListQuery, types: ["cv", "cover_letter"], languages: ["de"] },
       20,
     );
 
-    expect(ids(view.shown)).toEqual(["cv-de", "letter-de"]);
+    expect(listIds(view.shown)).toEqual(["cv-de", "letter-de"]);
     expect(view.matching).toBe(2);
     expect(view.total).toBe(4);
   });
 
   it("counts types and languages over every document, in list order, leaving out the absent", () => {
-    const view = documentListView(documents, { ...defaultDocumentListQuery, search: "cv" }, 20);
+    const view = buildDocumentListView(
+      documents,
+      { ...defaultDocumentListQuery, search: "cv" },
+      20,
+    );
 
     expect(view.typeCounts).toEqual([
       { value: "cv", count: 2 },
@@ -162,9 +200,9 @@ describe("documentListView", () => {
   });
 
   it("shows at most `limit` of the matching documents", () => {
-    const view = documentListView(documents, defaultDocumentListQuery, 2);
+    const view = buildDocumentListView(documents, defaultDocumentListQuery, 2);
 
-    expect(ids(view.shown)).toEqual(["cv-en", "cv-de"]);
+    expect(listIds(view.shown)).toEqual(["cv-en", "cv-de"]);
     expect(view.matching).toBe(4);
   });
 });
@@ -180,10 +218,10 @@ describe("isDocumentListFiltered and firstDocumentDirection", () => {
   });
 
   it("start dates newest first and everything else from the start", () => {
-    expect(firstDocumentDirection(DocumentSort.Uploaded)).toBe(SortDirection.Descending);
-    expect(firstDocumentDirection(DocumentSort.Title)).toBe(SortDirection.Ascending);
-    expect(firstDocumentDirection(DocumentSort.Type)).toBe(SortDirection.Ascending);
-    expect(firstDocumentDirection(DocumentSort.Language)).toBe(SortDirection.Ascending);
+    expect(getFirstDocumentDirection(DocumentSort.Uploaded)).toBe(SortDirection.Descending);
+    expect(getFirstDocumentDirection(DocumentSort.Title)).toBe(SortDirection.Ascending);
+    expect(getFirstDocumentDirection(DocumentSort.Type)).toBe(SortDirection.Ascending);
+    expect(getFirstDocumentDirection(DocumentSort.Language)).toBe(SortDirection.Ascending);
   });
 });
 

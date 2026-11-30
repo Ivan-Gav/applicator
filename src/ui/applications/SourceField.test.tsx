@@ -11,7 +11,7 @@ const t = messages.applications.form.source;
 const search = { action: "/api/sources", name: "q" };
 
 // Answers each search with the sources registered for it, and none for any other.
-function answering(bySearch: Record<string, string[]>) {
+function answerSearches(bySearch: Record<string, string[]>) {
   return http.get(`*${search.action}`, ({ request }) =>
     HttpResponse.json(bySearch[new URL(request.url).searchParams.get(search.name) ?? ""] ?? []),
   );
@@ -39,7 +39,7 @@ function renderField(initial = "") {
 
 describe("SourceField", () => {
   it("suggests sources as one types and takes the one picked as it is spelled", async () => {
-    server.use(answering({ linkedin: ["LinkedIn"] }));
+    server.use(answerSearches({ linkedin: ["LinkedIn"] }));
     const { input, user } = renderField();
 
     await user.type(input, "linkedin");
@@ -51,7 +51,7 @@ describe("SourceField", () => {
   });
 
   it("lists the sources of a blank search on a click, to pick one without typing", async () => {
-    server.use(answering({ "": ["LinkedIn", "Xing"] }));
+    server.use(answerSearches({ "": ["LinkedIn", "Xing"] }));
     const { input, user } = renderField("Indeed");
 
     await user.click(input);
@@ -62,7 +62,7 @@ describe("SourceField", () => {
   });
 
   it("opens the list with ArrowDown and picks with Enter", async () => {
-    server.use(answering({ "": ["LinkedIn", "Xing"] }));
+    server.use(answerSearches({ "": ["LinkedIn", "Xing"] }));
     const { input, user } = renderField();
 
     // Focus without a click, as Tab would give it.
@@ -75,7 +75,7 @@ describe("SourceField", () => {
   });
 
   it("lists the sources again once the text is emptied", async () => {
-    server.use(answering({ "": ["LinkedIn", "Xing"], x: ["Xing"] }));
+    server.use(answerSearches({ "": ["LinkedIn", "Xing"], x: ["Xing"] }));
     const { input, user } = renderField();
 
     await user.type(input, "x");
@@ -86,7 +86,7 @@ describe("SourceField", () => {
   });
 
   it("keeps any text typed when nothing is suggested", async () => {
-    server.use(answering({}));
+    server.use(answerSearches({}));
     const { input, user } = renderField("Xing");
 
     await user.clear(input);

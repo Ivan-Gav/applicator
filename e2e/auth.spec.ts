@@ -1,27 +1,27 @@
 import { expect, type Page, test } from "@playwright/test";
-import { afterSignInRoute, routes, signInPath } from "@/app/routes";
+import { afterSignInRoute, routes, buildSignInPath } from "@/app/routes";
 import { SignInFailureReason } from "@/domain/user/model";
 import { messages } from "@/ui/messages";
 import {
-  authStateFile,
+  AUTH_STATE_FILE,
   expiredSessionUser,
   formUser,
-  magicLinkCallbackUrl,
+  fetchMagicLinkCallbackUrl,
   signInWithMagicLink,
   signOutUser,
 } from "./support/auth";
-import { forgedSessionCookieName, plantForgedSession } from "./support/session";
+import { getForgedSessionCookieName, plantForgedSession } from "./support/session";
 import { isAt } from "./support/urls";
 
 const t = messages.signIn;
 
 // Next.js adds its own role="alert" live region for route announcements.
-function failureAlert(page: Page) {
+function getFailureAlert(page: Page) {
   return page.getByRole("alert", { name: t.failureTitle });
 }
 
 test.describe("with a stored session", () => {
-  test.use({ storageState: authStateFile });
+  test.use({ storageState: AUTH_STATE_FILE });
 
   test("shows the applications page", async ({ page }) => {
     await page.goto(routes.applications);
@@ -33,7 +33,7 @@ test.describe("with a stored session", () => {
   });
 
   test("sends the sign-in page on to the applications page", async ({ page }) => {
-    await page.goto(signInPath());
+    await page.goto(buildSignInPath());
 
     await expect(page).toHaveURL(isAt(afterSignInRoute));
     await expect(
@@ -48,19 +48,19 @@ test.describe("without a session", () => {
   }) => {
     await page.goto(routes.applications);
 
-    await expect(page).toHaveURL(isAt(signInPath({ redirectTo: routes.applications })));
+    await expect(page).toHaveURL(isAt(buildSignInPath({ redirectTo: routes.applications })));
     await expect(page.getByRole("heading", { level: 1, name: t.title })).toBeVisible();
   });
 
   test("requests a link from the form and arrives signed in", async ({ page }) => {
-    await page.goto(signInPath());
+    await page.goto(buildSignInPath());
     await page.getByRole("textbox", { name: t.emailLabel }).fill(formUser.email);
     await page.getByRole("button", { name: t.submit }).click();
 
     await expect(page.getByRole("heading", { level: 1, name: t.inbox.title })).toBeVisible();
     await expect(page.getByText(formUser.email)).toBeVisible();
 
-    await page.goto(await magicLinkCallbackUrl(formUser.email));
+    await page.goto(await fetchMagicLinkCallbackUrl(formUser.email));
 
     await expect(page).toHaveURL(isAt(afterSignInRoute));
     await expect(
@@ -75,10 +75,10 @@ test.describe("without a session", () => {
     await signInWithMagicLink(page, signOutUser.email);
 
     await page.getByRole("button", { name: messages.nav.signOut }).click();
-    await expect(page).toHaveURL(isAt(signInPath()));
+    await expect(page).toHaveURL(isAt(buildSignInPath()));
 
     await page.goto(routes.applications);
-    await expect(page).toHaveURL(isAt(signInPath({ redirectTo: routes.applications })));
+    await expect(page).toHaveURL(isAt(buildSignInPath({ redirectTo: routes.applications })));
     await expect(page.getByRole("heading", { level: 1, name: t.title })).toBeVisible();
   });
 });
@@ -95,18 +95,20 @@ test.describe("with an expired session", () => {
 
     await expect(page).toHaveURL(
       isAt(
-        signInPath({
+        buildSignInPath({
           reason: SignInFailureReason.SessionExpired,
           redirectTo: routes.applications,
         }),
       ),
     );
-    await expect(failureAlert(page)).toContainText(t.failure[SignInFailureReason.SessionExpired]);
+    await expect(getFailureAlert(page)).toContainText(
+      t.failure[SignInFailureReason.SessionExpired],
+    );
     // Checked by value, not by name: when a page redirects after the proxy has
     // set a cookie, Next.js repeats that cookie on the redirect without its
     // Max-Age, so the browser keeps an empty one behind.
     const sessionCookie = (await context.cookies()).find(
-      (cookie) => cookie.name === forgedSessionCookieName(),
+      (cookie) => cookie.name === getForgedSessionCookieName(),
     );
     expect(sessionCookie?.value ?? "").toBe("");
   });

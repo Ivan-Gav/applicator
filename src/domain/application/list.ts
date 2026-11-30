@@ -1,8 +1,8 @@
-import { alternateNameMatches, type CityIndex } from "@/domain/city/search";
+import { findAlternateNameMatches, type CityIndex } from "@/domain/city/search";
 import { normalizeForSearch } from "@/lib/normalize-for-search";
 import { SortDirection } from "@/lib/sort-direction";
 import { type Application, type ApplicationStatus, applicationStatuses } from "./model";
-import { daysWithoutResponse, type WaitingFields } from "./rules";
+import { countDaysWithoutResponse, type WaitingFields } from "./rules";
 
 // What the list can be ordered by.
 export const ApplicationSort = {
@@ -17,7 +17,7 @@ export type ApplicationSort = (typeof ApplicationSort)[keyof typeof ApplicationS
 export { SortDirection } from "@/lib/sort-direction";
 
 /** Days without a response from which an application counts as waiting long. */
-export const longWaitDays = 40;
+export const LONG_WAIT_DAYS = 40;
 
 /** Which applications of a view to show, and in what order. */
 export type ApplicationListQuery = {
@@ -27,8 +27,8 @@ export type ApplicationListQuery = {
   cities: readonly string[];
   /** Any of these; none means every status. */
   statuses: readonly ApplicationStatus[];
-  /** Only those waiting {@link longWaitDays} days or more. */
-  waitingLong: boolean;
+  /** Only those waiting {@link LONG_WAIT_DAYS} days or more. */
+  isWaitingLongOnly: boolean;
   sort: ApplicationSort;
   direction: SortDirection;
 };
@@ -37,13 +37,13 @@ export const defaultListQuery: ApplicationListQuery = {
   search: "",
   cities: [],
   statuses: [],
-  waitingLong: false,
+  isWaitingLongOnly: false,
   sort: ApplicationSort.AppliedAt,
   direction: SortDirection.Descending,
 };
 
 /** The direction a first click on a column sorts in: dates and waits newest or longest first. */
-export function firstDirection(sort: ApplicationSort): SortDirection {
+export function getFirstDirection(sort: ApplicationSort): SortDirection {
   return sort === ApplicationSort.AppliedAt || sort === ApplicationSort.Waiting
     ? SortDirection.Descending
     : SortDirection.Ascending;
@@ -52,16 +52,16 @@ export function firstDirection(sort: ApplicationSort): SortDirection {
 /** Whether the query narrows the view at all; the order does not count. */
 export function isFiltered(query: ApplicationListQuery): boolean {
   return (
-    normalizedSearch(query.search) !== "" ||
+    normalizeSearch(query.search) !== "" ||
     query.cities.length > 0 ||
     query.statuses.length > 0 ||
-    query.waitingLong
+    query.isWaitingLongOnly
   );
 }
 
 export function waitsLong(application: WaitingFields, now: Date): boolean {
-  const days = daysWithoutResponse(application, now);
-  return days !== null && days >= longWaitDays;
+  const days = countDaysWithoutResponse(application, now);
+  return days !== null && days >= LONG_WAIT_DAYS;
 }
 
 /**
@@ -74,7 +74,7 @@ export function matchesSearch(
   search: string,
   cities: CityIndex,
 ): boolean {
-  const lowercaseSearch = normalizedSearch(search);
+  const lowercaseSearch = normalizeSearch(search);
   if (lowercaseSearch === "") {
     return true;
   }
@@ -92,7 +92,7 @@ export function matchesSearch(
   const citySearch = normalizeForSearch(search);
   return (
     (citySearch !== "" && normalizeForSearch(city).includes(citySearch)) ||
-    alternateNameMatches(cities, city, country, search)
+    findAlternateNameMatches(cities, city, country, search)
   );
 }
 
@@ -116,7 +116,7 @@ export function matchesCompanyOrPosition(
 }
 
 /** Whether an application passes every filter of `query`; prepared once for a whole view. */
-export function applicationFilter(
+export function buildApplicationFilter(
   query: ApplicationListQuery,
   now: Date,
   cities: CityIndex,
@@ -128,7 +128,7 @@ export function applicationFilter(
     (chosenCities.size === 0 ||
       (application.city !== null && chosenCities.has(normalizeForSearch(application.city)))) &&
     (query.statuses.length === 0 || query.statuses.includes(application.status)) &&
-    (!query.waitingLong || waitsLong(application, now));
+    (!query.isWaitingLongOnly || waitsLong(application, now));
 }
 
 /**
@@ -141,7 +141,7 @@ export function sortApplications(
   direction: SortDirection,
   now: Date,
 ): Application[] {
-  const key = sortKey(sort, now);
+  const key = getSortKey(sort, now);
   const sign = direction === SortDirection.Ascending ? 1 : -1;
   return applications.toSorted((a, b) => {
     const left = key(a);
@@ -181,7 +181,7 @@ export type ApplicationListView = {
   cityCounts: CityCount[];
 };
 
-export function applicationListView(
+export function buildApplicationListView(
   applications: readonly Application[],
   query: ApplicationListQuery,
   now: Date,
@@ -189,7 +189,7 @@ export function applicationListView(
   cities: CityIndex,
 ): ApplicationListView {
   const matching = sortApplications(
-    applications.filter(applicationFilter(query, now, cities)),
+    applications.filter(buildApplicationFilter(query, now, cities)),
     query.sort,
     query.direction,
     now,
@@ -205,11 +205,11 @@ export function applicationListView(
       }))
       .filter(({ count }) => count > 0),
     waitingLongCount: applications.filter((application) => waitsLong(application, now)).length,
-    cityCounts: cityCounts(applications),
+    cityCounts: countCities(applications),
   };
 }
 
-function cityCounts(applications: readonly Application[]): CityCount[] {
+function countCities(applications: readonly Application[]): CityCount[] {
   const counts = new Map<string, CityCount>();
   for (const { city } of applications) {
     if (city !== null) {
@@ -221,13 +221,16 @@ function cityCounts(applications: readonly Application[]): CityCount[] {
   return [...counts.values()].sort((a, b) => compare(a.city, b.city));
 }
 
-function normalizedSearch(search: string): string {
+function normalizeSearch(search: string): string {
   return search.trim().toLocaleLowerCase();
 }
 
 type SortValue = number | string;
 
-function sortKey(sort: ApplicationSort, now: Date): (application: Application) => SortValue | null {
+function getSortKey(
+  sort: ApplicationSort,
+  now: Date,
+): (application: Application) => SortValue | null {
   switch (sort) {
     case ApplicationSort.AppliedAt:
       return (application) => application.appliedAt?.getTime() ?? null;
@@ -238,7 +241,7 @@ function sortKey(sort: ApplicationSort, now: Date): (application: Application) =
     case ApplicationSort.Status:
       return (application) => applicationStatuses.indexOf(application.status);
     case ApplicationSort.Waiting:
-      return (application) => daysWithoutResponse(application, now);
+      return (application) => countDaysWithoutResponse(application, now);
   }
 }
 

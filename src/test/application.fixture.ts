@@ -1,7 +1,7 @@
 import type { Application } from "@/domain/application/model";
 
 /** A complete application with every optional field unknown. */
-export function anApplication(overrides: Partial<Application> = {}): Application {
+export function buildApplication(overrides: Partial<Application> = {}): Application {
   return {
     id: "00000000-0000-4000-8000-0000000000a1",
     companyName: "Acme",

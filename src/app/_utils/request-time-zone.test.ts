@@ -1,11 +1,11 @@
 import { cookies } from "next/headers";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fallbackTimeZone, timeZoneCookie } from "@/lib/time-zone";
-import { requestTimeZone } from "./request-time-zone";
+import { FALLBACK_TIME_ZONE, TIME_ZONE_COOKIE } from "@/lib/time-zone";
+import { readRequestTimeZone } from "./request-time-zone";
 
 vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 
-function withCookies(jar: Record<string, string>) {
+function mockCookies(jar: Record<string, string>) {
   vi.mocked(cookies).mockResolvedValue({
     get: (name: string) => (name in jar ? { name, value: jar[name] } : undefined),
   } as unknown as Awaited<ReturnType<typeof cookies>>);
@@ -15,22 +15,22 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("requestTimeZone", () => {
+describe("readRequestTimeZone", () => {
   it("is the zone the browser reported", async () => {
-    withCookies({ [timeZoneCookie]: "Europe/Berlin" });
+    mockCookies({ [TIME_ZONE_COOKIE]: "Europe/Berlin" });
 
-    await expect(requestTimeZone()).resolves.toBe("Europe/Berlin");
+    await expect(readRequestTimeZone()).resolves.toBe("Europe/Berlin");
   });
 
   it("is UTC before the browser has reported one", async () => {
-    withCookies({});
+    mockCookies({});
 
-    await expect(requestTimeZone()).resolves.toBe(fallbackTimeZone);
+    await expect(readRequestTimeZone()).resolves.toBe(FALLBACK_TIME_ZONE);
   });
 
   it("is UTC when the cookie names no real zone", async () => {
-    withCookies({ [timeZoneCookie]: "Mars/Olympus" });
+    mockCookies({ [TIME_ZONE_COOKIE]: "Mars/Olympus" });
 
-    await expect(requestTimeZone()).resolves.toBe(fallbackTimeZone);
+    await expect(readRequestTimeZone()).resolves.toBe(FALLBACK_TIME_ZONE);
   });
 });

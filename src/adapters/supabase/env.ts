@@ -1,4 +1,4 @@
-function required(name: string): string {
+function readRequiredEnv(name: string): string {
   const value = process.env[name];
   if (!value) {
     throw new Error(`Missing environment variable ${name}. Copy .env.example to .env.local.`);
@@ -6,10 +6,10 @@ function required(name: string): string {
   return value;
 }
 
-export function supabaseUrl(): string {
-  return required("NEXT_PUBLIC_SUPABASE_URL");
+export function getSupabaseUrl(): string {
+  return readRequiredEnv("NEXT_PUBLIC_SUPABASE_URL");
 }
 
-export function supabaseAnonKey(): string {
-  return required("NEXT_PUBLIC_SUPABASE_ANON_KEY");
+export function getSupabaseAnonKey(): string {
+  return readRequiredEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY");
 }

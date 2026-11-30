@@ -1,18 +1,18 @@
 import { readFile } from "node:fs/promises";
 import { type Download, expect, type Page, test } from "@playwright/test";
-import { applicationPath, documentsPath, routes } from "@/app/routes";
+import { buildApplicationPath, buildDocumentsPath, routes } from "@/app/routes";
 import { defaultDocumentListQuery } from "@/domain/document/list";
 import { formatFileSize } from "@/lib/file-size";
 import { messages } from "@/ui/messages";
 import { removeApplications, seedApplication } from "./support/applications";
-import { authStateFile, documentsStateFile } from "./support/auth";
-import { removeDocuments, storedFileKeys } from "./support/documents";
+import { AUTH_STATE_FILE, DOCUMENTS_STATE_FILE } from "./support/auth";
+import { removeDocuments, fetchStoredFileKeys } from "./support/documents";
 import { isAt } from "./support/urls";
 
 const t = messages.documents;
-const a = messages.applications.form;
+const formText = messages.applications.form;
 
-test.use({ storageState: documentsStateFile });
+test.use({ storageState: DOCUMENTS_STATE_FILE });
 // One user for the whole file, emptied before each test: one at a time.
 test.describe.configure({ mode: "default" });
 
@@ -43,20 +43,20 @@ const letterFile = {
   buffer: Buffer.from("%PDF-1.7\n% cover letter\n"),
 };
 
-async function downloaded(page: Page, link: ReturnType<Page["getByRole"]>): Promise<Download> {
+async function downloadFile(page: Page, link: ReturnType<Page["getByRole"]>): Promise<Download> {
   const [download] = await Promise.all([page.waitForEvent("download"), link.click()]);
   return download;
 }
 
-async function contentOf(download: Download): Promise<Buffer> {
+async function readContent(download: Download): Promise<Buffer> {
   return readFile(await download.path());
 }
 
-function row(page: Page, title: string) {
+function getRow(page: Page, title: string) {
   return page.getByRole("row").filter({ has: page.getByText(title, { exact: true }) });
 }
 
-function iconButton(page: Page, action: string, title: string) {
+function getIconButton(page: Page, action: string, title: string) {
   return page.getByRole("button", { name: t.actions.label(action, title) });
 }
 
@@ -80,7 +80,7 @@ test("a document is uploaded, gets versions, opens, downloads, is found, stays p
   await uploadDialog.getByRole("button", { name: t.form.submit }).click();
   await expect(uploadDialog).toBeHidden();
 
-  const cv = row(page, "CV, English");
+  const cv = getRow(page, "CV, English");
   await expect(cv).toContainText(t.type.cv);
   await expect(cv).toContainText(t.language.en);
   await expect(cv).toContainText(firstFile.name);
@@ -96,7 +96,7 @@ test("a document is uploaded, gets versions, opens, downloads, is found, stays p
   await expect(cv).toBeVisible();
 
   // A second version, which as the newest is chosen.
-  await iconButton(page, t.actions.addVersion, "CV, English").click();
+  await getIconButton(page, t.actions.addVersion, "CV, English").click();
   const versionDialog = page.getByRole("dialog", { name: t.versionDialog.title("CV, English") });
   await versionDialog.getByLabel(t.form.file).setInputFiles(secondFile);
   await versionDialog.getByRole("textbox", { name: t.form.label }).fill("backend-heavy");
@@ -121,29 +121,29 @@ test("a document is uploaded, gets versions, opens, downloads, is found, stays p
   const download = page.getByRole("link", {
     name: t.actions.label(t.actions.download, "CV, English"),
   });
-  const newest = await downloaded(page, download);
+  const newest = await downloadFile(page, download);
   expect(newest.suggestedFilename()).toBe(secondFile.name);
-  expect(await contentOf(newest)).toEqual(secondFile.buffer);
+  expect(await readContent(newest)).toEqual(secondFile.buffer);
 
   await versions.selectOption({ label: t.versions.original });
   await expect(
     page.getByRole("link", { name: t.open("CV, English", t.versions.original) }),
   ).toBeVisible();
-  const first = await downloaded(page, download);
+  const first = await downloadFile(page, download);
   expect(first.suggestedFilename()).toBe(firstFile.name);
-  expect(await contentOf(first)).toEqual(firstFile.buffer);
+  expect(await readContent(first)).toEqual(firstFile.buffer);
   const firstFileHref = await download.getAttribute("href");
 
   // Found by a version label in the search, kept with a type filter through a reload.
   await page.getByRole("searchbox", { name: t.search.label }).fill("backend heavy");
   await expect(page).toHaveURL(
-    isAt(documentsPath({ ...defaultDocumentListQuery, search: "backend heavy" })),
+    isAt(buildDocumentsPath({ ...defaultDocumentListQuery, search: "backend heavy" })),
   );
   await page
     .getByRole("group", { name: t.filters.label })
     .getByRole("button", { name: `${t.type.cv} 1` })
     .click();
-  const searched = documentsPath({
+  const searched = buildDocumentsPath({
     ...defaultDocumentListQuery,
     search: "backend heavy",
     types: ["cv"],
@@ -156,24 +156,24 @@ test("a document is uploaded, gets versions, opens, downloads, is found, stays p
   await page.goto(routes.documents);
 
   // Another user who has the addresses gets nothing.
-  const stranger = await browser.newContext({ storageState: authStateFile });
+  const stranger = await browser.newContext({ storageState: AUTH_STATE_FILE });
   for (const href of [firstFileHref, openHref]) {
     const refused = await stranger.request.get(href ?? "", { maxRedirects: 0 });
     expect(refused.status()).toBe(404);
   }
   await stranger.close();
 
-  expect(await storedFileKeys(page.request)).toHaveLength(2);
+  expect(await fetchStoredFileKeys(page.request)).toHaveLength(2);
 
   // Attached to an application at its current version, "backend-heavy", and saved.
   const applicationId = await seedApplication(page.request, {
     companyName: "Kestrel Robotics",
     positionTitle: "Frontend Engineer",
   });
-  await page.goto(applicationPath(applicationId));
-  const attachedList = page.getByRole("list", { name: a.documents.listLabel });
-  const versionSent = page.getByRole("button", { name: a.documents.version("CV, English") });
-  const documentField = page.getByRole("combobox", { name: a.documents.document });
+  await page.goto(buildApplicationPath(applicationId));
+  const attachedList = page.getByRole("list", { name: formText.documents.listLabel });
+  const versionSent = page.getByRole("button", { name: formText.documents.version("CV, English") });
+  const documentField = page.getByRole("combobox", { name: formText.documents.document });
   await documentField.fill("cv, eng");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
@@ -183,7 +183,7 @@ test("a document is uploaded, gets versions, opens, downloads, is found, stays p
 
   // A document uploaded from the application is attached once the page lists it.
   await documentField.click();
-  await page.getByRole("option", { name: a.documents.uploadAndAttach }).click();
+  await page.getByRole("option", { name: formText.documents.uploadAndAttach }).click();
   const attachUpload = page.getByRole("dialog", { name: t.uploadDialog.title });
   await attachUpload.getByLabel(t.form.file).setInputFiles(letterFile);
   await attachUpload
@@ -193,8 +193,8 @@ test("a document is uploaded, gets versions, opens, downloads, is found, stays p
   await expect(attachUpload).toBeHidden();
   await expect(attachedList.getByRole("link")).toHaveText(["CV, English", "letter-kestrel"]);
   await expect(documentField).toBeFocused();
-  await page.getByRole("button", { name: a.saveChanges }).click();
-  await expect(page.getByText(a.saved)).toBeVisible();
+  await page.getByRole("button", { name: formText.saveChanges }).click();
+  await expect(page.getByText(formText.saved)).toBeVisible();
   await page.reload();
   await expect(versionSent).toHaveText("backend-heavy");
   const attachedLink = attachedList.getByRole("link", {
@@ -204,7 +204,7 @@ test("a document is uploaded, gets versions, opens, downloads, is found, stays p
 
   // A third version, which becomes the document's current one.
   await page.goto(routes.documents);
-  await iconButton(page, t.actions.addVersion, "CV, English").click();
+  await getIconButton(page, t.actions.addVersion, "CV, English").click();
   await versionDialog.getByLabel(t.form.file).setInputFiles(thirdFile);
   await versionDialog.getByRole("textbox", { name: t.form.label }).fill("short");
   await versionDialog.getByRole("button", { name: t.form.submit }).click();
@@ -217,14 +217,14 @@ test("a document is uploaded, gets versions, opens, downloads, is found, stays p
 
   // The point of attaching a version: after the newer "short" arrived, the
   // application still says "backend-heavy" was sent, and still opens that file.
-  await page.goto(applicationPath(applicationId));
+  await page.goto(buildApplicationPath(applicationId));
   await expect(versionSent).toHaveText("backend-heavy");
   await expect(attachedLink).toHaveAttribute("href", openHref ?? "");
   expect(await (await page.request.get(openHref ?? "")).body()).toEqual(secondFile.buffer);
 
   // While attached, Delete explains why it cannot, naming the application and the version sent.
   await page.goto(routes.documents);
-  await iconButton(page, t.actions.delete, "CV, English").click();
+  await getIconButton(page, t.actions.delete, "CV, English").click();
   const refusal = page.getByRole("alertdialog", { name: t.inUseDialog.title });
   await expect(refusal).toContainText(`CV, English${t.inUseDialog.description(1)}`);
   await expect(refusal.getByRole("link")).toHaveText([/^Kestrel Robotics.*backend-heavy$/]);
@@ -232,23 +232,23 @@ test("a document is uploaded, gets versions, opens, downloads, is found, stays p
   await expect(refusal).toBeHidden();
 
   // Detached and saved, the documents can go.
-  await page.goto(applicationPath(applicationId));
+  await page.goto(buildApplicationPath(applicationId));
   await expect(attachedList.getByRole("link")).toHaveText(["CV, English", "letter-kestrel"]);
-  await page.getByRole("button", { name: a.documents.remove("CV, English") }).click();
-  await page.getByRole("button", { name: a.documents.remove("letter-kestrel") }).click();
-  await expect(page.getByText(a.documents.empty)).toBeVisible();
-  await page.getByRole("button", { name: a.saveChanges }).click();
-  await expect(page.getByText(a.saved)).toBeVisible();
+  await page.getByRole("button", { name: formText.documents.remove("CV, English") }).click();
+  await page.getByRole("button", { name: formText.documents.remove("letter-kestrel") }).click();
+  await expect(page.getByText(formText.documents.empty)).toBeVisible();
+  await page.getByRole("button", { name: formText.saveChanges }).click();
+  await expect(page.getByText(formText.saved)).toBeVisible();
   await page.goto(routes.documents);
-  await iconButton(page, t.actions.delete, "letter-kestrel").click();
+  await getIconButton(page, t.actions.delete, "letter-kestrel").click();
   await page
     .getByRole("alertdialog", { name: t.deleteDialog.title })
     .getByRole("button", { name: t.deleteDialog.confirm })
     .click();
-  await expect(row(page, "letter-kestrel")).toBeHidden();
+  await expect(getRow(page, "letter-kestrel")).toBeHidden();
 
   // Deleting removes the document, its versions, and all three files.
-  await iconButton(page, t.actions.delete, "CV, English").click();
+  await getIconButton(page, t.actions.delete, "CV, English").click();
   const confirm = page.getByRole("alertdialog", { name: t.deleteDialog.title });
   await expect(confirm).toContainText(t.deleteDialog.description("CV, English", 3));
   await confirm.getByRole("button", { name: t.deleteDialog.confirm }).click();
@@ -257,5 +257,5 @@ test("a document is uploaded, gets versions, opens, downloads, is found, stays p
   await page.reload();
   await expect(page.getByRole("heading", { name: t.empty.title })).toBeVisible();
   // The files go after the response, so they may outlast the page by a moment.
-  await expect.poll(() => storedFileKeys(page.request)).toEqual([]);
+  await expect.poll(() => fetchStoredFileKeys(page.request)).toEqual([]);
 });

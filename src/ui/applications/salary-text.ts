@@ -5,26 +5,29 @@ import {
   SalaryRangeKind,
   salaryPeriods,
 } from "@/domain/application/model";
-import { salaryRangeShape } from "@/domain/application/rules";
+import { getSalaryRangeShape } from "@/domain/application/rules";
 import { messages } from "@/ui/messages";
 
 const t = messages.applications.salary;
 const amountFormat = new Intl.NumberFormat("en-GB");
 
-function withUnits(range: string, { currency, period }: Pick<Salary, "currency" | "period">) {
+function appendUnits(range: string, { currency, period }: Pick<Salary, "currency" | "period">) {
   return t.amount(range, currency, t.period[period]);
 }
 
 /** One salary amount as a phrase, e.g. "60,000–70,000 EUR per year". */
-export function salaryText(range: SalaryRange, units: Pick<Salary, "currency" | "period">): string {
-  const shape = salaryRangeShape(range);
+export function formatSalary(
+  range: SalaryRange,
+  units: Pick<Salary, "currency" | "period">,
+): string {
+  const shape = getSalaryRangeShape(range);
   switch (shape.kind) {
     case SalaryRangeKind.Unknown:
       return t.range.unknown();
     case SalaryRangeKind.Exact:
-      return withUnits(t.range.exact({ amount: amountFormat.format(shape.amount) }), units);
+      return appendUnits(t.range.exact({ amount: amountFormat.format(shape.amount) }), units);
     case SalaryRangeKind.Between:
-      return withUnits(
+      return appendUnits(
         t.range.between({
           min: amountFormat.format(shape.min),
           max: amountFormat.format(shape.max),
@@ -32,9 +35,9 @@ export function salaryText(range: SalaryRange, units: Pick<Salary, "currency" | 
         units,
       );
     case SalaryRangeKind.From:
-      return withUnits(t.range.from({ min: amountFormat.format(shape.min) }), units);
+      return appendUnits(t.range.from({ min: amountFormat.format(shape.min) }), units);
     case SalaryRangeKind.UpTo:
-      return withUnits(t.range.up_to({ max: amountFormat.format(shape.max) }), units);
+      return appendUnits(t.range.upTo({ max: amountFormat.format(shape.max) }), units);
   }
 }
 
@@ -43,13 +46,13 @@ export function salaryText(range: SalaryRange, units: Pick<Salary, "currency" | 
  * summary line: "70,000–84,000 EUR per year", or "" while it is unknown or
  * not yet a number.
  */
-export function advertisedSalaryText([min, max, currency, period]: readonly unknown[]): string {
-  const amount = (value: unknown) => (typeof value === "number" ? value : null);
-  const range = { min: amount(min), max: amount(max) };
-  if (salaryRangeShape(range).kind === SalaryRangeKind.Unknown || !isSalaryPeriod(period)) {
+export function formatAdvertisedSalary([min, max, currency, period]: readonly unknown[]): string {
+  const toNumberOrNull = (value: unknown) => (typeof value === "number" ? value : null);
+  const range = { min: toNumberOrNull(min), max: toNumberOrNull(max) };
+  if (getSalaryRangeShape(range).kind === SalaryRangeKind.Unknown || !isSalaryPeriod(period)) {
     return "";
   }
-  return salaryText(range, {
+  return formatSalary(range, {
     currency:
       typeof currency === "string" && currency.trim() !== "" ? currency.toUpperCase() : null,
     period,

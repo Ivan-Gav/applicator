@@ -1,4 +1,4 @@
-import { formatDetails, formatOfMediaType } from "@/domain/document/format";
+import { formatDetails, findFormatByMediaType } from "@/domain/document/format";
 import {
   type Document,
   type DocumentDetails,
@@ -17,7 +17,7 @@ export type DocumentWithVersionsRow = DocumentRow & { versions: DocumentVersionR
 // The CHECK constraints keep type and media_type in range; a value outside it
 // means the schema and the domain have drifted apart. language takes any code,
 // so one outside the domain's list means a language was added to the database only.
-function oneOf<T extends string>(allowed: readonly T[], value: string, column: string): T {
+function toOneOf<T extends string>(allowed: readonly T[], value: string, column: string): T {
   if (!(allowed as readonly string[]).includes(value)) {
     throw new Error(`${column} holds unknown value "${value}"`);
   }
@@ -25,7 +25,7 @@ function oneOf<T extends string>(allowed: readonly T[], value: string, column: s
 }
 
 export function versionToDomain(row: DocumentVersionRow): DocumentVersion {
-  const format = formatOfMediaType(row.media_type);
+  const format = findFormatByMediaType(row.media_type);
   if (format === null) {
     throw new Error(`document_version.media_type holds unknown value "${row.media_type}"`);
   }
@@ -41,17 +41,17 @@ export function versionToDomain(row: DocumentVersionRow): DocumentVersion {
   };
 }
 
-const newestFirst = (a: DocumentVersion, b: DocumentVersion) =>
+const compareNewestFirst = (a: DocumentVersion, b: DocumentVersion) =>
   b.uploadedAt.getTime() - a.uploadedAt.getTime() || b.id.localeCompare(a.id);
 
 export function toDomain(row: DocumentWithVersionsRow): Document {
   return {
     id: row.id,
-    type: oneOf(documentTypes, row.type, "document.type"),
+    type: toOneOf(documentTypes, row.type, "document.type"),
     title: row.title,
     language:
-      row.language === null ? null : oneOf(documentLanguages, row.language, "document.language"),
-    versions: row.versions.map(versionToDomain).sort(newestFirst),
+      row.language === null ? null : toOneOf(documentLanguages, row.language, "document.language"),
+    versions: row.versions.map(versionToDomain).sort(compareNewestFirst),
   };
 }
 

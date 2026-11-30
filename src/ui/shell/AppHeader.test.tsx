@@ -9,7 +9,7 @@ function showHeader(props: Partial<AppHeaderProps> = {}) {
   render(
     <AppHeader
       homeHref="/list"
-      navItems={[{ href: "/list", label: messages.nav.applications }]}
+      navLinks={[{ href: "/list", label: messages.nav.applications }]}
       account={{ email: "jane@example.com", signOut: vi.fn() }}
       {...props}
     />,
@@ -45,7 +45,7 @@ describe("AppHeader", () => {
   });
 
   it("shows only the app's name, not as a link, and the theme on the page the logo would lead to", () => {
-    const header = showHeader({ homeHref: undefined, navItems: undefined, account: null });
+    const header = showHeader({ homeHref: undefined, navLinks: undefined, account: undefined });
 
     expect(header).toHaveTextContent(messages.app.name);
     expect(within(header).queryByRole("link")).not.toBeInTheDocument();

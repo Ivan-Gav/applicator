@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { cityIndex } from "@/domain/city/search";
-import { anApplication } from "@/test/application.fixture";
+import { buildCityIndex } from "@/domain/city/search";
+import { buildApplication } from "@/test/application.fixture";
 import {
   ApplicationSort,
-  applicationFilter,
-  applicationListView,
+  buildApplicationFilter,
+  buildApplicationListView,
   defaultListQuery,
-  firstDirection,
+  getFirstDirection,
   isFiltered,
-  longWaitDays,
+  LONG_WAIT_DAYS,
   matchesCompany,
   matchesCompanyOrPosition,
   matchesSearch,
@@ -19,9 +19,9 @@ import {
 import type { Application } from "./model";
 
 const now = new Date("2026-10-06T12:00:00.000Z");
-const daysAgo = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+const getDaysAgo = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
 
-const cities = cityIndex([
+const cities = buildCityIndex([
   {
     id: 1,
     name: "Munich",
@@ -34,12 +34,12 @@ const cities = cityIndex([
   },
 ]);
 
-function companies(applications: readonly Application[]) {
+function listCompanies(applications: readonly Application[]) {
   return applications.map((application) => application.companyName);
 }
 
 describe("matchesSearch", () => {
-  const application = anApplication({
+  const application = buildApplication({
     companyName: "Globex",
     positionTitle: "Platform Engineer",
     city: "Berlin",
@@ -57,45 +57,47 @@ describe("matchesSearch", () => {
   });
 
   it("finds the city as stored, ignoring accents", () => {
-    expect(matchesSearch(anApplication({ city: "Zürich" }), "zurich", cities)).toBe(true);
+    expect(matchesSearch(buildApplication({ city: "Zürich" }), "zurich", cities)).toBe(true);
   });
 
   it("finds a city by another name the reference list knows it by, in a country it knows", () => {
-    const inMunich = anApplication({ city: "Munich", country: "Germany" });
+    const inMunich = buildApplication({ city: "Munich", country: "Germany" });
 
     expect(matchesSearch(inMunich, "münchen", cities)).toBe(true);
     expect(matchesSearch(inMunich, "мюнхен", cities)).toBe(true);
-    expect(matchesSearch(anApplication({ city: "Munich", country: null }), "мюнхен", cities)).toBe(
-      false,
-    );
+    expect(
+      matchesSearch(buildApplication({ city: "Munich", country: null }), "мюнхен", cities),
+    ).toBe(false);
   });
 
   it("lets everything through a blank search", () => {
-    expect(matchesSearch(anApplication({ city: null }), "   ", cities)).toBe(true);
+    expect(matchesSearch(buildApplication({ city: null }), "   ", cities)).toBe(true);
   });
 });
 
 describe("waitsLong", () => {
-  it(`counts from ${longWaitDays} days without a response`, () => {
-    expect(waitsLong(anApplication({ appliedAt: daysAgo(longWaitDays) }), now)).toBe(true);
-    expect(waitsLong(anApplication({ appliedAt: daysAgo(longWaitDays - 1) }), now)).toBe(false);
-  });
-
-  it("never counts a closed application", () => {
-    expect(waitsLong(anApplication({ status: "rejected", appliedAt: daysAgo(90) }), now)).toBe(
+  it(`counts from ${LONG_WAIT_DAYS} days without a response`, () => {
+    expect(waitsLong(buildApplication({ appliedAt: getDaysAgo(LONG_WAIT_DAYS) }), now)).toBe(true);
+    expect(waitsLong(buildApplication({ appliedAt: getDaysAgo(LONG_WAIT_DAYS - 1) }), now)).toBe(
       false,
     );
   });
+
+  it("never counts a closed application", () => {
+    expect(
+      waitsLong(buildApplication({ status: "rejected", appliedAt: getDaysAgo(90) }), now),
+    ).toBe(false);
+  });
 });
 
-describe("applicationFilter", () => {
+describe("buildApplicationFilter", () => {
   it("lets any of the chosen statuses through, and only those", () => {
     const query = { ...defaultListQuery, statuses: ["applied", "offer"] as const };
-    const passes = applicationFilter(query, now, cities);
+    const passes = buildApplicationFilter(query, now, cities);
 
-    expect(passes(anApplication({ status: "offer" }))).toBe(true);
-    expect(passes(anApplication({ status: "applied" }))).toBe(true);
-    expect(passes(anApplication({ status: "interview" }))).toBe(false);
+    expect(passes(buildApplication({ status: "offer" }))).toBe(true);
+    expect(passes(buildApplication({ status: "applied" }))).toBe(true);
+    expect(passes(buildApplication({ status: "interview" }))).toBe(false);
   });
 
   it("asks every filter at once", () => {
@@ -103,23 +105,25 @@ describe("applicationFilter", () => {
       ...defaultListQuery,
       search: "acme",
       statuses: ["applied"] as const,
-      waitingLong: true,
+      isWaitingLongOnly: true,
     };
-    const passes = applicationFilter(query, now, cities);
+    const passes = buildApplicationFilter(query, now, cities);
 
-    expect(passes(anApplication({ appliedAt: daysAgo(50) }))).toBe(true);
-    expect(passes(anApplication({ appliedAt: daysAgo(5) }))).toBe(false);
-    expect(passes(anApplication({ companyName: "Globex", appliedAt: daysAgo(50) }))).toBe(false);
+    expect(passes(buildApplication({ appliedAt: getDaysAgo(50) }))).toBe(true);
+    expect(passes(buildApplication({ appliedAt: getDaysAgo(5) }))).toBe(false);
+    expect(passes(buildApplication({ companyName: "Globex", appliedAt: getDaysAgo(50) }))).toBe(
+      false,
+    );
   });
 
   it("lets through any of the chosen cities, ignoring case and accents, and only those", () => {
     const query = { ...defaultListQuery, cities: ["munchen", "Berlin"] };
-    const passes = applicationFilter(query, now, cities);
+    const passes = buildApplicationFilter(query, now, cities);
 
-    expect(passes(anApplication({ city: "München" }))).toBe(true);
-    expect(passes(anApplication({ city: "berlin" }))).toBe(true);
-    expect(passes(anApplication({ city: "Munich" }))).toBe(false);
-    expect(passes(anApplication({ city: null }))).toBe(false);
+    expect(passes(buildApplication({ city: "München" }))).toBe(true);
+    expect(passes(buildApplication({ city: "berlin" }))).toBe(true);
+    expect(passes(buildApplication({ city: "Munich" }))).toBe(false);
+    expect(passes(buildApplication({ city: null }))).toBe(false);
   });
 });
 
@@ -140,13 +144,13 @@ describe("isFiltered", () => {
     { search: "acme" },
     { cities: ["Munich"] },
     { statuses: ["draft"] as const },
-    { waitingLong: true },
+    { isWaitingLongOnly: true },
   ])("is true for %j", (narrowing) => {
     expect(isFiltered({ ...defaultListQuery, ...narrowing })).toBe(true);
   });
 });
 
-describe("firstDirection", () => {
+describe("getFirstDirection", () => {
   it.each([
     [ApplicationSort.AppliedAt, SortDirection.Descending],
     [ApplicationSort.Waiting, SortDirection.Descending],
@@ -154,27 +158,27 @@ describe("firstDirection", () => {
     [ApplicationSort.City, SortDirection.Ascending],
     [ApplicationSort.Status, SortDirection.Ascending],
   ])("sorts %s %s first", (sort, direction) => {
-    expect(firstDirection(sort)).toBe(direction);
+    expect(getFirstDirection(sort)).toBe(direction);
   });
 });
 
 describe("sortApplications", () => {
-  const sorted = (applications: Application[], sort: ApplicationSort, direction: SortDirection) =>
-    companies(sortApplications(applications, sort, direction, now));
+  const sortBy = (applications: Application[], sort: ApplicationSort, direction: SortDirection) =>
+    listCompanies(sortApplications(applications, sort, direction, now));
 
   it("orders by applied day, the undated last either way", () => {
     const applications = [
-      anApplication({ companyName: "Undated", appliedAt: null }),
-      anApplication({ companyName: "Old", appliedAt: daysAgo(30) }),
-      anApplication({ companyName: "New", appliedAt: daysAgo(2) }),
+      buildApplication({ companyName: "Undated", appliedAt: null }),
+      buildApplication({ companyName: "Old", appliedAt: getDaysAgo(30) }),
+      buildApplication({ companyName: "New", appliedAt: getDaysAgo(2) }),
     ];
 
-    expect(sorted(applications, ApplicationSort.AppliedAt, SortDirection.Descending)).toEqual([
+    expect(sortBy(applications, ApplicationSort.AppliedAt, SortDirection.Descending)).toEqual([
       "New",
       "Old",
       "Undated",
     ]);
-    expect(sorted(applications, ApplicationSort.AppliedAt, SortDirection.Ascending)).toEqual([
+    expect(sortBy(applications, ApplicationSort.AppliedAt, SortDirection.Ascending)).toEqual([
       "Old",
       "New",
       "Undated",
@@ -183,15 +187,15 @@ describe("sortApplications", () => {
 
   it("orders companies alphabetically, ignoring case", () => {
     const applications = ["initech", "Acme", "globex"].map((companyName) =>
-      anApplication({ companyName }),
+      buildApplication({ companyName }),
     );
 
-    expect(sorted(applications, ApplicationSort.Company, SortDirection.Ascending)).toEqual([
+    expect(sortBy(applications, ApplicationSort.Company, SortDirection.Ascending)).toEqual([
       "Acme",
       "globex",
       "initech",
     ]);
-    expect(sorted(applications, ApplicationSort.Company, SortDirection.Descending)).toEqual([
+    expect(sortBy(applications, ApplicationSort.Company, SortDirection.Descending)).toEqual([
       "initech",
       "globex",
       "Acme",
@@ -200,17 +204,17 @@ describe("sortApplications", () => {
 
   it("orders by city, the ones without a city last either way", () => {
     const applications = [
-      anApplication({ companyName: "Nowhere", city: null }),
-      anApplication({ companyName: "Munich", city: "Munich" }),
-      anApplication({ companyName: "Berlin", city: "Berlin" }),
+      buildApplication({ companyName: "Nowhere", city: null }),
+      buildApplication({ companyName: "Munich", city: "Munich" }),
+      buildApplication({ companyName: "Berlin", city: "Berlin" }),
     ];
 
-    expect(sorted(applications, ApplicationSort.City, SortDirection.Ascending)).toEqual([
+    expect(sortBy(applications, ApplicationSort.City, SortDirection.Ascending)).toEqual([
       "Berlin",
       "Munich",
       "Nowhere",
     ]);
-    expect(sorted(applications, ApplicationSort.City, SortDirection.Descending)).toEqual([
+    expect(sortBy(applications, ApplicationSort.City, SortDirection.Descending)).toEqual([
       "Munich",
       "Berlin",
       "Nowhere",
@@ -219,10 +223,10 @@ describe("sortApplications", () => {
 
   it("orders statuses along the process, not alphabetically", () => {
     const applications = (["withdrawn", "offer", "applied", "draft", "interview"] as const).map(
-      (status) => anApplication({ companyName: status, status }),
+      (status) => buildApplication({ companyName: status, status }),
     );
 
-    expect(sorted(applications, ApplicationSort.Status, SortDirection.Ascending)).toEqual([
+    expect(sortBy(applications, ApplicationSort.Status, SortDirection.Ascending)).toEqual([
       "draft",
       "applied",
       "interview",
@@ -233,17 +237,17 @@ describe("sortApplications", () => {
 
   it("orders by days waited, those not waiting last either way", () => {
     const applications = [
-      anApplication({ companyName: "Closed", status: "rejected", appliedAt: daysAgo(90) }),
-      anApplication({ companyName: "Short", appliedAt: daysAgo(3) }),
-      anApplication({ companyName: "Long", appliedAt: daysAgo(60) }),
+      buildApplication({ companyName: "Closed", status: "rejected", appliedAt: getDaysAgo(90) }),
+      buildApplication({ companyName: "Short", appliedAt: getDaysAgo(3) }),
+      buildApplication({ companyName: "Long", appliedAt: getDaysAgo(60) }),
     ];
 
-    expect(sorted(applications, ApplicationSort.Waiting, SortDirection.Descending)).toEqual([
+    expect(sortBy(applications, ApplicationSort.Waiting, SortDirection.Descending)).toEqual([
       "Long",
       "Short",
       "Closed",
     ]);
-    expect(sorted(applications, ApplicationSort.Waiting, SortDirection.Ascending)).toEqual([
+    expect(sortBy(applications, ApplicationSort.Waiting, SortDirection.Ascending)).toEqual([
       "Short",
       "Long",
       "Closed",
@@ -252,28 +256,28 @@ describe("sortApplications", () => {
 
   it("keeps the incoming order between equals, and leaves the input alone", () => {
     const applications = ["First", "Second", "Third"].map((companyName) =>
-      anApplication({ companyName, status: "applied" }),
+      buildApplication({ companyName, status: "applied" }),
     );
 
-    expect(sorted(applications, ApplicationSort.Status, SortDirection.Descending)).toEqual([
+    expect(sortBy(applications, ApplicationSort.Status, SortDirection.Descending)).toEqual([
       "First",
       "Second",
       "Third",
     ]);
-    expect(companies(applications)).toEqual(["First", "Second", "Third"]);
+    expect(listCompanies(applications)).toEqual(["First", "Second", "Third"]);
   });
 });
 
-describe("applicationListView", () => {
+describe("buildApplicationListView", () => {
   const applications = [
-    anApplication({ companyName: "Acme", status: "applied", appliedAt: daysAgo(50) }),
-    anApplication({ companyName: "Globex", status: "applied", appliedAt: daysAgo(10) }),
-    anApplication({ companyName: "Hooli", status: "interview", appliedAt: daysAgo(20) }),
-    anApplication({ companyName: "Initech", status: "rejected", appliedAt: daysAgo(70) }),
+    buildApplication({ companyName: "Acme", status: "applied", appliedAt: getDaysAgo(50) }),
+    buildApplication({ companyName: "Globex", status: "applied", appliedAt: getDaysAgo(10) }),
+    buildApplication({ companyName: "Hooli", status: "interview", appliedAt: getDaysAgo(20) }),
+    buildApplication({ companyName: "Initech", status: "rejected", appliedAt: getDaysAgo(70) }),
   ];
 
   it("shows the first matching applications in the query's order, and counts the rest", () => {
-    const view = applicationListView(
+    const view = buildApplicationListView(
       applications,
       { ...defaultListQuery, statuses: ["applied", "interview"] },
       now,
@@ -281,13 +285,13 @@ describe("applicationListView", () => {
       cities,
     );
 
-    expect(companies(view.shown)).toEqual(["Globex", "Hooli"]);
+    expect(listCompanies(view.shown)).toEqual(["Globex", "Hooli"]);
     expect(view.matching).toBe(3);
     expect(view.total).toBe(4);
   });
 
   it("counts every status the view holds, in process order, whatever the filters", () => {
-    const view = applicationListView(
+    const view = buildApplicationListView(
       applications,
       { ...defaultListQuery, search: "acme" },
       now,
@@ -304,14 +308,14 @@ describe("applicationListView", () => {
   });
 
   it("counts every city of the view alphabetically, spellings differing in case or accents as one", () => {
-    const view = applicationListView(
+    const view = buildApplicationListView(
       [
-        anApplication({ city: "München" }),
-        anApplication({ city: "Munchen" }),
-        anApplication({ city: "Munich", country: "Germany" }),
-        anApplication({ city: "Berlin" }),
-        anApplication({ city: "berlin" }),
-        anApplication({ city: null }),
+        buildApplication({ city: "München" }),
+        buildApplication({ city: "Munchen" }),
+        buildApplication({ city: "Munich", country: "Germany" }),
+        buildApplication({ city: "Berlin" }),
+        buildApplication({ city: "berlin" }),
+        buildApplication({ city: null }),
       ],
       { ...defaultListQuery, cities: ["Berlin"] },
       now,

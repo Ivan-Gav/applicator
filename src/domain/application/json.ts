@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { readDay } from "@/lib/date";
+import { parseDay } from "@/lib/date";
 import { normalizeForSearch } from "@/lib/normalize-for-search";
 import {
   type Application,
@@ -157,21 +157,22 @@ const currencyNames: Readonly<Record<string, string>> = {
 };
 
 // Case, accents, spaces and punctuation ignored: "On-site" and "on_site" both become "onsite".
-function matchKey(text: string): string {
+function toMatchKey(text: string): string {
   return normalizeForSearch(text).replaceAll(" ", "");
 }
 
-function matchVariant<T extends string>(
+function findMatchingVariant<T extends string>(
   variants: Record<T, readonly string[]>,
   value: string,
 ): T | undefined {
-  const key = matchKey(value);
+  const key = toMatchKey(value);
   if (key === "") {
     return undefined;
   }
   const names = Object.keys(variants) as T[];
   return names.find(
-    (name) => matchKey(name) === key || variants[name].some((variant) => matchKey(variant) === key),
+    (name) =>
+      toMatchKey(name) === key || variants[name].some((variant) => toMatchKey(variant) === key),
   );
 }
 
@@ -254,7 +255,7 @@ function readFixedSet<T extends string>(
   if (isBlank(value)) {
     return undefined;
   }
-  const matched = typeof value === "string" ? matchVariant(variants, value) : undefined;
+  const matched = typeof value === "string" ? findMatchingVariant(variants, value) : undefined;
   if (matched === undefined) {
     reject(findings, field, value);
   }
@@ -360,7 +361,7 @@ const knownKeys = [...Object.keys(createApplicationSchema.shape)];
  * that fits fills its field, one that does not is rejected on its own and
  * never keeps the others from being read. Fixed sets match ignoring case,
  * spaces and punctuation, and take common variants ("Full time" fits no work
- * mode and is rejected). Dates are read by readDay().
+ * mode and is rejected). Dates are read by parseDay().
  */
 export function readApplicationObject(object: JsonObject): ApplicationJsonReading {
   const values: ApplicationJson = {};
@@ -401,7 +402,7 @@ export function readApplicationObject(object: JsonObject): ApplicationJsonReadin
   }
 
   if (!isBlank(object.appliedAt)) {
-    const day = typeof object.appliedAt === "string" ? readDay(object.appliedAt) : null;
+    const day = typeof object.appliedAt === "string" ? parseDay(object.appliedAt) : null;
     if (day === null) {
       reject(findings, "appliedAt", object.appliedAt);
     } else {

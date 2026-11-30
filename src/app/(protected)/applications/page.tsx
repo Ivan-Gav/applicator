@@ -1,22 +1,22 @@
 import type { Metadata } from "next";
-import { geonamesCityIndex } from "@/adapters/geonames/cities";
-import { applicationRepositoryForRequest } from "@/adapters/supabase/application.repository";
-import { requestTimeZone } from "@/app/_utils/request-time-zone";
-import { currentUser } from "@/app/auth/_utils/current-user";
+import { getGeonamesCityIndex } from "@/adapters/geonames/cities";
+import { createApplicationRepositoryForRequest } from "@/adapters/supabase/application.repository";
+import { readRequestTimeZone } from "@/app/_utils/request-time-zone";
+import { getCurrentUser } from "@/app/auth/_utils/current-user";
 import {
   ApplicationsView,
-  applicationPath,
-  applicationsListStateOf,
-  applicationsPageSize,
-  applicationsPath,
+  buildApplicationPath,
+  parseApplicationsListState,
+  APPLICATIONS_PAGE_SIZE,
+  buildApplicationsPath,
   routes,
 } from "@/app/routes";
-import { applicationListView } from "@/domain/application/list";
-import { cityIndex } from "@/domain/city/search";
+import { buildApplicationListView } from "@/domain/application/list";
+import { buildCityIndex } from "@/domain/city/search";
 import { ApplicationList } from "@/ui/applications/ApplicationList";
 import { messages } from "@/ui/messages";
 import { ColumnWidth, PageColumn } from "@/ui/shell/PageColumn";
-import { applicationListControls, applicationSortLinks } from "./_utils/list-controls";
+import { buildApplicationListControls, buildApplicationSortLinks } from "./_utils/list-controls";
 import {
   archiveApplication,
   changeApplicationStatus,
@@ -37,43 +37,43 @@ const actions = {
 
 // Protected by living inside (protected); the layout there decides on access.
 export default async function ApplicationsPage({ searchParams }: PageProps<"/applications">) {
-  const user = await currentUser();
+  const user = await getCurrentUser();
   // Only reachable while the layout is redirecting; that render is discarded.
   if (!user) {
     return null;
   }
-  const { view, query, shown } = applicationsListStateOf(await searchParams);
-  const archived = view === ApplicationsView.Archived;
+  const { view, query, shown } = parseApplicationsListState(await searchParams);
+  const isArchived = view === ApplicationsView.Archived;
   const [applications, timeZone] = await Promise.all([
-    applicationRepositoryForRequest().then((repository) =>
-      archived ? repository.listArchived(user.id) : repository.listActive(user.id),
+    createApplicationRepositoryForRequest().then((repository) =>
+      isArchived ? repository.listArchived(user.id) : repository.listActive(user.id),
     ),
-    requestTimeZone(),
+    readRequestTimeZone(),
   ]);
   const now = new Date();
   // Only a search reads the city list, and its first build in a process takes ~100 ms.
-  const cities = query.search.trim() === "" ? cityIndex([]) : geonamesCityIndex();
+  const cities = query.search.trim() === "" ? buildCityIndex([]) : getGeonamesCityIndex();
   // The whole view is filtered here; only the rows to show reach the browser.
-  const list = applicationListView(applications, query, now, shown, cities);
+  const list = buildApplicationListView(applications, query, now, shown, cities);
 
   return (
     <PageColumn width={ColumnWidth.Wide}>
       <h1 className="sr-only">{messages.applications.title}</h1>
       <ApplicationList
         applications={list.shown}
-        archived={archived}
-        nothingMatches={list.total > 0 && list.matching === 0}
-        controls={applicationListControls({ view, query }, list)}
-        sorting={applicationSortLinks({ view, query })}
+        isArchived={isArchived}
+        isFilteredToNothing={list.total > 0 && list.matching === 0}
+        controls={buildApplicationListControls({ view, query }, list)}
+        sorting={buildApplicationSortLinks({ view, query })}
         showMoreHref={
           list.shown.length < list.matching
-            ? applicationsPath(view, query, shown + applicationsPageSize)
+            ? buildApplicationsPath(view, query, shown + APPLICATIONS_PAGE_SIZE)
             : null
         }
         addHref={routes.newApplication}
-        activeHref={applicationsPath(ApplicationsView.Active)}
-        archivedHref={applicationsPath(ApplicationsView.Archived)}
-        applicationHref={applicationPath}
+        activeHref={buildApplicationsPath(ApplicationsView.Active)}
+        archivedHref={buildApplicationsPath(ApplicationsView.Archived)}
+        applicationHref={buildApplicationPath}
         timeZone={timeZone}
         now={now}
         actions={actions}

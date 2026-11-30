@@ -3,15 +3,15 @@
  * Only printable ASCII is shown as written; other characters become "?".
  */
 export function placeholderPdf(lines: readonly string[]): Blob {
-  const text = (line: string) =>
+  const toTextCommand = (line: string) =>
     line.replace(/[^\x20-\x7e]/g, "?").replace(/[\\()]/g, (character) => `\\${character}`);
   const [heading = "", ...body] = lines;
   const content = [
     "BT",
     "/F1 20 Tf 72 760 Td",
-    `(${text(heading)}) Tj`,
+    `(${toTextCommand(heading)}) Tj`,
     "/F1 11 Tf 0 -32 Td",
-    ...body.flatMap((line) => [`(${text(line)}) Tj`, "0 -16 Td"]),
+    ...body.flatMap((line) => [`(${toTextCommand(line)}) Tj`, "0 -16 Td"]),
     "ET",
   ].join("\n");
 

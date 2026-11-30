@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { searchCities } from "@/domain/city/search";
-import { citiesOf, geonamesCityIndex } from "./cities";
+import { readCities, getGeonamesCityIndex } from "./cities";
 
-describe("citiesOf", () => {
+describe("readCities", () => {
   it("replaces the extract's codes with the names they stand for", () => {
     expect(
-      citiesOf({
+      readCities({
         countries: { DE: "Germany" },
         regions: { "DE.02": "Bavaria" },
         districts: { "DE.02.091": "Upper Bavaria" },
@@ -39,12 +39,12 @@ describe("citiesOf", () => {
   });
 
   it("refuses an extract of another shape", () => {
-    expect(() => citiesOf({ cities: [["Munich"]] })).toThrow();
+    expect(() => readCities({ cities: [["Munich"]] })).toThrow();
   });
 });
 
 describe("the committed extract", () => {
-  const index = geonamesCityIndex();
+  const index = getGeonamesCityIndex();
 
   it.each([
     ["Herzogenaurach", "Bavaria"],

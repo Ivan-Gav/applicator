@@ -20,7 +20,7 @@ import {
 import { documentLanguages, documentTypes } from "@/domain/document/model";
 import type { SignInFailureReason } from "@/domain/user/model";
 import { isCalendarDay } from "@/lib/calendar-day";
-import { sameSitePath } from "@/lib/same-site-path";
+import { toSameSitePath } from "@/lib/same-site-path";
 
 export const routes = {
   home: "/",
@@ -43,16 +43,16 @@ export const routes = {
 
 // Present on a document file's address when the browser is to show the file
 // rather than save it.
-export const documentFileOpenParam = "open";
+export const DOCUMENT_FILE_OPEN_PARAM = "open";
 
 /** Where the browser saves the file of one document version. */
-export function documentFilePath(versionId: string): string {
+export function buildDocumentFilePath(versionId: string): string {
   return `${routes.apiDocumentFiles}/${encodeURIComponent(versionId)}`;
 }
 
 /** Where the browser shows the file of one document version, for a format it can show. */
-export function documentFileOpenPath(versionId: string): string {
-  return `${documentFilePath(versionId)}?${documentFileOpenParam}`;
+export function buildDocumentFileOpenPath(versionId: string): string {
+  return `${buildDocumentFilePath(versionId)}?${DOCUMENT_FILE_OPEN_PARAM}`;
 }
 
 export const documentsSearchParam = {
@@ -68,34 +68,34 @@ export const documentsSearchParam = {
 } as const;
 
 /** Documents the list shows at first, and adds per "Show more". */
-export const documentsPageSize = 20;
+export const DOCUMENTS_PAGE_SIZE = 20;
 
 /** The documents list as `query` and `shown` describe it; defaults stay out of the URL. */
-export function documentsPath(
+export function buildDocumentsPath(
   query: DocumentListQuery = defaultDocumentListQuery,
-  shown: number = documentsPageSize,
+  shown: number = DOCUMENTS_PAGE_SIZE,
 ): string {
-  const p = documentsSearchParam;
+  const paramName = documentsSearchParam;
   const params = new URLSearchParams();
   if (query.search.trim() !== "") {
-    params.set(p.search, query.search);
+    params.set(paramName.search, query.search);
   }
   if (query.types.length > 0) {
-    params.set(p.type, query.types.join(","));
+    params.set(paramName.type, query.types.join(","));
   }
   if (query.languages.length > 0) {
-    params.set(p.language, query.languages.join(","));
+    params.set(paramName.language, query.languages.join(","));
   }
   // The order is written whole, field and direction, or not at all.
   if (
     query.sort !== defaultDocumentListQuery.sort ||
     query.direction !== defaultDocumentListQuery.direction
   ) {
-    params.set(p.sort, query.sort);
-    params.set(p.direction, query.direction);
+    params.set(paramName.sort, query.sort);
+    params.set(paramName.direction, query.direction);
   }
-  if (shown !== documentsPageSize) {
-    params.set(p.shown, String(shown));
+  if (shown !== DOCUMENTS_PAGE_SIZE) {
+    params.set(paramName.shown, String(shown));
   }
   const search = params.toString();
   return search ? `${routes.documents}?${search}` : routes.documents;
@@ -107,52 +107,49 @@ export type DocumentsListState = {
 };
 
 /** What a documents list request asks for. Anything unknown or malformed falls back to the default. */
-export function documentsListStateOf(params: SearchParams): DocumentsListState {
-  const p = documentsSearchParam;
-  const value = (name: string) => {
-    const raw = params[name];
-    return Array.isArray(raw) ? raw[0] : raw;
-  };
-  const listed = (name: string) => new Set(value(name)?.split(","));
-  const types = listed(p.type);
-  const languages = listed(p.language);
+export function parseDocumentsListState(params: SearchParams): DocumentsListState {
+  const paramName = documentsSearchParam;
+  const types = readCommaList(params, paramName.type);
+  const languages = readCommaList(params, paramName.language);
 
   return {
     query: {
-      search: value(p.search) ?? defaultDocumentListQuery.search,
+      search: readFirstParam(params, paramName.search) ?? defaultDocumentListQuery.search,
       types: documentTypes.filter((type) => types.has(type)),
       languages: documentLanguages.filter((language) => languages.has(language)),
-      sort: oneOf(Object.values(DocumentSort), value(p.sort)) ?? defaultDocumentListQuery.sort,
+      sort:
+        findOneOf(Object.values(DocumentSort), readFirstParam(params, paramName.sort)) ??
+        defaultDocumentListQuery.sort,
       direction:
-        oneOf(Object.values(SortDirection), value(p.direction)) ??
+        findOneOf(Object.values(SortDirection), readFirstParam(params, paramName.direction)) ??
         defaultDocumentListQuery.direction,
     },
-    shown: shownOf(value(p.shown), documentsPageSize),
+    shown: parseShownCount(readFirstParam(params, paramName.shown), DOCUMENTS_PAGE_SIZE),
   };
 }
 
 // Digits only, so "1e3" or "2.5" are not taken for a count; never less than a page.
-function shownOf(param: string | undefined, pageSize: number): number {
+function parseShownCount(param: string | undefined, pageSize: number): number {
   const shown = /^\d+$/.test(param ?? "") ? Number(param) : pageSize;
   return Number.isSafeInteger(shown) ? Math.max(shown, pageSize) : pageSize;
 }
 
 // The search `routes.apiCities` answers.
-export const citySearchParam = "q";
+export const CITY_SEARCH_PARAM = "q";
 
 /** The city search, as the city field asks it. */
-export const citySearch = { action: routes.apiCities, name: citySearchParam } as const;
+export const citySearch = { action: routes.apiCities, name: CITY_SEARCH_PARAM } as const;
 
 // The search `routes.apiSources` answers.
-export const sourceSearchParam = "q";
+export const SOURCE_SEARCH_PARAM = "q";
 
 /** The source search, as the source field asks it. */
-export const sourceSearch = { action: routes.apiSources, name: sourceSearchParam } as const;
+export const sourceSearch = { action: routes.apiSources, name: SOURCE_SEARCH_PARAM } as const;
 
 export const afterSignInRoute = routes.applications;
 
 /** The page of one application. */
-export function applicationPath(id: string): string {
+export function buildApplicationPath(id: string): string {
   return `${routes.applications}/${encodeURIComponent(id)}`;
 }
 
@@ -171,10 +168,10 @@ export const applicationsSearchParam = {
 } as const;
 
 // The value of `waiting` that keeps only applications waiting long.
-export const waitingLongParam = "long";
+export const WAITING_LONG_PARAM = "long";
 
 /** Rows the list shows at first, and adds per "Show more". */
-export const applicationsPageSize = 50;
+export const APPLICATIONS_PAGE_SIZE = 50;
 
 // Which applications the list shows.
 export const ApplicationsView = {
@@ -184,35 +181,35 @@ export const ApplicationsView = {
 export type ApplicationsView = (typeof ApplicationsView)[keyof typeof ApplicationsView];
 
 /** The list as `view`, `query` and `shown` describe it; defaults stay out of the URL. */
-export function applicationsPath(
+export function buildApplicationsPath(
   view: ApplicationsView = ApplicationsView.Active,
   query: ApplicationListQuery = defaultListQuery,
-  shown: number = applicationsPageSize,
+  shown: number = APPLICATIONS_PAGE_SIZE,
 ): string {
-  const p = applicationsSearchParam;
+  const paramName = applicationsSearchParam;
   const params = new URLSearchParams();
   if (view !== ApplicationsView.Active) {
-    params.set(p.view, view);
+    params.set(paramName.view, view);
   }
   if (query.search.trim() !== "") {
-    params.set(p.search, query.search);
+    params.set(paramName.search, query.search);
   }
   for (const city of query.cities) {
-    params.append(p.city, city);
+    params.append(paramName.city, city);
   }
   if (query.statuses.length > 0) {
-    params.set(p.status, query.statuses.join(","));
+    params.set(paramName.status, query.statuses.join(","));
   }
-  if (query.waitingLong) {
-    params.set(p.waiting, waitingLongParam);
+  if (query.isWaitingLongOnly) {
+    params.set(paramName.waiting, WAITING_LONG_PARAM);
   }
   // The order is written whole, column and direction, or not at all.
   if (query.sort !== defaultListQuery.sort || query.direction !== defaultListQuery.direction) {
-    params.set(p.sort, query.sort);
-    params.set(p.direction, query.direction);
+    params.set(paramName.sort, query.sort);
+    params.set(paramName.direction, query.direction);
   }
-  if (shown !== applicationsPageSize) {
-    params.set(p.shown, String(shown));
+  if (shown !== APPLICATIONS_PAGE_SIZE) {
+    params.set(paramName.shown, String(shown));
   }
   const search = params.toString();
   return search ? `${routes.applications}?${search}` : routes.applications;
@@ -227,43 +224,56 @@ export type ApplicationsListState = {
 type SearchParams = Record<string, string | string[] | undefined>;
 
 /** What a list request asks for. Anything unknown or malformed falls back to the default. */
-export function applicationsListStateOf(params: SearchParams): ApplicationsListState {
-  const p = applicationsSearchParam;
-  const value = (name: string) => {
-    const raw = params[name];
-    return Array.isArray(raw) ? raw[0] : raw;
-  };
-  const values = (name: string) => {
-    const raw = params[name];
-    return Array.isArray(raw) ? raw : raw === undefined ? [] : [raw];
-  };
-  const requested = new Set(value(p.status)?.split(","));
-  const sort = oneOf(Object.values(ApplicationSort), value(p.sort)) ?? defaultListQuery.sort;
+export function parseApplicationsListState(params: SearchParams): ApplicationsListState {
+  const paramName = applicationsSearchParam;
+  const requestedStatuses = readCommaList(params, paramName.status);
+  const sort =
+    findOneOf(Object.values(ApplicationSort), readFirstParam(params, paramName.sort)) ??
+    defaultListQuery.sort;
 
   return {
-    view: applicationsViewOf(value(p.view)),
+    view: parseApplicationsView(readFirstParam(params, paramName.view)),
     query: {
-      search: value(p.search) ?? defaultListQuery.search,
-      cities: values(p.city)
+      search: readFirstParam(params, paramName.search) ?? defaultListQuery.search,
+      cities: readAllParams(params, paramName.city)
         .map((city) => city.trim())
         .filter((city) => city !== ""),
-      statuses: applicationStatuses.filter((status) => requested.has(status)),
-      waitingLong: value(p.waiting) === waitingLongParam,
+      statuses: applicationStatuses.filter((status) => requestedStatuses.has(status)),
+      isWaitingLongOnly: readFirstParam(params, paramName.waiting) === WAITING_LONG_PARAM,
       sort,
       // A missing direction reads the same for every column.
       direction:
-        oneOf(Object.values(SortDirection), value(p.direction)) ?? SortDirection.Descending,
+        findOneOf(Object.values(SortDirection), readFirstParam(params, paramName.direction)) ??
+        SortDirection.Descending,
     },
-    shown: shownOf(value(p.shown), applicationsPageSize),
+    shown: parseShownCount(readFirstParam(params, paramName.shown), APPLICATIONS_PAGE_SIZE),
   };
 }
 
-function oneOf<T extends string>(values: readonly T[], value: unknown): T | undefined {
+function findOneOf<T extends string>(values: readonly T[], value: unknown): T | undefined {
   return values.find((candidate) => candidate === value);
 }
 
+function readFirstParam(params: SearchParams, name: string): string | undefined {
+  const raw = params[name];
+  return Array.isArray(raw) ? raw[0] : raw;
+}
+
+function readAllParams(params: SearchParams, name: string): string[] {
+  const raw = params[name];
+  if (raw === undefined) {
+    return [];
+  }
+  return Array.isArray(raw) ? raw : [raw];
+}
+
+// The values of a comma-separated parameter.
+function readCommaList(params: SearchParams, name: string): Set<string> {
+  return new Set(readFirstParam(params, name)?.split(","));
+}
+
 /** The view a list request asks for; anything unknown is the active view. */
-export function applicationsViewOf(value: unknown): ApplicationsView {
+export function parseApplicationsView(value: unknown): ApplicationsView {
   return value === ApplicationsView.Archived ? ApplicationsView.Archived : ApplicationsView.Active;
 }
 
@@ -279,70 +289,70 @@ export const dashboardSearchParam = {
 } as const;
 
 // The value of `archived` that counts archived applications too.
-export const includeArchivedParam = "include";
+export const INCLUDE_ARCHIVED_PARAM = "include";
 
 /** The dashboard as `query` describes it; defaults stay out of the URL. */
-export function dashboardPath(query: DashboardQuery = defaultDashboardQuery): string {
-  const p = dashboardSearchParam;
+export function buildDashboardPath(query: DashboardQuery = defaultDashboardQuery): string {
+  const paramName = dashboardSearchParam;
   const params = new URLSearchParams();
   if (query.range !== defaultDashboardQuery.range) {
-    params.set(p.range, query.range);
+    params.set(paramName.range, query.range);
   }
   if (query.range === DashboardRange.Custom) {
     if (query.from) {
-      params.set(p.from, query.from);
+      params.set(paramName.from, query.from);
     }
     if (query.to) {
-      params.set(p.to, query.to);
+      params.set(paramName.to, query.to);
     }
   }
   if (query.step !== defaultDashboardQuery.step) {
-    params.set(p.step, query.step);
+    params.set(paramName.step, query.step);
   }
   const lines = chartSeries.filter((series) => query.lines.includes(series));
   const defaultLines = chartSeries.filter((series) => defaultDashboardQuery.lines.includes(series));
   if (lines.join(",") !== defaultLines.join(",")) {
-    params.set(p.lines, lines.join(","));
+    params.set(paramName.lines, lines.join(","));
   }
-  if (query.includeArchived) {
-    params.set(p.archived, includeArchivedParam);
+  if (query.shouldIncludeArchived) {
+    params.set(paramName.archived, INCLUDE_ARCHIVED_PARAM);
   }
   const search = params.toString();
   return search ? `${routes.dashboard}?${search}` : routes.dashboard;
 }
 
 /** What a dashboard request asks for. Anything unknown or malformed falls back to the default. */
-export function dashboardQueryOf(params: SearchParams): DashboardQuery {
-  const p = dashboardSearchParam;
-  const value = (name: string) => {
-    const raw = params[name];
-    return Array.isArray(raw) ? raw[0] : raw;
+export function parseDashboardQuery(params: SearchParams): DashboardQuery {
+  const paramName = dashboardSearchParam;
+  const range =
+    findOneOf(Object.values(DashboardRange), readFirstParam(params, paramName.range)) ??
+    defaultDashboardQuery.range;
+  const readCustomDay = (name: string) => {
+    const day = readFirstParam(params, name);
+    return range === DashboardRange.Custom && isCalendarDay(day) ? day : null;
   };
-  const range = oneOf(Object.values(DashboardRange), value(p.range)) ?? defaultDashboardQuery.range;
-  const day = (name: string) => {
-    const raw = value(name);
-    return range === DashboardRange.Custom && isCalendarDay(raw) ? raw : null;
-  };
-  const lines = value(p.lines);
-  const chosen = new Set(lines?.split(","));
+  const lines = readFirstParam(params, paramName.lines);
+  const chosenLines = new Set(lines?.split(","));
 
   return {
     range,
-    from: day(p.from),
-    to: day(p.to),
-    step: oneOf(Object.values(ChartStep), value(p.step)) ?? defaultDashboardQuery.step,
+    from: readCustomDay(paramName.from),
+    to: readCustomDay(paramName.to),
+    step:
+      findOneOf(Object.values(ChartStep), readFirstParam(params, paramName.step)) ??
+      defaultDashboardQuery.step,
     lines:
       lines === undefined
         ? defaultDashboardQuery.lines
-        : chartSeries.filter((series) => chosen.has(series)),
-    includeArchived: value(p.archived) === includeArchivedParam,
+        : chartSeries.filter((series) => chosenLines.has(series)),
+    shouldIncludeArchived: readFirstParam(params, paramName.archived) === INCLUDE_ARCHIVED_PARAM,
   };
 }
 
-export const sourceRepositoryUrl = "https://github.com/Ivan-Gav/applicator";
+export const SOURCE_REPOSITORY_URL = "https://github.com/Ivan-Gav/applicator";
 
 /** The description of the JSON an application can be pasted as. */
-export const applicationJsonFormatUrl = `${sourceRepositoryUrl}/blob/main/docs/application-json.md`;
+export const APPLICATION_JSON_FORMAT_URL = `${SOURCE_REPOSITORY_URL}/blob/main/docs/application-json.md`;
 
 // The source of the city list and its licence, which requires attribution.
 export const placeDataSource = {
@@ -350,28 +360,28 @@ export const placeDataSource = {
   licenceHref: "https://creativecommons.org/licenses/by/4.0/",
 } as const;
 
-export const redirectToParam = "redirectTo";
+export const REDIRECT_TO_PARAM = "redirectTo";
 
 export const signInSearchParam = {
   reason: "reason",
-  redirectTo: redirectToParam,
+  redirectTo: REDIRECT_TO_PARAM,
 } as const;
 
 // A SignInFailureReason from the proxy to requireUser(). Only the proxy may set
 // it; a client's copy is stripped there.
-export const signInReasonHeader = "x-sign-in-reason";
+export const SIGN_IN_REASON_HEADER = "x-sign-in-reason";
 
 // The path and query of the request, which layouts cannot read otherwise. Only
 // the proxy may set it; a client's copy is overwritten there. Every reader
-// still passes it through sameSitePath().
-export const requestedPathHeader = "x-requested-path";
+// still passes it through toSameSitePath().
+export const REQUESTED_PATH_HEADER = "x-requested-path";
 
 export type SignInPathOptions = {
   reason?: SignInFailureReason | undefined;
   redirectTo?: string | null | undefined;
 };
 
-export function signInPath({ reason, redirectTo }: SignInPathOptions = {}): string {
+export function buildSignInPath({ reason, redirectTo }: SignInPathOptions = {}): string {
   const params = new URLSearchParams();
   if (reason) {
     params.set(signInSearchParam.reason, reason);
@@ -383,23 +393,23 @@ export function signInPath({ reason, redirectTo }: SignInPathOptions = {}): stri
   return query ? `${routes.signIn}?${query}` : routes.signIn;
 }
 
-export function magicLinkCallbackPath(redirectTo?: string | null): string {
+export function buildMagicLinkCallbackPath(redirectTo?: string | null): string {
   if (!redirectTo) {
     return routes.authCallback;
   }
-  const params = new URLSearchParams({ [redirectToParam]: redirectTo });
+  const params = new URLSearchParams({ [REDIRECT_TO_PARAM]: redirectTo });
   return `${routes.authCallback}?${params.toString()}`;
 }
 
 /** The destination after sign-in: `redirectTo` if it stays on this site, the default otherwise. */
-export function afterSignInPath(redirectTo: unknown): string {
-  return sameSitePath(redirectTo) ?? afterSignInRoute;
+export function buildAfterSignInPath(redirectTo: unknown): string {
+  return toSameSitePath(redirectTo) ?? afterSignInRoute;
 }
 
 /** The `redirectTo` a path carries in its query, if any; not yet validated. */
-export function redirectToIn(path: string): string | null {
+export function readRedirectTo(path: string): string | null {
   const queryStart = path.indexOf("?");
   return queryStart === -1
     ? null
-    : new URLSearchParams(path.slice(queryStart)).get(redirectToParam);
+    : new URLSearchParams(path.slice(queryStart)).get(REDIRECT_TO_PARAM);
 }

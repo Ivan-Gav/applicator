@@ -73,7 +73,7 @@ const de = { country: "Germany" };
 const at = { country: "Austria" };
 const nl = { country: "Netherlands" };
 
-function yearly(min: number | null, max: number | null, asked: number | null = null) {
+function buildYearlySalary(min: number | null, max: number | null, asked: number | null = null) {
   return {
     advertised: { min, max },
     asked: { min: asked, max: asked },
@@ -100,7 +100,7 @@ const applications: readonly ApplicationEntry[] = [
       ...de,
       workMode: "hybrid",
       source: "LinkedIn",
-      salary: yearly(70000, 85000, 80000),
+      salary: buildYearlySalary(70000, 85000, 80000),
     },
     history: [
       ["applied", 178],
@@ -228,7 +228,7 @@ const applications: readonly ApplicationEntry[] = [
       ...nl,
       workMode: "hybrid",
       source: "LinkedIn",
-      salary: yearly(75000, 90000),
+      salary: buildYearlySalary(75000, 90000),
       notes: "Relocation package offered.",
     },
     history: [
@@ -381,7 +381,7 @@ const applications: readonly ApplicationEntry[] = [
       ...de,
       workMode: "hybrid",
       source: "Company careers page",
-      salary: yearly(72000, 88000, 84000),
+      salary: buildYearlySalary(72000, 88000, 84000),
       notes: "Assignment: a small ranking API. Final round with the CTO.",
     },
     history: [
@@ -506,7 +506,7 @@ const applications: readonly ApplicationEntry[] = [
       ...de,
       workMode: "remote",
       source: "LinkedIn",
-      salary: yearly(80000, 95000, 90000),
+      salary: buildYearlySalary(80000, 95000, 90000),
       notes: "Rejected after the system design round.",
     },
     history: [
@@ -573,7 +573,7 @@ const applications: readonly ApplicationEntry[] = [
       ...de,
       workMode: "hybrid",
       source: "Welcome to the Jungle",
-      salary: yearly(78000, 92000, 88000),
+      salary: buildYearlySalary(78000, 92000, 88000),
       contact: { name: "Priya Lindholm", role: "Head of Engineering" },
       notes: "Offer: 86k plus a training budget. Decision due at the end of the month.",
     },
@@ -630,7 +630,7 @@ const applications: readonly ApplicationEntry[] = [
       ...nl,
       workMode: "hybrid",
       source: "Company careers page",
-      salary: yearly(70000, 82000),
+      salary: buildYearlySalary(70000, 82000),
       notes: "Take-home: an event ingestion service, due in a week.",
     },
     history: [
@@ -744,7 +744,7 @@ const dayMs = 24 * 60 * 60 * 1000;
 /** The demo account's content, dated back from `now`. */
 export function demoDataset(now: Date): Dataset {
   // A working hour on the day `days` before now, varied so that not every event looks alike.
-  const daysAgo = (days: number) => {
+  const getDateDaysAgo = (days: number) => {
     const day = new Date(now.getTime() - days * dayMs);
     day.setUTCHours(7 + (days % 9), (days * 17) % 60, 0, 0);
     return day;
@@ -757,7 +757,7 @@ export function demoDataset(now: Date): Dataset {
       fileName: entry.fileName,
       format: "pdf",
       label,
-      uploadedAt: daysAgo(days),
+      uploadedAt: getDateDaysAgo(days),
       content: placeholderPdf([
         entry.details.title,
         `Version ${index + 1}${label ? `: ${label}` : ""}`,
@@ -779,8 +779,9 @@ export function demoDataset(now: Date): Dataset {
       const firstSent = entry.history[0]?.[1] ?? 0;
       return {
         fields: entry.fields,
-        history: entry.history.map(([status, days]) => ({ status, at: daysAgo(days) })),
-        archivedAt: entry.archivedDaysAgo === undefined ? null : daysAgo(entry.archivedDaysAgo),
+        history: entry.history.map(([status, days]) => ({ status, at: getDateDaysAgo(days) })),
+        archivedAt:
+          entry.archivedDaysAgo === undefined ? null : getDateDaysAgo(entry.archivedDaysAgo),
         attachments: (entry.sent ?? []).map((key) => versionSentAt(key, firstSent)),
       };
     }),

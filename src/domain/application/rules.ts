@@ -1,4 +1,4 @@
-import { wholeDaysBetween } from "@/lib/date";
+import { countWholeDaysBetween } from "@/lib/date";
 import { normalizeForSearch } from "@/lib/normalize-for-search";
 import {
   type Application,
@@ -26,7 +26,7 @@ const likelyTransitions: Readonly<Record<ApplicationStatus, readonly Application
  * The applications to the company named `companyName`: names equal but for
  * case, accents, punctuation and spacing. "Initech GmbH" and "Initech" differ.
  */
-export function applicationsToCompany<T extends Pick<Application, "companyName">>(
+export function findApplicationsToCompany<T extends Pick<Application, "companyName">>(
   applications: readonly T[],
   companyName: string,
 ): T[] {
@@ -44,12 +44,12 @@ export function isLikelyTransition(from: ApplicationStatus, to: ApplicationStatu
 }
 
 /** The statuses {@link isLikelyTransition} expects after `from`, in process order. */
-export function likelyNextStatuses(from: ApplicationStatus): readonly ApplicationStatus[] {
+export function getLikelyNextStatuses(from: ApplicationStatus): readonly ApplicationStatus[] {
   return applicationStatuses.filter((to) => isLikelyTransition(from, to));
 }
 
 /** Every status not likely after `from`, in process order; `from` itself is not a move. */
-export function otherNextStatuses(from: ApplicationStatus): readonly ApplicationStatus[] {
+export function getOtherNextStatuses(from: ApplicationStatus): readonly ApplicationStatus[] {
   return applicationStatuses.filter((to) => to !== from && !isLikelyTransition(from, to));
 }
 
@@ -63,7 +63,7 @@ export function isClosedStatus(status: ApplicationStatus): boolean {
  * `lastContactAt` becomes `at` as well. The first move to `applied` dates
  * the application; a later one, such as undoing a mis-click, keeps that date.
  */
-export function statusTransition(
+export function buildStatusTransition(
   application: Application,
   to: ApplicationStatus,
   at: Date,
@@ -77,11 +77,11 @@ export function statusTransition(
   };
 }
 
-/** The fields {@link daysWithoutResponse} reads. */
+/** The fields {@link countDaysWithoutResponse} reads. */
 export type WaitingFields = Pick<Application, "status" | "appliedAt" | "lastContactAt">;
 
 /** `null` for an application never sent and for a closed one. */
-export function daysWithoutResponse(application: WaitingFields, now: Date): number | null {
+export function countDaysWithoutResponse(application: WaitingFields, now: Date): number | null {
   if (isClosedStatus(application.status)) {
     return null;
   }
@@ -91,10 +91,10 @@ export function daysWithoutResponse(application: WaitingFields, now: Date): numb
     return null;
   }
 
-  return Math.max(0, wholeDaysBetween(since, now));
+  return Math.max(0, countWholeDaysBetween(since, now));
 }
 
-export function salaryRangeShape({ min, max }: SalaryRange): SalaryRangeShape {
+export function getSalaryRangeShape({ min, max }: SalaryRange): SalaryRangeShape {
   if (min === null) {
     return max === null ? { kind: SalaryRangeKind.Unknown } : { kind: SalaryRangeKind.UpTo, max };
   }

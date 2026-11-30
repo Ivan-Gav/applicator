@@ -67,7 +67,7 @@ src/
 ```
 
 A function belongs in `domain/` the moment it knows what an application is.
-`formatDate` stays in `lib/`; `daysWithoutResponse(application)` moves to
+`formatDate` stays in `lib/`; `countDaysWithoutResponse(application)` moves to
 `domain/application/rules.ts`.
 
 ### Hard rules
@@ -94,7 +94,7 @@ action. The only browser-to-Supabase hop is the user clicking the emailed link.
 
 1. **Pages are protected by placement inside the `(protected)` route group.**
    Its layout calls `requireUser()` once; pages carry no check of their own. A
-   page that needs the user *reads* it with `currentUser()` (cached per request,
+   page that needs the user *reads* it with `getCurrentUser()` (cached per request,
    so layout and page share one call); the layout *decides* on access. The
    mirror is the `(guest)` group (sign-in), whose layout calls
    `requireAnonymous()`. `/auth/callback` stays outside both: it must also run
@@ -109,18 +109,18 @@ action. The only browser-to-Supabase hop is the user clicking the emailed link.
    check. It keeps no list of public or protected paths and never redirects: a
    request without a session passes through, and the layout or `requireUser()`
    redirects it. When Supabase refuses to renew a session, the proxy tags the
-   request (`signInReasonHeader`) so `requireUser()` can tell the user why. It
-   also records the requested path (`requestedPathHeader`), which layouts
+   request (`SIGN_IN_REASON_HEADER`) so `requireUser()` can tell the user why. It
+   also records the requested path (`REQUESTED_PATH_HEADER`), which layouts
    cannot read otherwise.
 4. **`redirectTo` is untrusted everywhere.** It carries the destination
    through sign-in, and every place that reads it passes it through
-   `sameSitePath()` (`src/lib/same-site-path.ts`), including the callback,
+   `toSameSitePath()` (`src/lib/same-site-path.ts`), including the callback,
    where it returns from an email round trip.
 5. **RLS in the database is the last line of defence.** Every query runs with
    the user's access token through the request-bound server client; policies in
    the migrations isolate users even if a check is forgotten.
 
-`requireUser()` and `currentUser()` (`src/app/auth/_utils/`) call `getUser()`, which
+`requireUser()` and `getCurrentUser()` (`src/app/auth/_utils/`) call `getUser()`, which
 verifies the token with Supabase. Never use `getSession()` for identity on the
 server: it decodes the cookie without verifying the signature, and a cookie can
 be forged. (The proxy calls it so the SDK decides when to refresh, and checks
@@ -153,7 +153,7 @@ Its access tokens come from **Supabase's OAuth 2.1 server**: the assistant
 finds it through `/.well-known/oauth-protected-resource` (RFC 9728), the
 user decides on `/oauth/consent` (in `(protected)`; allow and deny are a
 server action, refused to read-only accounts), and Supabase issues an
-ordinary user token. `bearerSession()` verifies it with `getUser()` and
+ordinary user token. `resolveBearerSession()` verifies it with `getUser()` and
 queries with it, so RLS applies as for the web app. Clients are **registered
 by hand** in the Supabase dashboard; dynamic registration stays off.
 
@@ -164,13 +164,13 @@ Its tools return applications in one shape, the JSON format
 (`ApplicationJson`, `docs/application-json.md`), and creating takes that same
 shape, read by `readApplicationObject` and checked by `createApplicationSchema`
 like the form. Creating refuses a company already applied to
-(`applicationsToCompany`). No tool updates or deletes.
+(`findApplicationsToCompany`). No tool updates or deletes.
 
 ### Deliberately denormalised
 
 Company, source and contact are plain text columns on `application`, not
 tables. Recurrence is real but rare; autocomplete over distinct existing values
-(`ApplicationRepository.distinctValues`) covers it without lookup UI, duplicate
+(`ApplicationRepository.listDistinctValues`) covers it without lookup UI, duplicate
 merging or joins on every read. Do not reintroduce lookup tables for them.
 
 ### Documents and their files
@@ -195,7 +195,7 @@ The database stores an opaque key (`<user id>/<random id>`, never the uploaded
 name, never a URL). The browser fetches a file only through
 `/api/document-files/[versionId]`, which checks the user and then does what the
 adapter delivers: to save, a redirect to a 60-second signed link that names the
-file; to open (`?open`, formats with `opensInBrowser`), the bytes, served
+file; to open (`?open`, formats with `canOpenInBrowser`), the bytes, served
 inline under the original name with `nosniff`. Storage
 policies on `storage.objects` are separate from table RLS and are tested in
 pgTAP like it.
@@ -217,7 +217,7 @@ A GeoNames extract (`src/adapters/geonames/cities.json`, written by hand with
 - **Suggestions while typing.** The city field searches `/api/cities`; the
   browser never receives the extract. Picking a suggestion fills in city and
   country; any text is accepted either way.
-- **Wider list search.** `alternateNameMatches` lets "мюнхен" find a city
+- **Wider list search.** `findAlternateNameMatches` lets "мюнхен" find a city
   stored as "Munich", only when the stored city is the list's canonical name in
   a country the list knows, and only one city there has that name. It reads,
   never writes.
@@ -258,17 +258,17 @@ One rule for every date: it is an **instant** (`timestamptz` in the database,
 `Date` in the domain), stored in UTC and shown in the viewer's time zone.
 
 - **Input.** A day picked in a form becomes the start of that day in the
-  browser's time zone, converted in the browser (`startOfLocalDay`). The server
+  browser's time zone, converted in the browser (`getStartOfLocalDay`). The server
   never interprets a bare `YYYY-MM-DD`; the schema accepts only a `Date`.
 - **Display.** Pages render on the server, which cannot see the browser's
   zone. `TimeZoneSync` (in the root layout) reports it in the `tz` cookie and
-  refreshes the page when it changes; `requestTimeZone()` reads it and dates
+  refreshes the page when it changes; `readRequestTimeZone()` reads it and dates
   are formatted with `formatDay(instant, timeZone)`. Until the cookie exists
   (a browser's very first page), dates render in UTC.
 - **Without a browser.** `TimeZoneSave` (in the protected layout) saves the
   browser's zone in the account's `user_metadata` when it differs, so the MCP
   tools read and write days in the zone of the browser last used
-  (`startOfDayIn`, `isoDay`). Read-only accounts save nothing.
+  (`getStartOfDayIn`, `toIsoDay`). Read-only accounts save nothing.
 
 **Trade-off, accepted deliberately:** a day entered by hand is pinned to the
 zone it was entered in. "1 September" entered in Berlin is 31 August 22:00 UTC,
@@ -280,7 +280,7 @@ different rules, while transitions record real instants anyway.
 ## No magic strings
 
 - **Routes and our query parameters** live in `src/app/routes.ts`. Build URLs
-  with its helpers (`signInPath(reason)`), never by hand.
+  with its helpers (`buildSignInPath(reason)`), never by hand.
 - **Values with meaning** (failure reasons, request statuses) are `as const`
   objects in the domain, with a same-named type:
   `SignInFailureReason.LinkExpired`, not `"link_expired"`.
@@ -305,6 +305,14 @@ proxy matcher, which Next.js requires as a static literal.
   `ApplicationProps` (component props).
 - Implementations name what makes them different: `SupabaseApplicationRepository`,
   `InMemoryApplicationRepository`.
+
+## Code style guidelines
+
+All code follows these two guides; they are part of these instructions.
+Functions are named with a verb that says what they do (`formatDay`, not `day`).
+
+- Naming: @docs/guidelines/naming.md
+- React: @docs/guidelines/react.md
 
 ## Testing
 

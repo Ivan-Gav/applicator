@@ -4,7 +4,7 @@ import {
   applicationStatusSchema,
   contactSchema,
   createApplicationSchema,
-  invalidApplicationFields,
+  findInvalidApplicationFields,
   salaryRangeSchema,
   statusChangeSchema,
   updateApplicationSchema,
@@ -12,7 +12,10 @@ import {
 
 const required = { companyName: "Acme", positionTitle: "Engineer" };
 
-function issuesAt(result: { success: boolean; error?: { issues: { path: PropertyKey[] }[] } }) {
+function listIssuePaths(result: {
+  success: boolean;
+  error?: { issues: { path: PropertyKey[] }[] };
+}) {
   return result.success ? [] : (result.error?.issues.map((issue) => issue.path.join(".")) ?? []);
 }
 
@@ -56,7 +59,7 @@ describe("salaryRangeSchema", () => {
     const result = salaryRangeSchema.safeParse({ min: 90_000, max: 80_000 });
 
     expect(result.success).toBe(false);
-    expect(issuesAt(result)).toContain("min");
+    expect(listIssuePaths(result)).toContain("min");
   });
 
   it("rejects negative and fractional amounts", () => {
@@ -100,14 +103,18 @@ describe("contactSchema", () => {
 
   it("requires a well-formed email", () => {
     expect(contactSchema.parse({ email: "jane@example.com" }).email).toBe("jane@example.com");
-    expect(issuesAt(contactSchema.safeParse({ email: "jane at example" }))).toEqual(["email"]);
+    expect(listIssuePaths(contactSchema.safeParse({ email: "jane at example" }))).toEqual([
+      "email",
+    ]);
   });
 
   it("accepts only http(s) urls", () => {
     expect(contactSchema.parse({ url: "https://linkedin.com/in/jane" }).url).toBe(
       "https://linkedin.com/in/jane",
     );
-    expect(issuesAt(contactSchema.safeParse({ url: "linkedin.com/in/jane" }))).toEqual(["url"]);
+    expect(listIssuePaths(contactSchema.safeParse({ url: "linkedin.com/in/jane" }))).toEqual([
+      "url",
+    ]);
   });
 });
 
@@ -139,7 +146,7 @@ describe("createApplicationSchema", () => {
   });
 
   it("requires a company name and a position title", () => {
-    expect(issuesAt(createApplicationSchema.safeParse({}))).toEqual([
+    expect(listIssuePaths(createApplicationSchema.safeParse({}))).toEqual([
       "companyName",
       "positionTitle",
     ]);
@@ -151,9 +158,9 @@ describe("createApplicationSchema", () => {
       expect(createApplicationSchema.parse({ ...required, [field]: "  Padded  " })[field]).toBe(
         "Padded",
       );
-      expect(issuesAt(createApplicationSchema.safeParse({ ...required, [field]: "   " }))).toEqual([
-        field,
-      ]);
+      expect(
+        listIssuePaths(createApplicationSchema.safeParse({ ...required, [field]: "   " })),
+      ).toEqual([field]);
     },
   );
 
@@ -162,7 +169,7 @@ describe("createApplicationSchema", () => {
     (field) => {
       const result = createApplicationSchema.safeParse({ ...required, [field]: "x".repeat(201) });
 
-      expect(issuesAt(result)).toEqual([field]);
+      expect(listIssuePaths(result)).toEqual([field]);
     },
   );
 
@@ -211,13 +218,13 @@ describe("createApplicationSchema", () => {
       salary: { period: "week" },
     });
 
-    expect(issuesAt(result)).toEqual(["seniority", "workMode", "channel", "salary.period"]);
+    expect(listIssuePaths(result)).toEqual(["seniority", "workMode", "channel", "salary.period"]);
   });
 
   it("requires a salary period, per year unless given", () => {
     expect(createApplicationSchema.parse({ ...required, salary: {} }).salary.period).toBe("year");
     expect(
-      issuesAt(createApplicationSchema.safeParse({ ...required, salary: { period: null } })),
+      listIssuePaths(createApplicationSchema.safeParse({ ...required, salary: { period: null } })),
     ).toEqual(["salary.period"]);
   });
 
@@ -235,7 +242,7 @@ describe("createApplicationSchema", () => {
       sourceUrl: "example.com/jobs/1",
       applicationUrl: "javascript:alert(1)",
     });
-    expect(issuesAt(bad)).toEqual(["sourceUrl", "applicationUrl"]);
+    expect(listIssuePaths(bad)).toEqual(["sourceUrl", "applicationUrl"]);
   });
 
   it("normalises the currency code to upper case and requires three letters", () => {
@@ -247,13 +254,17 @@ describe("createApplicationSchema", () => {
     expect(parsed.salary.period).toBe("month");
 
     expect(
-      issuesAt(createApplicationSchema.safeParse({ ...required, salary: { currency: "€" } })),
+      listIssuePaths(createApplicationSchema.safeParse({ ...required, salary: { currency: "€" } })),
     ).toEqual(["salary.currency"]);
     expect(
-      issuesAt(createApplicationSchema.safeParse({ ...required, salary: { currency: "EURO" } })),
+      listIssuePaths(
+        createApplicationSchema.safeParse({ ...required, salary: { currency: "EURO" } }),
+      ),
     ).toEqual(["salary.currency"]);
     expect(
-      issuesAt(createApplicationSchema.safeParse({ ...required, salary: { currency: "€€€" } })),
+      listIssuePaths(
+        createApplicationSchema.safeParse({ ...required, salary: { currency: "€€€" } }),
+      ),
     ).toEqual(["salary.currency"]);
   });
 
@@ -278,7 +289,7 @@ describe("createApplicationSchema", () => {
       },
     });
 
-    expect(issuesAt(result)).toEqual(["salary.estimated.min", "salary.asked.min"]);
+    expect(listIssuePaths(result)).toEqual(["salary.estimated.min", "salary.asked.min"]);
   });
 
   it("reports contact problems under their own path", () => {
@@ -287,7 +298,7 @@ describe("createApplicationSchema", () => {
       contact: { email: "not-an-email", url: "ftp://example.com" },
     });
 
-    expect(issuesAt(result)).toEqual(["contact.email", "contact.url"]);
+    expect(listIssuePaths(result)).toEqual(["contact.email", "contact.url"]);
   });
 
   it.each([
@@ -304,9 +315,9 @@ describe("createApplicationSchema", () => {
   });
 
   it("rejects a starting status outside the allowed set", () => {
-    expect(issuesAt(createApplicationSchema.safeParse({ ...required, status: "ghosted" }))).toEqual(
-      ["status"],
-    );
+    expect(
+      listIssuePaths(createApplicationSchema.safeParse({ ...required, status: "ghosted" })),
+    ).toEqual(["status"]);
   });
 
   it("accepts the applied date as an instant", () => {
@@ -323,9 +334,9 @@ describe("createApplicationSchema", () => {
   it.each(["2026-09-01", "", "yesterday", new Date("not a date")])(
     "rejects the applied date %j, which is not an instant",
     (appliedAt) => {
-      expect(issuesAt(createApplicationSchema.safeParse({ ...required, appliedAt }))).toEqual([
-        "appliedAt",
-      ]);
+      expect(listIssuePaths(createApplicationSchema.safeParse({ ...required, appliedAt }))).toEqual(
+        ["appliedAt"],
+      );
     },
   );
 
@@ -368,7 +379,7 @@ describe("updateApplicationSchema", () => {
   });
 
   it("does not allow clearing the company name", () => {
-    expect(issuesAt(updateApplicationSchema.safeParse({ companyName: "" }))).toEqual([
+    expect(listIssuePaths(updateApplicationSchema.safeParse({ companyName: "" }))).toEqual([
       "companyName",
     ]);
   });
@@ -380,7 +391,7 @@ describe("updateApplicationSchema", () => {
       applicationUrl: "ftp://example.com",
     });
 
-    expect(issuesAt(result)).toEqual(["positionTitle", "channel", "applicationUrl"]);
+    expect(listIssuePaths(result)).toEqual(["positionTitle", "channel", "applicationUrl"]);
   });
 
   it("replaces the salary block as a whole", () => {
@@ -418,17 +429,17 @@ describe("updateApplicationSchema", () => {
   });
 });
 
-describe("invalidApplicationFields", () => {
-  function fieldsOf(input: unknown) {
+describe("findInvalidApplicationFields", () => {
+  function listInvalidFields(input: unknown) {
     const result = createApplicationSchema.safeParse(input);
     if (result.success) {
       throw new Error("expected the input to be rejected");
     }
-    return invalidApplicationFields(result.error);
+    return findInvalidApplicationFields(result.error);
   }
 
   it("names each rejected top-level field", () => {
-    expect(fieldsOf({ positionTitle: "Engineer", applicationUrl: "nope" })).toEqual([
+    expect(listInvalidFields({ positionTitle: "Engineer", applicationUrl: "nope" })).toEqual([
       "companyName",
       "applicationUrl",
     ]);
@@ -436,13 +447,16 @@ describe("invalidApplicationFields", () => {
 
   it("names a nested block once, however many of its parts failed", () => {
     expect(
-      fieldsOf({ ...required, contact: { email: "not-an-email", url: "ftp://example.com" } }),
+      listInvalidFields({
+        ...required,
+        contact: { email: "not-an-email", url: "ftp://example.com" },
+      }),
     ).toEqual(["contact"]);
   });
 
   it("names the salary part a failure concerns, each once", () => {
     expect(
-      fieldsOf({
+      listInvalidFields({
         ...required,
         salary: {
           advertised: { min: 80_000, max: 70_000 },
@@ -454,11 +468,11 @@ describe("invalidApplicationFields", () => {
   });
 
   it("names the whole salary block when it is not a block at all", () => {
-    expect(fieldsOf({ ...required, salary: "a lot" })).toEqual(["salary"]);
+    expect(listInvalidFields({ ...required, salary: "a lot" })).toEqual(["salary"]);
   });
 
   it("names nothing for a failure outside any field", () => {
-    expect(fieldsOf("not an object")).toEqual([]);
+    expect(listInvalidFields("not an object")).toEqual([]);
   });
 
   it("names the fields of a rejected update the same way", () => {
@@ -470,7 +484,7 @@ describe("invalidApplicationFields", () => {
       throw new Error("expected the update to be rejected");
     }
 
-    expect(invalidApplicationFields(result.error)).toEqual(["positionTitle", "salary.asked"]);
+    expect(findInvalidApplicationFields(result.error)).toEqual(["positionTitle", "salary.asked"]);
   });
 });
 
@@ -504,6 +518,6 @@ describe("statusChangeSchema", () => {
     ["an unknown status", { status: "ghosted" }],
     ["a missing status", {}],
   ])("rejects %s", (_, input) => {
-    expect(issuesAt(statusChangeSchema.safeParse(input))).toEqual(["status"]);
+    expect(listIssuePaths(statusChangeSchema.safeParse(input))).toEqual(["status"]);
   });
 });

@@ -1,8 +1,8 @@
 import { headers } from "next/headers";
-import { requestedPathHeader } from "@/app/routes";
-import { sameSitePath } from "@/lib/same-site-path";
+import { REQUESTED_PATH_HEADER } from "@/app/routes";
+import { toSameSitePath } from "@/lib/same-site-path";
 
 /** The path and query of the current request, as the proxy recorded it. */
-export async function requestedPath(): Promise<string | null> {
-  return sameSitePath((await headers()).get(requestedPathHeader));
+export async function readRequestedPath(): Promise<string | null> {
+  return toSameSitePath((await headers()).get(REQUESTED_PATH_HEADER));
 }

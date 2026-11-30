@@ -5,10 +5,10 @@ import {
   checkFileNameAndSize,
   documentFormats,
   formatDetails,
-  formatOfMediaType,
-  formatOfName,
-  maxDocumentFileBytes,
-  maxFileNameLength,
+  findFormatByMediaType,
+  findFormatByName,
+  MAX_DOCUMENT_FILE_BYTES,
+  MAX_FILE_NAME_LENGTH,
 } from "./format";
 import { DocumentUploadFailure } from "./model";
 
@@ -32,7 +32,7 @@ const leadingBytesOf = {
   webp: bytes("RIFF", 0x24, 0x00, 0x00, 0x00, "WEBPVP8 "),
 } as const;
 
-describe("formatOfName", () => {
+describe("findFormatByName", () => {
   it.each([
     ["cv.pdf", "pdf"],
     ["CV.PDF", "pdf"],
@@ -41,32 +41,32 @@ describe("formatOfName", () => {
     ["scan.jpeg", "jpeg"],
     ["my.cv.v2.odt", "odt"],
   ])("reads %s as %s", (name, format) => {
-    expect(formatOfName(name)).toBe(format);
+    expect(findFormatByName(name)).toBe(format);
   });
 
   it.each(["cv", "cv.exe", "page.html", "image.svg", "archive.zip", "cv.pdf.exe"])(
     "refuses %s",
     (name) => {
-      expect(formatOfName(name)).toBeNull();
+      expect(findFormatByName(name)).toBeNull();
     },
   );
 });
 
-describe("formatOfMediaType", () => {
+describe("findFormatByMediaType", () => {
   it("finds every allowed format by its media type", () => {
     for (const format of documentFormats) {
-      expect(formatOfMediaType(formatDetails[format].mediaType)).toBe(format);
+      expect(findFormatByMediaType(formatDetails[format].mediaType)).toBe(format);
     }
   });
 
   it("knows no other media type", () => {
-    expect(formatOfMediaType("text/html")).toBeNull();
+    expect(findFormatByMediaType("text/html")).toBeNull();
   });
 });
 
-describe("opensInBrowser", () => {
+describe("canOpenInBrowser", () => {
   it("holds for what browsers show themselves, and not for word processor files", () => {
-    expect(documentFormats.filter((format) => formatDetails[format].opensInBrowser)).toEqual([
+    expect(documentFormats.filter((format) => formatDetails[format].canOpenInBrowser)).toEqual([
       "pdf",
       "txt",
       "png",
@@ -86,7 +86,7 @@ describe("acceptedFormats", () => {
 
 describe("checkFileNameAndSize", () => {
   it("accepts an allowed file up to the limit", () => {
-    expect(checkFileNameAndSize("cv.pdf", maxDocumentFileBytes)).toEqual({
+    expect(checkFileNameAndSize("cv.pdf", MAX_DOCUMENT_FILE_BYTES)).toEqual({
       ok: true,
       format: "pdf",
     });
@@ -97,14 +97,14 @@ describe("checkFileNameAndSize", () => {
     [
       "a file a byte over the limit",
       "cv.pdf",
-      maxDocumentFileBytes + 1,
+      MAX_DOCUMENT_FILE_BYTES + 1,
       DocumentUploadFailure.TooLarge,
     ],
     ["a format not on the list", "cv.exe", 10, DocumentUploadFailure.UnsupportedType],
     ["a nameless file", "", 10, DocumentUploadFailure.Invalid],
     [
       "a name longer than file systems allow",
-      `${"a".repeat(maxFileNameLength)}.pdf`,
+      `${"a".repeat(MAX_FILE_NAME_LENGTH)}.pdf`,
       10,
       DocumentUploadFailure.Invalid,
     ],

@@ -26,13 +26,13 @@ import {
   deleteUser,
   findUser,
   importDataset,
-  maintenanceTarget,
-  referencedStorageKeys,
+  getMaintenanceTarget,
+  fetchReferencedStorageKeys,
   setUpReadOnlyAccount,
-  storageOfAllUsers,
+  createStorageOfAllUsers,
 } from "@/adapters/supabase/maintenance";
-import { demoAccount } from "@/app/auth/_utils/demo-account";
-import { unreferencedFileGracePeriodMs, unreferencedFiles } from "@/domain/document/rules";
+import { readDemoAccount } from "@/app/auth/_utils/demo-account";
+import { UNREFERENCED_FILE_GRACE_PERIOD_MS, findUnreferencedFiles } from "@/domain/document/rules";
 import type { StoredFile } from "@/domain/document/storage";
 import { demoDataset } from "./demo/dataset";
 
@@ -53,7 +53,7 @@ function printFiles(files: readonly StoredFile[]) {
   }
 }
 
-async function confirmed(question: string): Promise<boolean> {
+async function askConfirmation(question: string): Promise<boolean> {
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
   const answer = await prompt.question(`${question} Type "yes" to go ahead: `);
   prompt.close();
@@ -67,11 +67,11 @@ async function deleteUserWithFiles(email: string): Promise<void> {
     return;
   }
   const userId = user.id;
-  const storage = storageOfAllUsers();
+  const storage = createStorageOfAllUsers();
   const files = await storage.listOwnedBy(userId);
   console.log(`User ${email} (${userId}) has ${files.length} file(s):`);
   printFiles(files);
-  if (!(await confirmed(`Remove these files, then the user and all their data?`))) {
+  if (!(await askConfirmation(`Remove these files, then the user and all their data?`))) {
     console.log("Nothing removed.");
     return;
   }
@@ -83,14 +83,14 @@ async function deleteUserWithFiles(email: string): Promise<void> {
 }
 
 async function seedDemo(): Promise<void> {
-  const account = demoAccount();
+  const account = readDemoAccount();
   if (account === null) {
     console.error("Set DEMO_ACCOUNT_EMAIL and DEMO_ACCOUNT_PASSWORD first.");
     process.exitCode = 1;
     return;
   }
   const existing = await findUser(account.email);
-  if (existing && !existing.readOnly) {
+  if (existing && !existing.isReadOnly) {
     // Its data would be replaced: it may be a real account.
     console.error(`${account.email} is an ordinary account, not read-only. Nothing changed.`);
     process.exitCode = 1;
@@ -105,7 +105,7 @@ async function seedDemo(): Promise<void> {
   console.log(
     `It will hold ${dataset.applications.length} application(s) and ${dataset.documents.length} document(s), and sign in with DEMO_ACCOUNT_PASSWORD.`,
   );
-  if (!(await confirmed("Go ahead?"))) {
+  if (!(await askConfirmation("Go ahead?"))) {
     console.log("Nothing changed.");
     return;
   }
@@ -116,12 +116,12 @@ async function seedDemo(): Promise<void> {
 }
 
 async function removeUnreferencedFiles(): Promise<void> {
-  const storage = storageOfAllUsers();
+  const storage = createStorageOfAllUsers();
   // Files before keys: a row stored in between only adds a key.
   const files = await storage.listAll();
-  const referenced = await referencedStorageKeys();
-  const removable = unreferencedFiles(files, referenced, new Date());
-  const hours = unreferencedFileGracePeriodMs / (60 * 60 * 1000);
+  const referenced = await fetchReferencedStorageKeys();
+  const removable = findUnreferencedFiles(files, referenced, new Date());
+  const hours = UNREFERENCED_FILE_GRACE_PERIOD_MS / (60 * 60 * 1000);
   console.log(
     `Storage holds ${files.length} file(s); ${referenced.size} are named by a document version.`,
   );
@@ -131,7 +131,7 @@ async function removeUnreferencedFiles(): Promise<void> {
   }
   console.log(`${removable.length} file(s) older than ${hours} hour(s) are unreferenced:`);
   printFiles(removable);
-  if (!(await confirmed("Remove them?"))) {
+  if (!(await askConfirmation("Remove them?"))) {
     console.log("Nothing removed.");
     return;
   }
@@ -141,7 +141,7 @@ async function removeUnreferencedFiles(): Promise<void> {
 
 nextEnv.loadEnvConfig(process.cwd());
 const [mode, argument] = process.argv.slice(2);
-console.log(`Target: ${maintenanceTarget()}`);
+console.log(`Target: ${getMaintenanceTarget()}`);
 
 if (mode === Mode.DeleteUser && argument) {
   await deleteUserWithFiles(argument);

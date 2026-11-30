@@ -1,7 +1,7 @@
 import type { Document, DocumentVersion } from "@/domain/document/model";
 
 /** A complete version of a one-page PDF. */
-export function aVersion(overrides: Partial<DocumentVersion> = {}): DocumentVersion {
+export function buildVersion(overrides: Partial<DocumentVersion> = {}): DocumentVersion {
   return {
     id: "00000000-0000-4000-8000-0000000000e1",
     documentId: "00000000-0000-4000-8000-0000000000d1",
@@ -16,13 +16,13 @@ export function aVersion(overrides: Partial<DocumentVersion> = {}): DocumentVers
 }
 
 /** A CV in English with one version. */
-export function aDocument(overrides: Partial<Document> = {}): Document {
+export function buildDocument(overrides: Partial<Document> = {}): Document {
   return {
     id: "00000000-0000-4000-8000-0000000000d1",
     type: "cv",
     title: "CV",
     language: "en",
-    versions: [aVersion()],
+    versions: [buildVersion()],
     ...overrides,
   };
 }

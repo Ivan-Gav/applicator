@@ -8,7 +8,7 @@ import { ConsentFailure, isConsentDecision } from "@/domain/user/model";
 /**
  * Records the user's decision on a consent request and sends the browser
  * back to the program that asked; resolves only with why it could not.
- * `authorizationId` is bound by the consent page, so it is client-supplied.
+ * `authorizationId` comes from the consent form, so it is client-supplied.
  */
 export async function decideConsent(
   authorizationId: unknown,

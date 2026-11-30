@@ -6,11 +6,11 @@ import { messages } from "@/ui/messages";
 import { ThemeProvider } from "./ThemeProvider";
 import { ThemeSwitch } from "./ThemeSwitch";
 
-function systemPrefersDark(dark: boolean) {
+function mockSystemPrefersDark(isDark: boolean) {
   vi.stubGlobal(
     "matchMedia",
     vi.fn((query: string) => ({
-      matches: dark,
+      matches: isDark,
       media: query,
       // next-themes subscribes through the deprecated pair.
       addListener: vi.fn(),
@@ -32,7 +32,7 @@ function renderSwitch() {
 }
 
 beforeEach(() => {
-  systemPrefersDark(false);
+  mockSystemPrefersDark(false);
 });
 
 afterEach(() => {
@@ -43,7 +43,7 @@ afterEach(() => {
 
 describe("ThemeSwitch", () => {
   it("follows the system until the user picks", () => {
-    systemPrefersDark(true);
+    mockSystemPrefersDark(true);
 
     const { switch: toggle } = renderSwitch();
 

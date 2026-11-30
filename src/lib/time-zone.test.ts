@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fallbackTimeZone, isTimeZone, resolveTimeZone } from "./time-zone";
+import { FALLBACK_TIME_ZONE, isTimeZone, resolveTimeZone } from "./time-zone";
 
 describe("resolveTimeZone", () => {
   it.each(["Europe/Berlin", "America/New_York", "UTC"])("keeps the zone %s", (zone) => {
@@ -7,7 +7,7 @@ describe("resolveTimeZone", () => {
   });
 
   it.each([undefined, "", "Mars/Olympus", "<script>", 42])("falls back to UTC for %j", (value) => {
-    expect(resolveTimeZone(value)).toBe(fallbackTimeZone);
+    expect(resolveTimeZone(value)).toBe(FALLBACK_TIME_ZONE);
   });
 });
 

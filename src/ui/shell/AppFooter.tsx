@@ -11,6 +11,8 @@ export type AppFooterProps = {
 const t = messages.footer;
 
 export function AppFooter({ sourceHref, placeData }: AppFooterProps) {
+  const { sourceHref: placeDataHref, licenceHref: placeDataLicenceHref } = placeData;
+
   return (
     <footer className="bg-footer text-xs text-footer-foreground">
       <div className="flex justify-end px-6 pt-3.5 pb-1">
@@ -27,15 +29,12 @@ export function AppFooter({ sourceHref, placeData }: AppFooterProps) {
       <p className="px-6 pt-0.5 text-center">{t.copyright}</p>
       <p className="px-6 pt-0.5 pb-3 text-center">
         {t.placeData}{" "}
-        <a
-          href={placeData.sourceHref}
-          className="underline underline-offset-4 hover:text-foreground"
-        >
+        <a href={placeDataHref} className="underline underline-offset-4 hover:text-foreground">
           {t.placeDataSource}
         </a>
         ,{" "}
         <a
-          href={placeData.licenceHref}
+          href={placeDataLicenceHref}
           className="underline underline-offset-4 hover:text-foreground"
         >
           {t.placeDataLicence}

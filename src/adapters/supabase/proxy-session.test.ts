@@ -2,29 +2,29 @@ import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionState } from "@/domain/user/model";
 import {
-  accessTokenIn,
-  fakeAnonKey,
-  fakeSupabaseUrl,
-  requestWith,
-  requestWithSession,
-  rotated,
-  sessionCookie,
-  stored,
+  readAccessToken,
+  FAKE_ANON_KEY,
+  FAKE_SUPABASE_URL,
+  buildRequest,
+  buildRequestWithSession,
+  rotatedTokens,
+  SESSION_COOKIE_NAME,
+  storedTokens,
   tokenRefresh,
 } from "./proxy-session.fixtures";
 import { resolveSession } from "./proxy-session";
 
 const server = setupServer();
-const refreshCalls = vi.fn();
+const mockRefreshCalls = vi.fn();
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 beforeEach(() => {
-  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", fakeSupabaseUrl);
-  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", fakeAnonKey);
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", FAKE_SUPABASE_URL);
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", FAKE_ANON_KEY);
 });
 afterEach(() => {
   server.resetHandlers();
-  refreshCalls.mockReset();
+  mockRefreshCalls.mockReset();
   vi.unstubAllEnvs();
   vi.useRealTimers();
 });
@@ -32,71 +32,75 @@ afterAll(() => server.close());
 
 describe("resolveSession", () => {
   it("reports a missing session when there is no session cookie", async () => {
-    const result = await resolveSession(requestWith({ theme: "dark" }));
+    const result = await resolveSession(buildRequest({ theme: "dark" }));
 
     expect(result.state).toBe(SessionState.Missing);
-    expect(refreshCalls).not.toHaveBeenCalled();
+    expect(mockRefreshCalls).not.toHaveBeenCalled();
   });
 
   it("passes a fresh session through without contacting Supabase", async () => {
-    server.use(tokenRefresh.succeeds(refreshCalls));
+    server.use(tokenRefresh.succeeds(mockRefreshCalls));
 
-    const result = await resolveSession(requestWithSession(3600));
+    const result = await resolveSession(buildRequestWithSession(3600));
 
     expect(result.state).toBe(SessionState.Active);
-    expect(refreshCalls).not.toHaveBeenCalled();
+    expect(mockRefreshCalls).not.toHaveBeenCalled();
     expect(result.forward().cookies.getAll()).toEqual([]);
   });
 
   it("rotates a session close to expiry exactly once, for the route and the browser", async () => {
-    server.use(tokenRefresh.succeeds(refreshCalls));
-    const request = requestWithSession(30);
+    server.use(tokenRefresh.succeeds(mockRefreshCalls));
+    const request = buildRequestWithSession(30);
 
     const result = await resolveSession(request);
     const response = result.forward();
 
     expect(result.state).toBe(SessionState.Active);
-    expect(refreshCalls).toHaveBeenCalledOnce();
-    expect(accessTokenIn(request.cookies.get(sessionCookie)?.value)).toBe(rotated.accessToken);
-    expect(accessTokenIn(response.cookies.get(sessionCookie)?.value)).toBe(rotated.accessToken);
+    expect(mockRefreshCalls).toHaveBeenCalledOnce();
+    expect(readAccessToken(request.cookies.get(SESSION_COOKIE_NAME)?.value)).toBe(
+      rotatedTokens.accessToken,
+    );
+    expect(readAccessToken(response.cookies.get(SESSION_COOKIE_NAME)?.value)).toBe(
+      rotatedTokens.accessToken,
+    );
   });
 
   it("keeps a CDN from caching the response that carries rotated tokens", async () => {
-    server.use(tokenRefresh.succeeds(refreshCalls));
+    server.use(tokenRefresh.succeeds(mockRefreshCalls));
 
-    const response = (await resolveSession(requestWithSession(30))).forward();
+    const response = (await resolveSession(buildRequestWithSession(30))).forward();
 
     expect(response.headers.get("cache-control")).toMatch(/no-store/);
   });
 
   it("reports an expired session and clears it when Supabase rejects the refresh", async () => {
-    server.use(tokenRefresh.isRejected(refreshCalls));
-    const request = requestWithSession(-60);
+    server.use(tokenRefresh.isRejected(mockRefreshCalls));
+    const request = buildRequestWithSession(-60);
 
     const result = await resolveSession(request);
     const response = result.forward();
 
     expect(result.state).toBe(SessionState.Expired);
-    expect(refreshCalls).toHaveBeenCalledOnce();
-    expect(request.cookies.get(sessionCookie)?.value).toBeFalsy();
-    expect(response.cookies.get(sessionCookie)).toMatchObject({ value: "", maxAge: 0 });
+    expect(mockRefreshCalls).toHaveBeenCalledOnce();
+    expect(request.cookies.get(SESSION_COOKIE_NAME)?.value).toBeFalsy();
+    expect(response.cookies.get(SESSION_COOKIE_NAME)).toMatchObject({ value: "", maxAge: 0 });
   });
 
   it("keeps the session untouched when Supabase cannot be reached", async () => {
     // The SDK retries a failed connection with backoff for up to 30 seconds.
     vi.useFakeTimers();
-    server.use(tokenRefresh.cannotConnect(refreshCalls));
-    const request = requestWithSession(-60);
-    const cookieBefore = request.cookies.get(sessionCookie)?.value;
+    server.use(tokenRefresh.cannotConnect(mockRefreshCalls));
+    const request = buildRequestWithSession(-60);
+    const cookieBefore = request.cookies.get(SESSION_COOKIE_NAME)?.value;
 
     const pending = resolveSession(request);
     await vi.runAllTimersAsync();
     const result = await pending;
 
     expect(result.state).toBe(SessionState.Unavailable);
-    expect(refreshCalls).toHaveBeenCalled();
-    expect(request.cookies.get(sessionCookie)?.value).toBe(cookieBefore);
-    expect(accessTokenIn(cookieBefore)).toBe(stored.accessToken);
+    expect(mockRefreshCalls).toHaveBeenCalled();
+    expect(request.cookies.get(SESSION_COOKIE_NAME)?.value).toBe(cookieBefore);
+    expect(readAccessToken(cookieBefore)).toBe(storedTokens.accessToken);
     expect(result.forward().cookies.getAll()).toEqual([]);
   });
 });

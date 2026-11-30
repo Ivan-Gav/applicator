@@ -7,7 +7,7 @@ import {
   documentLanguages,
   documentTypes,
 } from "./model";
-import { lastUploadedAt } from "./rules";
+import { getLastUploadedAt } from "./rules";
 
 // What the list can be ordered by.
 export const DocumentSort = {
@@ -39,7 +39,7 @@ export const defaultDocumentListQuery: DocumentListQuery = {
 };
 
 /** The direction a first pick of an order sorts in: the newest uploads first, anything else from the start. */
-export function firstDocumentDirection(sort: DocumentSort): SortDirection {
+export function getFirstDocumentDirection(sort: DocumentSort): SortDirection {
   return sort === DocumentSort.Uploaded ? SortDirection.Descending : SortDirection.Ascending;
 }
 
@@ -87,29 +87,33 @@ export function sortDocuments(
   direction: SortDirection,
 ): Document[] {
   const sign = direction === SortDirection.Ascending ? 1 : -1;
-  const newestFirst = (a: Document, b: Document) =>
-    lastUploadedAt(b).getTime() - lastUploadedAt(a).getTime();
+  const compareNewestFirst = (a: Document, b: Document) =>
+    getLastUploadedAt(b).getTime() - getLastUploadedAt(a).getTime();
   return documents.toSorted((a, b) => {
     switch (sort) {
       case DocumentSort.Title:
         return (
           sign * a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) ||
-          newestFirst(a, b)
+          compareNewestFirst(a, b)
         );
       case DocumentSort.Uploaded:
-        return -sign * newestFirst(a, b);
+        return -sign * compareNewestFirst(a, b);
       case DocumentSort.Type:
         return (
           sign * (documentTypes.indexOf(a.type) - documentTypes.indexOf(b.type)) ||
-          newestFirst(a, b)
+          compareNewestFirst(a, b)
         );
       case DocumentSort.Language: {
         if (a.language === null || b.language === null) {
-          return a.language === b.language ? newestFirst(a, b) : a.language === null ? 1 : -1;
+          return a.language === b.language
+            ? compareNewestFirst(a, b)
+            : a.language === null
+              ? 1
+              : -1;
         }
         return (
           sign * (documentLanguages.indexOf(a.language) - documentLanguages.indexOf(b.language)) ||
-          newestFirst(a, b)
+          compareNewestFirst(a, b)
         );
       }
     }
@@ -133,7 +137,7 @@ export type DocumentListView = {
   languageCounts: Count<DocumentLanguage>[];
 };
 
-export function documentListView(
+export function buildDocumentListView(
   documents: readonly Document[],
   query: DocumentListQuery,
   limit: number,

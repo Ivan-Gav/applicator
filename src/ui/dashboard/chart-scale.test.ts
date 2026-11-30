@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { mostXLabels, xLabelEvery, yScale, yTicks } from "./chart-scale";
+import {
+  MAX_X_LABELS,
+  calculateXLabelInterval,
+  calculateYScale,
+  calculateYTicks,
+} from "./chart-scale";
 
-describe("yScale", () => {
+describe("calculateYScale", () => {
   it("tops out at four at the least, so a few applications do not fill the height", () => {
-    expect(yScale(0)).toEqual({ step: 1, top: 4 });
-    expect(yScale(2)).toEqual({ step: 1, top: 4 });
+    expect(calculateYScale(0)).toEqual({ step: 1, top: 4 });
+    expect(calculateYScale(2)).toEqual({ step: 1, top: 4 });
   });
 
   it.each([
@@ -16,23 +21,23 @@ describe("yScale", () => {
     [21, { step: 10, top: 30 }],
     [140, { step: 10, top: 140 }],
   ])("steps by 1, 2, 5 or 10: largest %i gives %o", (largest, scale) => {
-    expect(yScale(largest)).toEqual(scale);
+    expect(calculateYScale(largest)).toEqual(scale);
   });
 });
 
-describe("yTicks", () => {
+describe("calculateYTicks", () => {
   it("runs from zero to the top", () => {
-    expect(yTicks({ step: 2, top: 6 })).toEqual([0, 2, 4, 6]);
+    expect(calculateYTicks({ step: 2, top: 6 })).toEqual([0, 2, 4, 6]);
   });
 });
 
-describe("xLabelEvery", () => {
+describe("calculateXLabelInterval", () => {
   it("labels every bucket while they fit", () => {
-    expect(xLabelEvery(mostXLabels)).toBe(1);
+    expect(calculateXLabelInterval(MAX_X_LABELS)).toBe(1);
   });
 
   it("skips buckets so that no more labels show than fit", () => {
-    expect(xLabelEvery(mostXLabels + 1)).toBe(2);
-    expect(Math.ceil(365 / xLabelEvery(365))).toBeLessThanOrEqual(mostXLabels);
+    expect(calculateXLabelInterval(MAX_X_LABELS + 1)).toBe(2);
+    expect(Math.ceil(365 / calculateXLabelInterval(365))).toBeLessThanOrEqual(MAX_X_LABELS);
   });
 });

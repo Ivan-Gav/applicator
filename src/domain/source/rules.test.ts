@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { channels } from "@/domain/application/model";
 import { knownSources } from "./known-sources";
-import { cleanSource, sourceKey, suggestSources } from "./rules";
+import { cleanSource, toSourceKey, suggestSources } from "./rules";
 
 describe("cleanSource", () => {
   it("removes surrounding whitespace and makes each run inside one space", () => {
@@ -14,15 +14,15 @@ describe("cleanSource", () => {
   });
 });
 
-describe("sourceKey", () => {
+describe("toSourceKey", () => {
   it("gives spellings differing in case or whitespace one key", () => {
-    expect(new Set(["LinkedIn", "linkedin", "Linked In", " LINKED  IN "].map(sourceKey))).toEqual(
+    expect(new Set(["LinkedIn", "linkedin", "Linked In", " LINKED  IN "].map(toSourceKey))).toEqual(
       new Set(["linkedin"]),
     );
   });
 
   it("keeps punctuation apart", () => {
-    expect(sourceKey("hh.ru")).not.toBe(sourceKey("hh ru"));
+    expect(toSourceKey("hh.ru")).not.toBe(toSourceKey("hh ru"));
   });
 });
 
@@ -67,15 +67,15 @@ describe("suggestSources", () => {
 
 describe("knownSources", () => {
   it("names every source once, whatever the spelling", () => {
-    const keys = knownSources.map(sourceKey);
+    const keys = knownSources.map(toSourceKey);
 
     expect(new Set(keys).size).toBe(keys.length);
   });
 
   it("holds places a job is found, not how an application was routed", () => {
-    const keys = new Set(knownSources.map(sourceKey));
+    const keys = new Set(knownSources.map(toSourceKey));
 
-    expect(channels.filter((channel) => keys.has(sourceKey(channel)))).toEqual([]);
+    expect(channels.filter((channel) => keys.has(toSourceKey(channel)))).toEqual([]);
   });
 
   it("holds sources already cleaned, so picking one stores it unchanged", () => {

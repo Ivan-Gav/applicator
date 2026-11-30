@@ -1,16 +1,19 @@
 import { expect, test } from "@playwright/test";
-import { routes, signInPath } from "@/app/routes";
+import { routes, buildSignInPath } from "@/app/routes";
 import { SignInFailureReason } from "@/domain/user/model";
-import { authStateFile, sharedUser } from "./support/auth";
+import { AUTH_STATE_FILE, sharedUser } from "./support/auth";
 import { plantForgedSession } from "./support/session";
 
-function redirectTarget(response: { headers(): Record<string, string>; url(): string }): string {
+function readRedirectTarget(response: {
+  headers(): Record<string, string>;
+  url(): string;
+}): string {
   const location = new URL(response.headers().location ?? "", response.url());
   return `${location.pathname}${location.search}`;
 }
 
 test("a protected route handler returns data for a stored session", async ({ browser }) => {
-  const context = await browser.newContext({ storageState: authStateFile });
+  const context = await browser.newContext({ storageState: AUTH_STATE_FILE });
 
   const response = await context.request.get(routes.apiMe);
 
@@ -23,7 +26,7 @@ test("a protected route handler refuses a request with no session", async ({ req
   const response = await request.get(routes.apiMe, { maxRedirects: 0 });
 
   expect(response.status()).toBe(307);
-  expect(redirectTarget(response)).toBe(signInPath({ redirectTo: routes.apiMe }));
+  expect(readRedirectTarget(response)).toBe(buildSignInPath({ redirectTo: routes.apiMe }));
 });
 
 test("a protected route handler refuses a forged session cookie", async ({ browser, baseURL }) => {
@@ -35,7 +38,7 @@ test("a protected route handler refuses a forged session cookie", async ({ brows
   const response = await context.request.get(routes.apiMe, { maxRedirects: 0 });
 
   expect(response.status()).toBe(307);
-  expect(redirectTarget(response)).toBe(signInPath({ redirectTo: routes.apiMe }));
+  expect(readRedirectTarget(response)).toBe(buildSignInPath({ redirectTo: routes.apiMe }));
   await context.close();
 });
 
@@ -49,8 +52,8 @@ test("a protected route handler says why when the session expired", async ({
   const response = await context.request.get(routes.apiMe, { maxRedirects: 0 });
 
   expect(response.status()).toBe(307);
-  expect(redirectTarget(response)).toBe(
-    signInPath({ reason: SignInFailureReason.SessionExpired, redirectTo: routes.apiMe }),
+  expect(readRedirectTarget(response)).toBe(
+    buildSignInPath({ reason: SignInFailureReason.SessionExpired, redirectTo: routes.apiMe }),
   );
   await context.close();
 });

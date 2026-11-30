@@ -1,12 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { documentRepositoryForRequest } from "@/adapters/supabase/document.repository";
-import { documentStorageForRequest } from "@/adapters/supabase/document.storage";
+import { createDocumentRepositoryForRequest } from "@/adapters/supabase/document.repository";
+import { createDocumentStorageForRequest } from "@/adapters/supabase/document.storage";
 import { requireUser } from "@/app/auth/_utils/require-user";
-import { documentFileOpenParam } from "@/app/routes";
+import { DOCUMENT_FILE_OPEN_PARAM } from "@/app/routes";
 import { formatDetails } from "@/domain/document/format";
 import { documentIdSchema } from "@/domain/document/schema";
 import { FileDeliveryKind, FileDisposition } from "@/domain/document/storage";
-import { contentDisposition } from "@/lib/content-disposition";
+import { buildContentDisposition } from "@/lib/content-disposition";
 
 // A delivery is per user and, for a redirect, expires within a minute.
 const noStore = { "Cache-Control": "private, no-store" };
@@ -25,18 +25,18 @@ export async function GET(
   if (!versionId.success) {
     return new NextResponse(null, { status: 404, headers: noStore });
   }
-  const repository = await documentRepositoryForRequest();
+  const repository = await createDocumentRepositoryForRequest();
   const version = await repository.findVersion(user.id, versionId.data);
   if (!version) {
     return new NextResponse(null, { status: 404, headers: noStore });
   }
 
-  const { mediaType, opensInBrowser } = formatDetails[version.format];
+  const { mediaType, canOpenInBrowser } = formatDetails[version.format];
   const disposition =
-    request.nextUrl.searchParams.has(documentFileOpenParam) && opensInBrowser
+    request.nextUrl.searchParams.has(DOCUMENT_FILE_OPEN_PARAM) && canOpenInBrowser
       ? FileDisposition.Inline
       : FileDisposition.Attachment;
-  const storage = await documentStorageForRequest();
+  const storage = await createDocumentStorageForRequest();
   const delivery = await storage.deliver(version.storageKey, {
     fileName: version.fileName,
     mediaType,
@@ -52,7 +52,7 @@ export async function GET(
           // The allowlist's type, which the upload checked against the content; never sniffed.
           "Content-Type": mediaType,
           "X-Content-Type-Options": "nosniff",
-          "Content-Disposition": contentDisposition(disposition, version.fileName),
+          "Content-Disposition": buildContentDisposition(disposition, version.fileName),
         },
       });
   }

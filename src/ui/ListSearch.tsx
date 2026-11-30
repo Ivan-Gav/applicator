@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type ChangeEvent, type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { SearchIcon } from "@/ui/icons/SearchIcon";
 import { Input } from "@/ui/kit/input";
 
@@ -23,7 +23,7 @@ export type ListSearchProps = ListSearchQuery & {
   placeholder: string;
 };
 
-const typingPause = 300;
+const TYPING_PAUSE_MS = 300;
 
 /**
  * Searches a list as one types, after a pause, or at once on Enter. Without
@@ -39,8 +39,8 @@ export function ListSearch({
 }: ListSearchProps) {
   const router = useRouter();
   const id = useId();
-  const form = useRef<HTMLFormElement>(null);
-  const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const formRef = useRef<HTMLFormElement>(null);
+  const pauseTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [value, setValue] = useState(search);
   // The search this field last sent, and the one the URL carried at the last render.
   const [sent, setSent] = useState(search);
@@ -54,14 +54,14 @@ export function ListSearch({
       setValue(search);
     }
   }
-  const blank = value.trim() === "";
+  const isBlank = value.trim() === "";
 
-  useEffect(() => () => clearTimeout(pause.current), []);
+  useEffect(() => () => clearTimeout(pauseTimerRef.current), []);
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    clearTimeout(pause.current);
-    setSent(blank ? "" : value);
+    clearTimeout(pauseTimerRef.current);
+    setSent(isBlank ? "" : value);
     // Every field here is text; FormData only types them as possibly files.
     const fields = [...new FormData(event.currentTarget)].filter(
       (entry): entry is [string, string] => typeof entry[1] === "string",
@@ -70,8 +70,14 @@ export function ListSearch({
     router.replace(query ? `${action}?${query}` : action, { scroll: false });
   }
 
+  function handleChange(event: ChangeEvent<HTMLInputElement>) {
+    setValue(event.target.value);
+    clearTimeout(pauseTimerRef.current);
+    pauseTimerRef.current = setTimeout(() => formRef.current?.requestSubmit(), TYPING_PAUSE_MS);
+  }
+
   return (
-    <form ref={form} role="search" action={action} method="get" onSubmit={submit}>
+    <form ref={formRef} role="search" action={action} method="get" onSubmit={handleSubmit}>
       <label htmlFor={id} className="sr-only">
         {label}
       </label>
@@ -81,16 +87,12 @@ export function ListSearch({
           id={id}
           type="search"
           // A blank search stays out of the URL.
-          name={blank ? undefined : name}
+          name={isBlank ? undefined : name}
           value={value}
           placeholder={placeholder}
           autoComplete="off"
           className="h-9 rounded-[3px] bg-card pr-3 pl-8.5 text-sm md:text-sm dark:bg-card"
-          onChange={(event) => {
-            setValue(event.target.value);
-            clearTimeout(pause.current);
-            pause.current = setTimeout(() => form.current?.requestSubmit(), typingPause);
-          }}
+          onChange={handleChange}
         />
       </div>
       {hiddenFields.map(([field, fieldValue]) => (

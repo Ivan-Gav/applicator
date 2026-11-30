@@ -3,18 +3,23 @@ import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthenticationStatus } from "@/domain/user/model";
 import { supabaseErrorCode, userMetadataKey } from "./auth.constants";
-import { authorizationServerUrl, bearerSession } from "./bearer-session";
-import { fakeAnonKey, fakeSupabaseUrl, supabaseUser, userEndpoint } from "./proxy-session.fixtures";
+import { getAuthorizationServerUrl, resolveBearerSession } from "./bearer-session";
+import {
+  FAKE_ANON_KEY,
+  FAKE_SUPABASE_URL,
+  supabaseUser,
+  USER_ENDPOINT,
+} from "./proxy-session.fixtures";
 
-const token = "oauth-access-token";
-const applicationsEndpoint = `${fakeSupabaseUrl}/rest/v1/application`;
+const TOKEN = "oauth-access-token";
+const applicationsEndpoint = `${FAKE_SUPABASE_URL}/rest/v1/application`;
 
 const server = setupServer();
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 beforeEach(() => {
-  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", fakeSupabaseUrl);
-  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", fakeAnonKey);
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", FAKE_SUPABASE_URL);
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", FAKE_ANON_KEY);
 });
 afterEach(() => {
   server.resetHandlers();
@@ -22,11 +27,11 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-describe("bearerSession", () => {
+describe("resolveBearerSession", () => {
   it("is the user Supabase vouches for, with the zone saved on the account", async () => {
     let asked: string | null = null;
     server.use(
-      http.get(userEndpoint, ({ request }) => {
+      http.get(USER_ENDPOINT, ({ request }) => {
         asked = request.headers.get("authorization");
         return HttpResponse.json({
           ...supabaseUser,
@@ -35,9 +40,9 @@ describe("bearerSession", () => {
       }),
     );
 
-    const session = await bearerSession(token);
+    const session = await resolveBearerSession(TOKEN);
 
-    expect(asked).toBe(`Bearer ${token}`);
+    expect(asked).toBe(`Bearer ${TOKEN}`);
     expect(session).toMatchObject({
       status: AuthenticationStatus.SignedIn,
       user: { id: supabaseUser.id, timeZone: "Europe/Berlin" },
@@ -45,7 +50,7 @@ describe("bearerSession", () => {
   });
 
   it("queries with the token, so RLS applies", async () => {
-    server.use(http.get(userEndpoint, () => HttpResponse.json(supabaseUser)));
+    server.use(http.get(USER_ENDPOINT, () => HttpResponse.json(supabaseUser)));
     let queriedWith: string | null = null;
     server.use(
       http.get(applicationsEndpoint, ({ request }) => {
@@ -53,35 +58,35 @@ describe("bearerSession", () => {
         return HttpResponse.json([]);
       }),
     );
-    const session = await bearerSession(token);
+    const session = await resolveBearerSession(TOKEN);
     if (session.status !== AuthenticationStatus.SignedIn) {
       throw new Error("expected a signed-in session");
     }
 
     await session.applications.listActive(supabaseUser.id);
 
-    expect(queriedWith).toBe(`Bearer ${token}`);
+    expect(queriedWith).toBe(`Bearer ${TOKEN}`);
   });
 
   it("is signed out when Supabase refuses the token", async () => {
     server.use(
-      http.get(userEndpoint, () =>
+      http.get(USER_ENDPOINT, () =>
         HttpResponse.json({ code: 403, error_code: supabaseErrorCode.badJwt }, { status: 403 }),
       ),
     );
 
-    expect(await bearerSession(token)).toEqual({ status: AuthenticationStatus.SignedOut });
+    expect(await resolveBearerSession(TOKEN)).toEqual({ status: AuthenticationStatus.SignedOut });
   });
 
   it("is unavailable, not signed out, when Supabase cannot be reached", async () => {
-    server.use(http.get(userEndpoint, () => HttpResponse.error()));
+    server.use(http.get(USER_ENDPOINT, () => HttpResponse.error()));
 
-    expect(await bearerSession(token)).toEqual({ status: AuthenticationStatus.Unavailable });
+    expect(await resolveBearerSession(TOKEN)).toEqual({ status: AuthenticationStatus.Unavailable });
   });
 });
 
-describe("authorizationServerUrl", () => {
+describe("getAuthorizationServerUrl", () => {
   it("is the project's Auth address, the issuer of its tokens", () => {
-    expect(authorizationServerUrl()).toBe(`${fakeSupabaseUrl}/auth/v1`);
+    expect(getAuthorizationServerUrl()).toBe(`${FAKE_SUPABASE_URL}/auth/v1`);
   });
 });

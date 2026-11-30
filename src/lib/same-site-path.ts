@@ -1,4 +1,4 @@
-const probeOrigin = "http://same-site.invalid";
+const PROBE_ORIGIN = "http://same-site.invalid";
 
 function isSameSiteAbsolutePath(value: string): boolean {
   if (!value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) {
@@ -6,14 +6,14 @@ function isSameSiteAbsolutePath(value: string): boolean {
   }
   // The URL parser drops tabs and newlines and treats `\` as `/`, so "/\t/evil.com"
   // passes the prefix check above yet resolves to another host.
-  return new URL(value, probeOrigin).origin === probeOrigin;
+  return new URL(value, PROBE_ORIGIN).origin === PROBE_ORIGIN;
 }
 
 /**
  * `value` when it is a path on this site, otherwise null. The decoded form is
  * checked too: a query string may decode it once more.
  */
-export function sameSitePath(value: unknown): string | null {
+export function toSameSitePath(value: unknown): string | null {
   if (typeof value !== "string" || !isSameSiteAbsolutePath(value)) {
     return null;
   }

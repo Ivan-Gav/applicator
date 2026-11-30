@@ -1,5 +1,8 @@
 import type { BrowserContext } from "@playwright/test";
-import { sessionCookieEncodingPrefix, sessionCookieName } from "@/adapters/supabase/auth.constants";
+import {
+  SESSION_COOKIE_ENCODING_PREFIX,
+  buildSessionCookieName,
+} from "@/adapters/supabase/auth.constants";
 
 const base64url = (value: string) => Buffer.from(value, "utf8").toString("base64url");
 
@@ -22,13 +25,13 @@ export async function plantForgedSession(
 
   await context.addCookies([
     {
-      name: forgedSessionCookieName(),
-      value: `${sessionCookieEncodingPrefix}${base64url(JSON.stringify(session))}`,
+      name: getForgedSessionCookieName(),
+      value: `${SESSION_COOKIE_ENCODING_PREFIX}${base64url(JSON.stringify(session))}`,
       url: baseURL ?? "http://localhost:3000",
     },
   ]);
 }
 
-export function forgedSessionCookieName(): string {
-  return sessionCookieName(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
+export function getForgedSessionCookieName(): string {
+  return buildSessionCookieName(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
 }

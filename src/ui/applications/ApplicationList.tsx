@@ -4,17 +4,31 @@ import type { Application } from "@/domain/application/model";
 import { cn } from "@/lib/utils";
 import { Button } from "@/ui/kit/button";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/ui/kit/table";
-import { SortableHead, type SortLink } from "@/ui/SortableHead";
+import { ListSearch, type ListSearchQuery } from "@/ui/ListSearch";
 import { messages } from "@/ui/messages";
 import {
-  segmentedItemClass,
-  segmentedItemOffClass,
-  segmentedItemOnClass,
-  segmentedTrackClass,
+  SEGMENTED_ITEM_CLASS,
+  SEGMENTED_ITEM_OFF_CLASS,
+  SEGMENTED_ITEM_ON_CLASS,
+  SEGMENTED_TRACK_CLASS,
 } from "@/ui/segmented";
+import { SortableHead, type SortLink } from "@/ui/SortableHead";
 import { ApplicationFilters, type ApplicationFiltersProps } from "./ApplicationFilters";
 import { ApplicationRow, type ApplicationRowActions } from "./ApplicationRow";
-import { ListSearch, type ListSearchQuery } from "@/ui/ListSearch";
+
+const t = messages.applications;
+
+type EmptyTextOptions = {
+  isFilteredToNothing: boolean;
+  isArchived: boolean;
+};
+
+function getEmptyText({ isFilteredToNothing, isArchived }: EmptyTextOptions) {
+  if (isFilteredToNothing) {
+    return t.nothingMatches;
+  }
+  return isArchived ? t.emptyArchived : t.empty;
+}
 
 /** Search, filters and counts; absent while the view holds no application at all. */
 export type ApplicationListControls = {
@@ -25,16 +39,16 @@ export type ApplicationListControls = {
   /** Applications the search and filters let through. */
   matching: number;
   /** Whether anything narrows the view. */
-  filtered: boolean;
+  isFiltered: boolean;
 };
 
 export type ApplicationListProps = {
   /** The rows to show: those matching the filters, at most one "Show more" step's worth. */
   applications: readonly Application[];
   /** Whether these are the archived applications rather than the active ones. */
-  archived: boolean;
+  isArchived: boolean;
   /** No row shown because the filters let none through, though the view has some. */
-  nothingMatches: boolean;
+  isFilteredToNothing: boolean;
   /** Where "Show more" leads; null once every matching row is shown. */
   showMoreHref: string | null;
   controls: ApplicationListControls | null;
@@ -50,12 +64,10 @@ export type ApplicationListProps = {
   actions: ApplicationRowActions;
 };
 
-const t = messages.applications;
-
 export function ApplicationList({
   applications,
-  archived,
-  nothingMatches,
+  isArchived,
+  isFilteredToNothing,
   showMoreHref,
   controls,
   sorting,
@@ -67,23 +79,24 @@ export function ApplicationList({
   now,
   actions,
 }: ApplicationListProps) {
-  const empty = nothingMatches ? t.nothingMatches : archived ? t.emptyArchived : t.empty;
+  const emptyText = getEmptyText({ isFilteredToNothing, isArchived });
+  const viewLinks = [
+    { href: activeHref, label: t.views.active, isCurrent: !isArchived },
+    { href: archivedHref, label: t.views.archived, isCurrent: isArchived },
+  ];
 
   return (
     <div className="flex flex-col gap-4.5">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <nav aria-label={t.views.label} className={segmentedTrackClass}>
-          {[
-            { href: activeHref, label: t.views.active, current: !archived },
-            { href: archivedHref, label: t.views.archived, current: archived },
-          ].map(({ href, label, current }) => (
+        <nav aria-label={t.views.label} className={SEGMENTED_TRACK_CLASS}>
+          {viewLinks.map(({ href, label, isCurrent }) => (
             <Link
               key={href}
               href={href}
-              aria-current={current ? "page" : undefined}
+              aria-current={isCurrent ? "page" : undefined}
               className={cn(
-                segmentedItemClass,
-                current ? segmentedItemOnClass : segmentedItemOffClass,
+                SEGMENTED_ITEM_CLASS,
+                isCurrent ? SEGMENTED_ITEM_ON_CLASS : SEGMENTED_ITEM_OFF_CLASS,
               )}
             >
               {label}
@@ -95,37 +108,19 @@ export function ApplicationList({
         </Button>
       </div>
 
-      {controls && (
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="w-full max-w-115">
-              <ListSearch
-                {...controls.search}
-                label={t.search.label}
-                placeholder={t.search.placeholder}
-              />
-            </div>
-            <p className="text-[13px] text-muted-foreground" aria-live="polite">
-              {controls.filtered
-                ? t.countFiltered(controls.matching, controls.total)
-                : t.count(controls.total)}
-            </p>
-          </div>
-          <ApplicationFilters {...controls.filters} />
-        </div>
-      )}
+      {controls !== null && <ListToolbar {...controls} />}
 
       {applications.length === 0 ? (
         <section aria-labelledby="applications-empty-title" className="flex flex-col gap-3">
           <h2 id="applications-empty-title" className="text-lg font-medium">
-            {empty.title}
+            {emptyText.title}
           </h2>
-          <p className="max-w-prose text-muted-foreground">{empty.description}</p>
+          <p className="max-w-prose text-muted-foreground">{emptyText.description}</p>
         </section>
       ) : (
         <div className="overflow-hidden rounded-lg border bg-card">
           <Table
-            aria-label={archived ? t.views.archived : t.title}
+            aria-label={isArchived ? t.views.archived : t.title}
             className="[&_td]:px-3.5 [&_td]:py-2.25 [&_th]:px-1.5"
           >
             <TableHeader>
@@ -171,7 +166,7 @@ export function ApplicationList({
           </Table>
         </div>
       )}
-      {showMoreHref && (
+      {showMoreHref !== null && (
         <Button asChild variant="outline" className="self-center">
           {/* Stays where it is: the new rows appear below the ones already read. */}
           <Link href={showMoreHref} scroll={false}>
@@ -179,6 +174,24 @@ export function ApplicationList({
           </Link>
         </Button>
       )}
+    </div>
+  );
+}
+
+type ListToolbarProps = ApplicationListControls;
+
+function ListToolbar({ search, filters, total, matching, isFiltered }: ListToolbarProps) {
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="w-full max-w-115">
+          <ListSearch {...search} label={t.search.label} placeholder={t.search.placeholder} />
+        </div>
+        <p className="text-[13px] text-muted-foreground" aria-live="polite">
+          {isFiltered ? t.countFiltered(matching, total) : t.count(total)}
+        </p>
+      </div>
+      <ApplicationFilters {...filters} />
     </div>
   );
 }

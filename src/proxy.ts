@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { resolveSession } from "@/adapters/supabase/proxy-session";
-import { requestedPathHeader, signInReasonHeader } from "@/app/routes";
+import { REQUESTED_PATH_HEADER, SIGN_IN_REASON_HEADER } from "@/app/routes";
 import { SessionState, SignInFailureReason } from "@/domain/user/model";
 
 /**
@@ -11,11 +11,14 @@ import { SessionState, SignInFailureReason } from "@/domain/user/model";
 export async function proxy(request: NextRequest) {
   const session = await resolveSession(request);
 
-  request.headers.set(requestedPathHeader, `${request.nextUrl.pathname}${request.nextUrl.search}`);
-  request.headers.delete(signInReasonHeader);
+  request.headers.set(
+    REQUESTED_PATH_HEADER,
+    `${request.nextUrl.pathname}${request.nextUrl.search}`,
+  );
+  request.headers.delete(SIGN_IN_REASON_HEADER);
   if (session.state === SessionState.Expired) {
     // The dead session is already gone from the request; this tells requireUser() why.
-    request.headers.set(signInReasonHeader, SignInFailureReason.SessionExpired);
+    request.headers.set(SIGN_IN_REASON_HEADER, SignInFailureReason.SessionExpired);
   }
 
   return session.forward();

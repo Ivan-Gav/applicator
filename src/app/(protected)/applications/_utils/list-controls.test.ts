@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { pageSearchParams } from "@/test/search-params";
+import { toPageSearchParams } from "@/test/search-params";
 import {
   ApplicationsView,
-  applicationsListStateOf,
-  applicationsPageSize,
+  parseApplicationsListState,
+  APPLICATIONS_PAGE_SIZE,
   applicationsSearchParam,
   routes,
 } from "@/app/routes";
@@ -14,11 +14,11 @@ import {
   defaultListQuery,
   SortDirection,
 } from "@/domain/application/list";
-import { applicationListControls, applicationSortLinks } from "./list-controls";
+import { buildApplicationListControls, buildApplicationSortLinks } from "./list-controls";
 
 const view = ApplicationsView.Active;
 
-function aView(overrides: Partial<ApplicationListView> = {}): ApplicationListView {
+function buildView(overrides: Partial<ApplicationListView> = {}): ApplicationListView {
   return {
     shown: [],
     total: 5,
@@ -37,76 +37,78 @@ function aView(overrides: Partial<ApplicationListView> = {}): ApplicationListVie
 }
 
 // What the list would ask for after following `href`.
-function stateAt(href: string) {
-  return applicationsListStateOf(pageSearchParams(new URL(href, "http://localhost").searchParams));
+function parseStateAt(href: string) {
+  return parseApplicationsListState(
+    toPageSearchParams(new URL(href, "http://localhost").searchParams),
+  );
 }
 
-function controlsFor(query: ApplicationListQuery, list = aView()) {
-  const controls = applicationListControls({ view, query }, list);
+function buildControlsFor(query: ApplicationListQuery, list = buildView()) {
+  const controls = buildApplicationListControls({ view, query }, list);
   if (!controls) {
     throw new Error("expected controls");
   }
   return controls;
 }
 
-describe("applicationListControls", () => {
+describe("buildApplicationListControls", () => {
   it("offers nothing to search or filter in an empty view", () => {
     expect(
-      applicationListControls({ view, query: defaultListQuery }, aView({ total: 0 })),
+      buildApplicationListControls({ view, query: defaultListQuery }, buildView({ total: 0 })),
     ).toBeNull();
   });
 
   it("offers a chip per status the view holds, each switching only itself", () => {
     const query = { ...defaultListQuery, statuses: ["applied"] as const };
 
-    const [applied, rejected] = controlsFor(query).filters.statuses;
+    const [applied, rejected] = buildControlsFor(query).filters.statuses;
 
-    expect(applied).toMatchObject({ status: "applied", count: 3, on: true });
-    expect(rejected).toMatchObject({ status: "rejected", count: 2, on: false });
-    expect(stateAt(applied!.href).query.statuses).toEqual([]);
-    expect(stateAt(rejected!.href).query.statuses).toEqual(["applied", "rejected"]);
+    expect(applied).toMatchObject({ status: "applied", count: 3, isOn: true });
+    expect(rejected).toMatchObject({ status: "rejected", count: 2, isOn: false });
+    expect(parseStateAt(applied!.href).query.statuses).toEqual([]);
+    expect(parseStateAt(rejected!.href).query.statuses).toEqual(["applied", "rejected"]);
   });
 
   it("keeps a chip that is on even when the view no longer holds its status", () => {
     const query = { ...defaultListQuery, statuses: ["offer"] as const };
 
-    expect(controlsFor(query).filters.statuses.map(({ status, count }) => [status, count])).toEqual(
-      [
-        ["applied", 3],
-        ["offer", 0],
-        ["rejected", 2],
-      ],
-    );
+    expect(
+      buildControlsFor(query).filters.statuses.map(({ status, count }) => [status, count]),
+    ).toEqual([
+      ["applied", 3],
+      ["offer", 0],
+      ["rejected", 2],
+    ]);
   });
 
   it("offers the long-wait filter only while some application waits long, or it is on", () => {
-    expect(controlsFor(defaultListQuery).filters.waitingLong).toBeNull();
+    expect(buildControlsFor(defaultListQuery).filters.waitingLong).toBeNull();
 
-    const offered = controlsFor(defaultListQuery, aView({ waitingLongCount: 1 })).filters
+    const offered = buildControlsFor(defaultListQuery, buildView({ waitingLongCount: 1 })).filters
       .waitingLong;
-    expect(offered?.on).toBe(false);
-    expect(stateAt(offered!.href).query.waitingLong).toBe(true);
+    expect(offered?.isOn).toBe(false);
+    expect(parseStateAt(offered!.href).query.isWaitingLongOnly).toBe(true);
 
-    expect(controlsFor({ ...defaultListQuery, waitingLong: true }).filters.waitingLong?.on).toBe(
-      true,
-    );
+    expect(
+      buildControlsFor({ ...defaultListQuery, isWaitingLongOnly: true }).filters.waitingLong?.isOn,
+    ).toBe(true);
   });
 
   it("offers the cities of the view, each switching only itself, however spelled in the URL", () => {
     const query = { ...defaultListQuery, cities: ["munich"] };
 
-    const [berlin, munich] = controlsFor(query).filters.cities ?? [];
+    const [berlin, munich] = buildControlsFor(query).filters.cities ?? [];
 
-    expect(berlin).toMatchObject({ city: "Berlin", count: 1, on: false });
-    expect(munich).toMatchObject({ city: "Munich", count: 3, on: true });
-    expect(stateAt(berlin!.href).query.cities).toEqual(["munich", "Berlin"]);
-    expect(stateAt(munich!.href).query.cities).toEqual([]);
+    expect(berlin).toMatchObject({ city: "Berlin", count: 1, isOn: false });
+    expect(munich).toMatchObject({ city: "Munich", count: 3, isOn: true });
+    expect(parseStateAt(berlin!.href).query.cities).toEqual(["munich", "Berlin"]);
+    expect(parseStateAt(munich!.href).query.cities).toEqual([]);
   });
 
   it("keeps a city filtered on even when the view no longer holds it", () => {
-    const cities = controlsFor({ ...defaultListQuery, cities: ["Vienna"] }).filters.cities;
+    const cities = buildControlsFor({ ...defaultListQuery, cities: ["Vienna"] }).filters.cities;
 
-    expect(cities?.map(({ city, count, on }) => [city, count, on])).toEqual([
+    expect(cities?.map(({ city, count, isOn }) => [city, count, isOn])).toEqual([
       ["Berlin", 1, false],
       ["Munich", 3, false],
       ["Vienna", 0, true],
@@ -114,7 +116,9 @@ describe("applicationListControls", () => {
   });
 
   it("offers no city filter while no application of the view has a city", () => {
-    expect(controlsFor(defaultListQuery, aView({ cityCounts: [] })).filters.cities).toBeNull();
+    expect(
+      buildControlsFor(defaultListQuery, buildView({ cityCounts: [] })).filters.cities,
+    ).toBeNull();
   });
 
   it("clears search and filters but keeps the order", () => {
@@ -122,26 +126,26 @@ describe("applicationListControls", () => {
       search: "acme",
       cities: ["Munich"],
       statuses: ["applied"] as const,
-      waitingLong: true,
+      isWaitingLongOnly: true,
       sort: ApplicationSort.Company,
       direction: SortDirection.Ascending,
     };
 
-    const { clearHref } = controlsFor(query).filters;
+    const { clearHref } = buildControlsFor(query).filters;
 
-    expect(stateAt(clearHref!).query).toEqual({
+    expect(parseStateAt(clearHref!).query).toEqual({
       ...defaultListQuery,
       sort: ApplicationSort.Company,
       direction: SortDirection.Ascending,
     });
-    expect(controlsFor(defaultListQuery).filters.clearHref).toBeNull();
+    expect(buildControlsFor(defaultListQuery).filters.clearHref).toBeNull();
   });
 
   it("starts every filter's list over at its first page", () => {
-    const controls = controlsFor(defaultListQuery);
+    const controls = buildControlsFor(defaultListQuery);
 
     for (const { href } of controls.filters.statuses) {
-      expect(stateAt(href).shown).toBe(applicationsPageSize);
+      expect(parseStateAt(href).shown).toBe(APPLICATIONS_PAGE_SIZE);
     }
   });
 
@@ -153,7 +157,7 @@ describe("applicationListControls", () => {
       sort: ApplicationSort.City,
     };
 
-    const { search } = controlsFor(query);
+    const { search } = buildControlsFor(query);
 
     expect(search).toMatchObject({
       action: routes.applications,
@@ -168,18 +172,21 @@ describe("applicationListControls", () => {
   });
 
   it("counts the view and what the filters let through", () => {
-    const controls = controlsFor({ ...defaultListQuery, search: "x" }, aView({ matching: 2 }));
+    const controls = buildControlsFor(
+      { ...defaultListQuery, search: "x" },
+      buildView({ matching: 2 }),
+    );
 
-    expect(controls).toMatchObject({ total: 5, matching: 2, filtered: true });
+    expect(controls).toMatchObject({ total: 5, matching: 2, isFiltered: true });
   });
 });
 
-describe("applicationSortLinks", () => {
+describe("buildApplicationSortLinks", () => {
   it("marks the ordered column and reverses it on a click", () => {
-    const links = applicationSortLinks({ view, query: defaultListQuery });
+    const links = buildApplicationSortLinks({ view, query: defaultListQuery });
 
     expect(links[ApplicationSort.AppliedAt].direction).toBe(SortDirection.Descending);
-    expect(stateAt(links[ApplicationSort.AppliedAt].href).query).toMatchObject({
+    expect(parseStateAt(links[ApplicationSort.AppliedAt].href).query).toMatchObject({
       sort: ApplicationSort.AppliedAt,
       direction: SortDirection.Ascending,
     });
@@ -191,17 +198,17 @@ describe("applicationSortLinks", () => {
     [ApplicationSort.Status, SortDirection.Ascending],
     [ApplicationSort.Waiting, SortDirection.Descending],
   ])("orders by %s, %s first, from another column", (sort, direction) => {
-    const link = applicationSortLinks({ view, query: defaultListQuery })[sort];
+    const link = buildApplicationSortLinks({ view, query: defaultListQuery })[sort];
 
     expect(link.direction).toBeNull();
-    expect(stateAt(link.href).query).toMatchObject({ sort, direction });
+    expect(parseStateAt(link.href).query).toMatchObject({ sort, direction });
   });
 
   it("keeps search and filters when the order changes", () => {
     const query = { ...defaultListQuery, search: "acme", statuses: ["offer"] as const };
 
-    const link = applicationSortLinks({ view, query })[ApplicationSort.Company];
+    const link = buildApplicationSortLinks({ view, query })[ApplicationSort.Company];
 
-    expect(stateAt(link.href).query).toMatchObject({ search: "acme", statuses: ["offer"] });
+    expect(parseStateAt(link.href).query).toMatchObject({ search: "acme", statuses: ["offer"] });
   });
 });

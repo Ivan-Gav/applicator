@@ -9,6 +9,6 @@ export function isAt(path: string): (url: URL) => boolean {
 }
 
 /** The magic link callback with the query Supabase would append. */
-export function authCallbackPath(params: Record<string, string>): string {
+export function buildAuthCallbackPath(params: Record<string, string>): string {
   return `${routes.authCallback}?${new URLSearchParams(params).toString()}`;
 }

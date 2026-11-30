@@ -1,5 +1,5 @@
 /** Each value once, the most frequent first, ties alphabetically; nulls left out. */
-export function mostCommonFirst(values: readonly (string | null)[]): string[] {
+export function sortMostCommonFirst(values: readonly (string | null)[]): string[] {
   const counts = new Map<string, number>();
   for (const value of values) {
     if (value !== null) {

@@ -1,14 +1,17 @@
 import Link from "next/link";
 import type { Application } from "@/domain/application/model";
-import { daysWithoutResponse, isClosedStatus } from "@/domain/application/rules";
-import { formatDay, isoDay } from "@/lib/date";
+import { countDaysWithoutResponse, isClosedStatus } from "@/domain/application/rules";
 import { cn } from "@/lib/utils";
+import { FormattedDay } from "@/ui/FormattedDay";
 import { TableCell, TableRow } from "@/ui/kit/table";
 import { messages } from "@/ui/messages";
-import { aboveRowLinkClass, stretchedRowLinkClass } from "@/ui/row-link";
+import { ABOVE_ROW_LINK_CLASS, STRETCHED_ROW_LINK_CLASS } from "@/ui/row-link";
 import { type ApplicationActionHandlers, ApplicationActions } from "./ApplicationActions";
 import { type ChangeStatus, StatusTag } from "./StatusTag";
 import { WaitingDays } from "./WaitingDays";
+
+const t = messages.applications;
+const SECOND_LINE_CLASS = "block text-[13px] text-muted-foreground";
 
 export type ApplicationRowActions = ApplicationActionHandlers & { changeStatus: ChangeStatus };
 
@@ -23,60 +26,47 @@ export type ApplicationRowProps = {
   actions: ApplicationRowActions;
 };
 
-const t = messages.applications;
-const secondLine = "block text-[13px] text-muted-foreground";
-
 export function ApplicationRow({ application, href, timeZone, now, actions }: ApplicationRowProps) {
-  const workMode = application.workMode && t.workMode[application.workMode];
+  const { id, appliedAt, companyName, positionTitle, city, workMode, status, archivedAt } =
+    application;
+  const name = t.name(application);
 
   return (
     <TableRow className="relative hover:bg-accent">
       <TableCell>
-        {application.appliedAt ? (
-          <time
-            dateTime={isoDay(application.appliedAt, timeZone)}
-            className="font-mono text-[13px]"
-          >
-            {formatDay(application.appliedAt, timeZone)}
-          </time>
-        ) : (
+        {appliedAt === null ? (
           <span className="text-muted-foreground">{t.notApplied}</span>
+        ) : (
+          <FormattedDay instant={appliedAt} timeZone={timeZone} className="font-mono text-[13px]" />
         )}
       </TableCell>
       <TableCell className="min-w-65 whitespace-normal">
         {/* The one link of the row; its ::after covers the whole row. */}
-        <Link href={href} aria-label={t.name(application)} className={stretchedRowLinkClass}>
+        <Link href={href} aria-label={name} className={STRETCHED_ROW_LINK_CLASS}>
           <span
-            className={cn(
-              "block font-semibold",
-              isClosedStatus(application.status) && "text-muted-foreground",
-            )}
+            className={cn("block font-semibold", isClosedStatus(status) && "text-muted-foreground")}
           >
-            {application.companyName}
+            {companyName}
           </span>
-          <span className={secondLine}>{application.positionTitle}</span>
+          <span className={SECOND_LINE_CLASS}>{positionTitle}</span>
         </Link>
       </TableCell>
       <TableCell>
-        {application.city}
-        {workMode && <span className={secondLine}>{workMode}</span>}
+        {city}
+        {workMode !== null && <span className={SECOND_LINE_CLASS}>{t.workMode[workMode]}</span>}
       </TableCell>
       <TableCell>
-        <div className={cn(aboveRowLinkClass, "w-fit")}>
+        <div className={cn(ABOVE_ROW_LINK_CLASS, "w-fit")}>
           <StatusTag application={application} changeStatus={actions.changeStatus} />
         </div>
       </TableCell>
       <TableCell className="text-right font-mono text-[13px]">
-        <WaitingDays days={daysWithoutResponse(application, now)} />
+        <WaitingDays days={countDaysWithoutResponse(application, now)} />
       </TableCell>
       <TableCell>
-        <div className={aboveRowLinkClass}>
+        <div className={ABOVE_ROW_LINK_CLASS}>
           <ApplicationActions
-            application={{
-              id: application.id,
-              name: t.name(application),
-              archived: application.archivedAt !== null,
-            }}
+            application={{ id, name, isArchived: archivedAt !== null }}
             actions={actions}
           />
         </div>

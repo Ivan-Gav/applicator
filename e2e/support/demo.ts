@@ -1,6 +1,6 @@
 import { appMetadataKey, supabaseErrorCode } from "@/adapters/supabase/auth.constants";
 import { createServiceRoleClient } from "@/adapters/supabase/service-role.client";
-import { demoAccount } from "@/app/auth/_utils/demo-account";
+import { readDemoAccount } from "@/app/auth/_utils/demo-account";
 
 // Large enough for every account the local stack holds.
 const usersPerPage = 1000;
@@ -10,7 +10,7 @@ const usersPerPage = 1000;
  * configured password. Leaves whatever data it holds.
  */
 export async function ensureDemoAccount(): Promise<void> {
-  const account = demoAccount();
+  const account = readDemoAccount();
   if (!account) {
     throw new Error(
       "Set DEMO_ACCOUNT_EMAIL and DEMO_ACCOUNT_PASSWORD for the app and the tests (see .env.example).",

@@ -43,7 +43,7 @@ export const SalaryRangeKind = {
   Exact: "exact",
   Between: "between",
   From: "from",
-  UpTo: "up_to",
+  UpTo: "upTo",
 } as const;
 export type SalaryRangeKind = (typeof SalaryRangeKind)[keyof typeof SalaryRangeKind];
 

@@ -4,7 +4,7 @@ export function cleanSource(text: string): string {
 }
 
 /** What spellings of one source share: lowercase, without whitespace. "Linked In" becomes "linkedin". */
-export function sourceKey(text: string): string {
+export function toSourceKey(text: string): string {
   return text.toLocaleLowerCase("en").replace(/\s+/g, "");
 }
 
@@ -16,7 +16,7 @@ const MatchQuality = {
 } as const;
 type MatchQuality = (typeof MatchQuality)[keyof typeof MatchQuality];
 
-function matchQuality(key: string, query: string): MatchQuality | null {
+function rateMatch(key: string, query: string): MatchQuality | null {
   if (key === query) {
     return MatchQuality.Exact;
   }
@@ -32,7 +32,7 @@ type Candidate = { source: string; key: string; own: boolean };
  * Sources containing the search, case and whitespace ignored: exact ones
  * first, then those starting with it, then the rest; within each, the user's
  * own before the known ones, then alphabetically. Spellings sharing a
- * sourceKey() are suggested once: the first of `used`, else the known one.
+ * toSourceKey() are suggested once: the first of `used`, else the known one.
  * A blank search lists every known source in its own order, without `limit`.
  */
 export function suggestSources(
@@ -41,15 +41,15 @@ export function suggestSources(
   search: string,
   limit: number,
 ): string[] {
-  const query = sourceKey(search);
+  const query = toSourceKey(search);
   if (query === "") {
     return [...known];
   }
   const candidates = new Map<string, Candidate>();
-  const offer = (source: string, own: boolean) => {
-    const key = sourceKey(source);
+  const offer = (source: string, isOwn: boolean) => {
+    const key = toSourceKey(source);
     if (!candidates.has(key)) {
-      candidates.set(key, { source, key, own });
+      candidates.set(key, { source, key, own: isOwn });
     }
   };
   for (const source of used) {
@@ -61,7 +61,7 @@ export function suggestSources(
 
   return [...candidates.values()]
     .flatMap((candidate) => {
-      const quality = matchQuality(candidate.key, query);
+      const quality = rateMatch(candidate.key, query);
       return quality === null ? [] : [{ ...candidate, quality }];
     })
     .sort(
