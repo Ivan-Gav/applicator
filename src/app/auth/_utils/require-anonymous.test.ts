@@ -20,6 +20,7 @@ const user: User = {
   email: "ivan@example.test",
   createdAt: new Date("2026-09-01T08:30:00.000Z"),
   readOnly: false,
+  timeZone: null,
 };
 
 const signedIn: Authentication = { status: AuthenticationStatus.SignedIn, user };

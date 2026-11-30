@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { anApplication } from "@/test/application.fixture";
 import { applicationStatuses, SalaryRangeKind } from "./model";
 import {
+  applicationsToCompany,
   daysWithoutResponse,
   isClosedStatus,
   isLikelyTransition,
@@ -214,5 +215,23 @@ describe("salaryRangeShape", () => {
     ],
   ])("reads %j as %j", (range, shape) => {
     expect(salaryRangeShape(range)).toEqual(shape);
+  });
+});
+
+describe("applicationsToCompany", () => {
+  const initech = anApplication({ id: "1", companyName: "Initech GmbH" });
+  const globex = anApplication({ id: "2", companyName: "Globex" });
+  const initechAgain = anApplication({ id: "3", companyName: "  initech  gmbh." });
+
+  it("finds the applications whose company name differs only in case, accents, punctuation and spacing", () => {
+    expect(applicationsToCompany([initech, globex, initechAgain], "INITECH GmbH")).toEqual([
+      initech,
+      initechAgain,
+    ]);
+    expect(applicationsToCompany([globex], "Glöbex")).toEqual([globex]);
+  });
+
+  it("does not take a shorter name for the same company", () => {
+    expect(applicationsToCompany([initech], "Initech")).toEqual([]);
   });
 });

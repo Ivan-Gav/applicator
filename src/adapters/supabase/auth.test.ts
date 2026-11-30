@@ -3,9 +3,27 @@ import { setupServer } from "msw/node";
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { AuthenticationStatus, PasswordSignInStatus } from "@/domain/user/model";
-import { authenticate, signInWithPassword } from "./auth";
-import { supabaseErrorCode } from "./auth.constants";
+import {
+  AuthenticationStatus,
+  AuthorizationLookupStatus,
+  ConsentDecision,
+  ConsentFailure,
+  PasswordSignInStatus,
+} from "@/domain/user/model";
+import {
+  authenticate,
+  authorizationIdOf,
+  decideAuthorization,
+  lookUpAuthorization,
+  saveUserTimeZone,
+  signInWithPassword,
+} from "./auth";
+import {
+  authBasePath,
+  oauthAuthorizationIdParam,
+  supabaseErrorCode,
+  userMetadataKey,
+} from "./auth.constants";
 import {
   fakeAnonKey,
   fakeSupabaseUrl,
@@ -13,6 +31,7 @@ import {
   requestWith,
   requestWithSession,
   sessionCookie,
+  stored,
   supabaseUser,
   tokenEndpoint,
   userEndpoint,
@@ -58,6 +77,7 @@ describe("authenticate", () => {
         email: supabaseUser.email,
         createdAt: new Date(supabaseUser.created_at),
         readOnly: false,
+        timeZone: null,
       },
     });
   });
@@ -122,5 +142,158 @@ describe("signInWithPassword", () => {
     withCookiesOf(requestWith());
 
     expect(await signInWithPassword(email, password)).toBe(PasswordSignInStatus.Unavailable);
+  });
+});
+
+describe("saveUserTimeZone", () => {
+  it("writes the zone into the user's own metadata", async () => {
+    let sent: unknown;
+    server.use(
+      http.put(userEndpoint, async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json(supabaseUser);
+      }),
+    );
+    withCookiesOf(requestWithSession(3600));
+
+    expect(await saveUserTimeZone("Europe/Berlin")).toBe(true);
+    expect(sent).toMatchObject({ data: { [userMetadataKey.timeZone]: "Europe/Berlin" } });
+  });
+
+  it("reports that nothing was saved when Supabase cannot be reached", async () => {
+    server.use(http.put(userEndpoint, () => HttpResponse.error()));
+    withCookiesOf(requestWithSession(3600));
+
+    expect(await saveUserTimeZone("Europe/Berlin")).toBe(false);
+  });
+});
+
+describe("authorizationIdOf", () => {
+  it("reads the id Supabase sends the browser with", () => {
+    expect(authorizationIdOf({ [oauthAuthorizationIdParam]: "abc_DEF-123" })).toBe("abc_DEF-123");
+  });
+
+  it.each([undefined, "", "../user", "a/b", ["one", "two"]])("refuses %j", (value) => {
+    expect(authorizationIdOf({ [oauthAuthorizationIdParam]: value })).toBeNull();
+  });
+});
+
+describe("the consent request", () => {
+  const authorizationId = "auth-123";
+  const authorizationEndpoint = `${fakeSupabaseUrl}${authBasePath}/oauth/authorizations/${authorizationId}`;
+  const consentEndpoint = `${authorizationEndpoint}/consent`;
+  const clientRedirect = "https://claude.ai/api/mcp/auth_callback";
+
+  it("is shown with the program asking and where the browser returns", async () => {
+    let token: string | null = null;
+    server.use(
+      http.get(authorizationEndpoint, ({ request }) => {
+        token = request.headers.get("authorization");
+        return HttpResponse.json({
+          authorization_id: authorizationId,
+          redirect_uri: clientRedirect,
+          client: { id: "client-1", name: "Claude", uri: "", logo_uri: "" },
+          user: { id: supabaseUser.id, email: supabaseUser.email },
+          scope: "email",
+        });
+      }),
+    );
+    withCookiesOf(requestWithSession(3600));
+
+    expect(await lookUpAuthorization(authorizationId)).toEqual({
+      status: AuthorizationLookupStatus.Pending,
+      request: {
+        id: authorizationId,
+        clientName: "Claude",
+        clientUri: null,
+        redirectUri: clientRedirect,
+      },
+    });
+    expect(token).toBe(`Bearer ${stored.accessToken}`);
+  });
+
+  it("goes straight on when the user has allowed the program before", async () => {
+    const redirectUrl = `${clientRedirect}?code=c&state=s`;
+    server.use(
+      http.get(authorizationEndpoint, () => HttpResponse.json({ redirect_url: redirectUrl })),
+    );
+    withCookiesOf(requestWithSession(3600));
+
+    expect(await lookUpAuthorization(authorizationId)).toEqual({
+      status: AuthorizationLookupStatus.Decided,
+      redirectUrl,
+    });
+  });
+
+  it("is unknown once expired", async () => {
+    server.use(
+      http.get(authorizationEndpoint, () =>
+        HttpResponse.json({ code: 404, msg: "authorization not found" }, { status: 404 }),
+      ),
+    );
+    withCookiesOf(requestWithSession(3600));
+
+    expect(await lookUpAuthorization(authorizationId)).toEqual({
+      status: AuthorizationLookupStatus.Unknown,
+    });
+  });
+
+  it("is unknown, without asking Supabase, for an id that cannot be one", async () => {
+    withCookiesOf(requestWithSession(3600));
+
+    expect(await lookUpAuthorization("../../admin")).toEqual({
+      status: AuthorizationLookupStatus.Unknown,
+    });
+  });
+
+  it("is unavailable when Supabase cannot be reached", async () => {
+    server.use(http.get(authorizationEndpoint, () => HttpResponse.error()));
+    withCookiesOf(requestWithSession(3600));
+
+    expect(await lookUpAuthorization(authorizationId)).toEqual({
+      status: AuthorizationLookupStatus.Unavailable,
+    });
+  });
+
+  it.each([
+    [ConsentDecision.Allow, "approve"],
+    [ConsentDecision.Deny, "deny"],
+  ])("records %s and returns where the browser goes", async (decision, action) => {
+    let sent: unknown;
+    const redirectUrl = `${clientRedirect}?state=s`;
+    server.use(
+      http.post(consentEndpoint, async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ redirect_url: redirectUrl });
+      }),
+    );
+    withCookiesOf(requestWithSession(3600));
+
+    expect(await decideAuthorization(authorizationId, decision)).toEqual({ ok: true, redirectUrl });
+    expect(sent).toEqual({ action });
+  });
+
+  it("reports a decision on an expired request", async () => {
+    server.use(
+      http.post(consentEndpoint, () =>
+        HttpResponse.json({ code: 404, msg: "authorization not found" }, { status: 404 }),
+      ),
+    );
+    withCookiesOf(requestWithSession(3600));
+
+    expect(await decideAuthorization(authorizationId, ConsentDecision.Allow)).toEqual({
+      ok: false,
+      reason: ConsentFailure.Unknown,
+    });
+  });
+
+  it("reports a decision Supabase could not be reached for", async () => {
+    server.use(http.post(consentEndpoint, () => HttpResponse.error()));
+    withCookiesOf(requestWithSession(3600));
+
+    expect(await decideAuthorization(authorizationId, ConsentDecision.Deny)).toEqual({
+      ok: false,
+      reason: ConsentFailure.Unavailable,
+    });
   });
 });

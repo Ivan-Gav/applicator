@@ -102,7 +102,9 @@ action. The only browser-to-Supabase hop is the user clicking the emailed link.
 2. **Every route handler and server action begins with `requireUser()`**, since
    no layout runs for them: they are independent HTTP entry points. The only
    exceptions are the sign-in entry points (`requestMagicLink` and
-   `/auth/callback`), which exist to create a session.
+   `/auth/callback`), which exist to create a session; `/api/mcp`, which
+   checks a bearer token instead (see MCP server); and the OAuth metadata at
+   `/.well-known/oauth-protected-resource`, public by standard.
 3. **The proxy handles token refresh only** and is never an authorisation
    check. It keeps no list of public or protected paths and never redirects: a
    request without a session passes through, and the layout or `requireUser()`
@@ -132,12 +134,37 @@ because of a network error.
 Deliberate exception to ports and adapters: auth is **not** behind a repository
 interface. It is genuinely coupled to the framework's request lifecycle (cookies,
 redirects), and a port would be ceremony without benefit. Do not "fix" this.
-`src/adapters/supabase/auth.ts` is the whole surface.
+`src/adapters/supabase/auth.ts` is the whole surface for the browser, and
+`bearer-session.ts` for a bearer token.
 
 The service role key is read only by `src/adapters/supabase/service-role.client.ts`,
 which only `e2e/` and `src/adapters/supabase/maintenance.ts` import; only
 `scripts/` may import `maintenance.ts` (ESLint `no-restricted-imports`). It
 bypasses RLS and must never serve a user request or ship in the deployed app.
+
+### MCP server
+
+`/api/mcp` is another entry point into the same core, for an AI assistant:
+an MCP server over Streamable HTTP, deployed with the app. It is stateless
+(no MCP session, JSON answers, POST only) and writes no SQL; the tools
+(`src/app/api/mcp/_utils/`) use the same repositories as the pages.
+
+Its access tokens come from **Supabase's OAuth 2.1 server**: the assistant
+finds it through `/.well-known/oauth-protected-resource` (RFC 9728), the
+user decides on `/oauth/consent` (in `(protected)`; allow and deny are a
+server action, refused to read-only accounts), and Supabase issues an
+ordinary user token. `bearerSession()` verifies it with `getUser()` and
+queries with it, so RLS applies as for the web app. Clients are **registered
+by hand** in the Supabase dashboard; dynamic registration stays off.
+
+Days in the tools are read and written in the zone saved on the account
+(`user_metadata`, see Dates), UTC until one is.
+
+Its tools return applications in one shape, the JSON format
+(`ApplicationJson`, `docs/application-json.md`), and creating takes that same
+shape, read by `readApplicationObject` and checked by `createApplicationSchema`
+like the form. Creating refuses a company already applied to
+(`applicationsToCompany`). No tool updates or deletes.
 
 ### Deliberately denormalised
 
@@ -238,6 +265,10 @@ One rule for every date: it is an **instant** (`timestamptz` in the database,
   refreshes the page when it changes; `requestTimeZone()` reads it and dates
   are formatted with `formatDay(instant, timeZone)`. Until the cookie exists
   (a browser's very first page), dates render in UTC.
+- **Without a browser.** `TimeZoneSave` (in the protected layout) saves the
+  browser's zone in the account's `user_metadata` when it differs, so the MCP
+  tools read and write days in the zone of the browser last used
+  (`startOfDayIn`, `isoDay`). Read-only accounts save nothing.
 
 **Trade-off, accepted deliberately:** a day entered by hand is pinned to the
 zone it was entered in. "1 September" entered in Berlin is 31 August 22:00 UTC,

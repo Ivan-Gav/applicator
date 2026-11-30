@@ -136,7 +136,13 @@ describe("leaveDemo", () => {
   it("signs this session out and returns to the landing page", async () => {
     vi.mocked(authenticate).mockResolvedValue({
       status: AuthenticationStatus.SignedIn,
-      user: { id: "demo-id", email: "demo@example.test", createdAt: new Date(), readOnly: true },
+      user: {
+        id: "demo-id",
+        email: "demo@example.test",
+        createdAt: new Date(),
+        readOnly: true,
+        timeZone: null,
+      },
     });
 
     await expect(leaveDemo()).rejects.toThrow("redirected");

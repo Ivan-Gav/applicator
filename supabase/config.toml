@@ -371,10 +371,10 @@ enabled = false
 # OAuth server configuration
 [auth.oauth_server]
 # Enable OAuth server functionality
-enabled = false
-# Path for OAuth consent flow UI
+enabled = true
+# Path for OAuth consent flow UI; routes.oauthConsent names the same path.
 authorization_url_path = "/oauth/consent"
-# Allow dynamic client registration
+# Clients are registered by hand, never by themselves.
 allow_dynamic_registration = false
 
 [edge_runtime]

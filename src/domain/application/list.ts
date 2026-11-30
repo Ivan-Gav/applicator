@@ -96,6 +96,14 @@ export function matchesSearch(
   );
 }
 
+/** In the company name, ignoring case, accents and punctuation; blank text matches everything. */
+export function matchesCompany(
+  application: Pick<Application, "companyName">,
+  text: string,
+): boolean {
+  return normalizeForSearch(application.companyName).includes(normalizeForSearch(text));
+}
+
 /** In company or position, ignoring case; blank text matches everything. */
 export function matchesCompanyOrPosition(
   application: Pick<Application, "companyName" | "positionTitle">,

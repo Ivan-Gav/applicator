@@ -34,6 +34,11 @@ export const routes = {
   apiCities: "/api/cities",
   apiSources: "/api/sources",
   apiDocumentFiles: "/api/document-files",
+  apiMcp: "/api/mcp",
+  // Supabase sends the browser here; supabase/config.toml names the same path.
+  oauthConsent: "/oauth/consent",
+  // RFC 9728: where an OAuth client learns who issues tokens for the MCP server.
+  protectedResourceMetadata: "/.well-known/oauth-protected-resource",
 } as const;
 
 // Present on a document file's address when the browser is to show the file

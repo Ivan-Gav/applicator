@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { pageSearchParams } from "@/test/search-params";
 import {
@@ -345,5 +346,16 @@ describe("dashboardPath and dashboardQueryOf", () => {
       range: DashboardRange.Custom,
       to: "2026-11-01",
     });
+  });
+});
+
+describe("routes.oauthConsent", () => {
+  it("is the consent path the local Supabase is configured with", () => {
+    const config = readFileSync(new URL("../../supabase/config.toml", import.meta.url), "utf8");
+    const section = config.slice(config.indexOf("[auth.oauth_server]"));
+
+    expect(section).toMatch(
+      new RegExp(`^authorization_url_path = "${routes.oauthConsent}"\\r?$`, "m"),
+    );
   });
 });

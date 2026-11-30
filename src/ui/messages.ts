@@ -18,7 +18,7 @@ import {
   type DocumentType,
   DocumentUploadFailure,
 } from "@/domain/document/model";
-import { DemoEntryFailure, SignInFailureReason } from "@/domain/user/model";
+import { ConsentFailure, DemoEntryFailure, SignInFailureReason } from "@/domain/user/model";
 import type { ApplicationFormField } from "./applications/application-form-fields";
 
 /** Every user-facing string, grouped by screen. */
@@ -761,5 +761,31 @@ export const messages = {
       sendAgain: "Send again",
       useDifferentAddress: "Use a different address",
     },
+  },
+
+  oauthConsent: {
+    title: "Connect an assistant",
+    heading: (clientName: string) => `Allow ${clientName} to use Applicator as you?`,
+    access:
+      "It will read your applications, their status history and your documents' names and versions, and it can record new applications. It cannot change or delete anything, and it never sees the files themselves.",
+    returnsTo: "After you decide, your browser returns to",
+    allow: "Allow",
+    deny: "Deny",
+    deciding: "Saving your decision…",
+    unknown: {
+      title: "This request is no longer open",
+      description:
+        "It has expired or was already decided. Start connecting again from the assistant.",
+    },
+    readOnly: {
+      title: "The demo account cannot be connected",
+      description: "Sign in with your own account to connect an assistant to it.",
+    },
+    failure: {
+      [ConsentFailure.Unknown]:
+        "This request has expired or was already decided. Start connecting again from the assistant.",
+      [ConsentFailure.Unavailable]:
+        "Your decision could not be saved just now. Please try again in a moment.",
+    } satisfies Record<ConsentFailure, string>,
   },
 } as const;

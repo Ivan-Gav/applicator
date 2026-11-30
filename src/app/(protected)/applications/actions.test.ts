@@ -39,6 +39,7 @@ const sessionUser = {
   email: "ivan@example.test",
   createdAt: new Date("2026-09-01T00:00:00.000Z"),
   readOnly: false,
+  timeZone: null,
 };
 const intruder = "00000000-0000-4000-8000-00000000000b";
 const missingId = "00000000-0000-4000-8000-0000000000ff";

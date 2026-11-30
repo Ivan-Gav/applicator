@@ -9,6 +9,7 @@ import {
   firstDirection,
   isFiltered,
   longWaitDays,
+  matchesCompany,
   matchesCompanyOrPosition,
   matchesSearch,
   SortDirection,
@@ -338,5 +339,20 @@ describe("matchesCompanyOrPosition", () => {
 
   it("matches everything for blank text", () => {
     expect(matchesCompanyOrPosition(application, " ")).toBe(true);
+  });
+});
+
+describe("matchesCompany", () => {
+  const application = { companyName: "Zürich Re-Insurance" };
+
+  it("finds the text in the company name, ignoring case, accents and punctuation", () => {
+    expect(matchesCompany(application, "zurich re")).toBe(true);
+    expect(matchesCompany(application, "REINSURANCE")).toBe(false);
+    expect(matchesCompany(application, "insurance")).toBe(true);
+    expect(matchesCompany(application, "Initech")).toBe(false);
+  });
+
+  it("matches everything for blank text", () => {
+    expect(matchesCompany(application, " ")).toBe(true);
   });
 });

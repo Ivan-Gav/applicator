@@ -102,6 +102,35 @@ The Playwright setup creates the demo account (read-only, without data) from
 the same `DEMO_ACCOUNT_*` variables, so they must be set for the app and the
 tests alike, in `.env.local` locally.
 
+## MCP server for an assistant
+
+`/api/mcp` exposes the tracker to an AI assistant over MCP (Streamable
+HTTP), deployed with the app. Four tools: the applications (optionally by company name), one application
+whole (status history, documents sent), the documents with their versions,
+and creating an application. Nothing updates or deletes.
+
+Applications are read and created in one shape: the JSON format of
+[docs/application-json.md](docs/application-json.md), checked by the same
+schema as the form. Creating refuses a company the owner has applied to
+before, archived applications included, and returns those instead.
+
+The assistant signs in through Supabase's OAuth 2.1 server: it asks the user
+on `/oauth/consent` and then holds an ordinary access token of theirs, so RLS
+limits it to their rows. Days are read and written in the time zone the
+user's browser last saved on the account; UTC until it has.
+
+To connect one (clients are registered by hand):
+
+1. In the Supabase dashboard, under **Authentication → OAuth Server**, enable
+   the server and set the authorization path to `/oauth/consent`; the Site
+   URL must be the deployed app's address. Locally `supabase/config.toml`
+   does this.
+2. Under **Authentication → OAuth Apps**, add a client with the assistant's
+   redirect URI (claude.ai: `https://claude.ai/api/mcp/auth_callback`). Note
+   the client id and secret, shown once.
+3. In the assistant, add a custom connector with the URL
+   `https://<app>/api/mcp` and that client id and secret.
+
 ## Signing in locally
 
 Sign-in is passwordless: enter an email address on `/sign-in` and open the link

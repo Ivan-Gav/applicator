@@ -47,3 +47,15 @@ export const supabaseErrorCode = {
 export const appMetadataKey = {
   readOnly: "read_only",
 } as const;
+
+// Keys this app sets in a user's user_metadata, which the user may write.
+export const userMetadataKey = {
+  timeZone: "time_zone",
+} as const;
+
+export const authBasePath = "/auth/v1";
+
+// The OAuth server's consent request: the query parameter Supabase sends the
+// browser to the consent page with, and the shape of its value.
+export const oauthAuthorizationIdParam = "authorization_id";
+export const oauthAuthorizationIdPattern = /^[A-Za-z0-9_-]{1,128}$/;

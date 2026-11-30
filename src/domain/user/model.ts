@@ -4,6 +4,8 @@ export type User = {
   createdAt: Date;
   // May read its data and change none of it, as the demo account.
   readOnly: boolean;
+  /** The IANA zone the user's browser last reported; null until one has. */
+  timeZone: string | null;
 };
 
 // The values travel in the sign-in URL: stable identifiers, not display text.
@@ -75,3 +77,46 @@ export const DemoEntryFailure = {
   Unavailable: "unavailable",
 } as const;
 export type DemoEntryFailure = (typeof DemoEntryFailure)[keyof typeof DemoEntryFailure];
+
+/** A program asking, through the OAuth server, to act as the signed-in user. */
+export type ClientAuthorizationRequest = {
+  id: string;
+  clientName: string;
+  /** The program's own web address, if it gave one. */
+  clientUri: string | null;
+  /** Where the user's browser goes once they have decided. */
+  redirectUri: string;
+};
+
+// What a consent request turned out to be. Decided: the user has allowed this
+// program before, and the browser goes on at once.
+export const AuthorizationLookupStatus = {
+  Pending: "pending",
+  Decided: "decided",
+  Unknown: "unknown",
+  Unavailable: "unavailable",
+} as const;
+
+export type AuthorizationLookup =
+  | { status: typeof AuthorizationLookupStatus.Pending; request: ClientAuthorizationRequest }
+  | { status: typeof AuthorizationLookupStatus.Decided; redirectUrl: string }
+  | { status: typeof AuthorizationLookupStatus.Unknown }
+  | { status: typeof AuthorizationLookupStatus.Unavailable };
+
+export const ConsentDecision = {
+  Allow: "allow",
+  Deny: "deny",
+} as const;
+export type ConsentDecision = (typeof ConsentDecision)[keyof typeof ConsentDecision];
+
+export function isConsentDecision(value: unknown): value is ConsentDecision {
+  return value === ConsentDecision.Allow || value === ConsentDecision.Deny;
+}
+
+// Why a consent decision was not recorded.
+export const ConsentFailure = {
+  // The request expired or was decided already.
+  Unknown: "unknown",
+  Unavailable: "unavailable",
+} as const;
+export type ConsentFailure = (typeof ConsentFailure)[keyof typeof ConsentFailure];

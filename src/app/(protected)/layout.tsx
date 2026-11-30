@@ -8,6 +8,8 @@ import { DemoBand } from "@/ui/read-only/DemoBand";
 import { ReadOnlyProvider } from "@/ui/read-only/ReadOnlyProvider";
 import { AppFooter } from "@/ui/shell/AppFooter";
 import { AppHeader } from "@/ui/shell/AppHeader";
+import { TimeZoneSave } from "@/ui/time-zone/TimeZoneSave";
+import { saveTimeZone } from "./actions";
 
 const navItems = [
   { href: routes.applications, label: messages.nav.applications },
@@ -23,6 +25,7 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
 
   return (
     <ReadOnlyProvider readOnly={readOnly} repositoryHref={sourceRepositoryUrl}>
+      {!readOnly && <TimeZoneSave saved={user.timeZone} save={saveTimeZone} />}
       <AppHeader
         homeHref={routes.applications}
         navItems={navItems}

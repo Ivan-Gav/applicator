@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { anApplication } from "@/test/application.fixture";
 import {
   type ApplicationJsonReading,
   JsonReadFailure,
   readApplicationJson,
   readApplicationObject,
+  writeApplicationJson,
 } from "./json";
 
 function read(object: unknown): ApplicationJsonReading {
@@ -263,5 +265,77 @@ describe("the format document", () => {
 
     expect(outcome).toMatchObject({ ok: true, reading: { rejected: [], unknownKeys: [] } });
     expect(outcome.ok && outcome.reading.values).toEqual(JSON.parse(json));
+  });
+});
+
+describe("writeApplicationJson", () => {
+  const day = (instant: Date) => instant.toISOString().slice(0, 10);
+
+  it("writes every known field and reads back as it was", () => {
+    const application = anApplication({
+      companyName: "Initech",
+      positionTitle: "Platform Engineer",
+      seniority: "senior",
+      status: "interview",
+      appliedAt: new Date("2026-09-01T00:00:00Z"),
+      city: "Munich",
+      country: "Germany",
+      workMode: "hybrid",
+      channel: "agency",
+      source: "LinkedIn",
+      sourceUrl: "https://example.com/jobs/1",
+      applicationUrl: "https://example.com/apply/1",
+      notes: "Go and Kubernetes.",
+      salary: {
+        advertised: { min: 75_000, max: 90_000 },
+        estimated: { min: null, max: null },
+        asked: { min: 85_000, max: null },
+        currency: "CHF",
+        period: "month",
+      },
+      contact: { name: "Jane Doe", role: null, email: "jane@example.com", phone: null, url: null },
+    });
+
+    const json = writeApplicationJson(application, day);
+
+    expect(json).toEqual({
+      companyName: "Initech",
+      positionTitle: "Platform Engineer",
+      seniority: "senior",
+      status: "interview",
+      appliedAt: "2026-09-01",
+      city: "Munich",
+      country: "Germany",
+      workMode: "hybrid",
+      channel: "agency",
+      source: "LinkedIn",
+      sourceUrl: "https://example.com/jobs/1",
+      applicationUrl: "https://example.com/apply/1",
+      notes: "Go and Kubernetes.",
+      salary: {
+        advertised: { min: 75_000, max: 90_000 },
+        asked: { min: 85_000, max: null },
+        currency: "CHF",
+        period: "month",
+      },
+      contact: { name: "Jane Doe", email: "jane@example.com" },
+    });
+    const parsed = JSON.parse(JSON.stringify(json)) as Record<string, unknown>;
+    expect(readApplicationObject(parsed)).toEqual({
+      values: json,
+      rejected: [],
+      unknownKeys: [],
+    });
+  });
+
+  it("leaves out what is unknown, and a salary without any amount", () => {
+    const application = anApplication({ appliedAt: null });
+
+    expect(writeApplicationJson(application, day)).toEqual({
+      companyName: application.companyName,
+      positionTitle: application.positionTitle,
+      status: application.status,
+      channel: application.channel,
+    });
   });
 });

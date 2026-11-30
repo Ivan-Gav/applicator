@@ -1,4 +1,5 @@
 import { wholeDaysBetween } from "@/lib/date";
+import { normalizeForSearch } from "@/lib/normalize-for-search";
 import {
   type Application,
   type ApplicationStatus,
@@ -20,6 +21,20 @@ const likelyTransitions: Readonly<Record<ApplicationStatus, readonly Application
   rejected: [],
   withdrawn: [],
 };
+
+/**
+ * The applications to the company named `companyName`: names equal but for
+ * case, accents, punctuation and spacing. "Initech GmbH" and "Initech" differ.
+ */
+export function applicationsToCompany<T extends Pick<Application, "companyName">>(
+  applications: readonly T[],
+  companyName: string,
+): T[] {
+  const wanted = normalizeForSearch(companyName);
+  return applications.filter(
+    (application) => normalizeForSearch(application.companyName) === wanted,
+  );
+}
 
 // The application is over, for now: nothing is awaited from either side.
 const closedStatuses: readonly ApplicationStatus[] = ["rejected", "withdrawn"];

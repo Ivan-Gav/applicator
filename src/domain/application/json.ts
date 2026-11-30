@@ -2,6 +2,7 @@ import type { z } from "zod";
 import { readDay } from "@/lib/date";
 import { normalizeForSearch } from "@/lib/normalize-for-search";
 import {
+  type Application,
   type ApplicationStatus,
   type Channel,
   type ContactPart,
@@ -23,10 +24,11 @@ import {
 } from "./schema";
 
 /**
- * What a JSON object described and the schema accepts, field by field. Every
- * field is optional; what the object left out or set to null or "" is absent.
+ * One application in the JSON format (docs/application-json.md), the one
+ * shape applications are read and written in. Every field is optional; what
+ * an object leaves out or sets to null or "" is unknown.
  */
-export type ApplicationFromJson = {
+export type ApplicationJson = {
   companyName?: string;
   positionTitle?: string;
   seniority?: Seniority;
@@ -62,7 +64,7 @@ export type JsonApplicationField =
 export type RejectedValue = { field: JsonApplicationField; value: unknown };
 
 export type ApplicationJsonReading = {
-  values: ApplicationFromJson;
+  values: ApplicationJson;
   rejected: RejectedValue[];
   /** Keys the format does not know, as dotted paths, e.g. "salary.bonus". */
   unknownKeys: string[];
@@ -294,7 +296,7 @@ function readRange(
   return range;
 }
 
-function readSalary(findings: Findings, value: unknown): ApplicationFromJson["salary"] {
+function readSalary(findings: Findings, value: unknown): ApplicationJson["salary"] {
   if (isBlank(value)) {
     return undefined;
   }
@@ -303,7 +305,7 @@ function readSalary(findings: Findings, value: unknown): ApplicationFromJson["sa
     return undefined;
   }
   noteUnknownKeys(findings, value, [...salaryAmounts, "currency", "period"], "salary.");
-  const salary: NonNullable<ApplicationFromJson["salary"]> = {};
+  const salary: NonNullable<ApplicationJson["salary"]> = {};
   for (const amount of salaryAmounts) {
     const range = readRange(findings, amount, value[amount]);
     if (range) {
@@ -325,7 +327,7 @@ function readSalary(findings: Findings, value: unknown): ApplicationFromJson["sa
   return Object.keys(salary).length > 0 ? salary : undefined;
 }
 
-function readContact(findings: Findings, value: unknown): ApplicationFromJson["contact"] {
+function readContact(findings: Findings, value: unknown): ApplicationJson["contact"] {
   if (isBlank(value)) {
     return undefined;
   }
@@ -334,7 +336,7 @@ function readContact(findings: Findings, value: unknown): ApplicationFromJson["c
     return undefined;
   }
   noteUnknownKeys(findings, value, contactParts, "contact.");
-  const contact: NonNullable<ApplicationFromJson["contact"]> = {};
+  const contact: NonNullable<ApplicationJson["contact"]> = {};
   for (const part of contactParts) {
     const given = value[part];
     if (isBlank(given)) {
@@ -361,7 +363,7 @@ const knownKeys = [...Object.keys(createApplicationSchema.shape)];
  * mode and is rejected). Dates are read by readDay().
  */
 export function readApplicationObject(object: JsonObject): ApplicationJsonReading {
-  const values: ApplicationFromJson = {};
+  const values: ApplicationJson = {};
   const findings: Findings = { rejected: [], unknownKeys: [] };
   noteUnknownKeys(findings, object, knownKeys);
 
@@ -417,4 +419,58 @@ export function readApplicationObject(object: JsonObject): ApplicationJsonReadin
   }
 
   return { values, ...findings };
+}
+
+/**
+ * The application in the JSON format, unknown fields left out; read back by
+ * readApplicationObject() as it was. `day` gives an instant's YYYY-MM-DD day
+ * in the reader's time zone. A salary without any amount is left out whole:
+ * its currency and period say nothing alone.
+ */
+export function writeApplicationJson(
+  application: Application,
+  day: (instant: Date) => string,
+): ApplicationJson {
+  const { salary, contact } = application;
+  const json: ApplicationJson = {
+    companyName: application.companyName,
+    positionTitle: application.positionTitle,
+    status: application.status,
+    channel: application.channel,
+  };
+  if (application.seniority !== null) {
+    json.seniority = application.seniority;
+  }
+  if (application.workMode !== null) {
+    json.workMode = application.workMode;
+  }
+  if (application.appliedAt !== null) {
+    json.appliedAt = day(application.appliedAt);
+  }
+  for (const field of textFields) {
+    const value = application[field];
+    if (value !== null) {
+      json[field] = value;
+    }
+  }
+
+  const amounts = salaryAmounts.filter(
+    (amount) => salary[amount].min !== null || salary[amount].max !== null,
+  );
+  if (amounts.length > 0) {
+    const written: NonNullable<ApplicationJson["salary"]> = { period: salary.period };
+    for (const amount of amounts) {
+      written[amount] = salary[amount];
+    }
+    if (salary.currency !== null) {
+      written.currency = salary.currency;
+    }
+    json.salary = written;
+  }
+
+  const knownParts = contactParts.filter((part) => contact[part] !== null);
+  if (knownParts.length > 0) {
+    json.contact = Object.fromEntries(knownParts.map((part) => [part, contact[part]]));
+  }
+  return json;
 }

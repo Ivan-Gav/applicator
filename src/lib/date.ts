@@ -1,12 +1,12 @@
-import { dayInZone } from "./calendar-day";
+import { calendarDayAsUtc, dayInZone, isCalendarDay } from "./calendar-day";
 import { normalizeForSearch } from "./normalize-for-search";
 
 const dayPattern = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /**
  * The start of a YYYY-MM-DD day in this runtime's time zone, or null for
- * anything that is not a real day. Meaningful only in the browser, where the
- * runtime's zone is the user's.
+ * anything that is not a real day. Meaningful only where the runtime's zone
+ * is the user's: in the browser.
  */
 export function startOfLocalDay(day: string): Date | null {
   const match = dayPattern.exec(day);
@@ -18,6 +18,48 @@ export function startOfLocalDay(day: string): Date | null {
   const isSameDay =
     start.getFullYear() === year && start.getMonth() === month - 1 && start.getDate() === date;
   return isSameDay ? start : null;
+}
+
+/**
+ * The first instant of a YYYY-MM-DD day in `timeZone`, or null for anything
+ * that is not a real day. Where the clocks skip midnight, the day starts at
+ * the first time they show.
+ */
+export function startOfDayIn(day: string, timeZone: string): Date | null {
+  if (!isCalendarDay(day)) {
+    return null;
+  }
+  const midnightUtc = calendarDayAsUtc(day).getTime();
+  const dayOf = dayInZone(timeZone);
+  // The zone's offset at UTC midnight may differ from its offset at its own midnight.
+  const first = midnightUtc - zoneOffset(midnightUtc, timeZone);
+  const second = midnightUtc - zoneOffset(first, timeZone);
+  return new Date(dayOf(new Date(second)) === day ? second : first);
+}
+
+// How far `timeZone`'s clocks are ahead of UTC at an instant, in milliseconds.
+function zoneOffset(instant: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+  }).formatToParts(instant);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((candidate) => candidate.type === type)?.value);
+  const wallClock = Date.UTC(
+    part("year"),
+    part("month") - 1,
+    part("day"),
+    part("hour"),
+    part("minute"),
+    part("second"),
+  );
+  return wallClock - (instant - (instant % 1000));
 }
 
 /** The day of an instant in `timeZone`, for display, e.g. "1 Sept 2026". */

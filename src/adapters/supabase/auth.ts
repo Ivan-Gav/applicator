@@ -1,5 +1,7 @@
 import {
   type AuthError,
+  type AuthOAuthAuthorizationDetailsResponse,
+  type AuthOAuthConsentResponse,
   isAuthRetryableFetchError,
   type User as SupabaseUser,
 } from "@supabase/supabase-js";
@@ -7,12 +9,23 @@ import { cookies } from "next/headers";
 import {
   type Authentication,
   AuthenticationStatus,
+  type AuthorizationLookup,
+  AuthorizationLookupStatus,
+  ConsentDecision,
+  ConsentFailure,
   MagicLinkRequestStatus,
   type MagicLinkRequestOutcome,
   PasswordSignInStatus,
   SignInFailureReason,
 } from "@/domain/user/model";
-import { authCookiePrefix, callbackParam, supabaseErrorCode } from "./auth.constants";
+import {
+  authCookiePrefix,
+  callbackParam,
+  oauthAuthorizationIdParam,
+  oauthAuthorizationIdPattern,
+  supabaseErrorCode,
+  userMetadataKey,
+} from "./auth.constants";
 import { createSupabaseServerClient } from "./client";
 import { toUser } from "./user.mapper";
 
@@ -190,4 +203,92 @@ export async function signOutCurrentSession(): Promise<void> {
       cookieStore.delete(name);
     }
   }
+}
+
+/** Saves the zone in the user's own metadata; false when Supabase did not store it. */
+export async function saveUserTimeZone(timeZone: string): Promise<boolean> {
+  const supabase = await createSupabaseServerClient();
+  try {
+    const { error } = await supabase.auth.updateUser({
+      data: { [userMetadataKey.timeZone]: timeZone },
+    });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+/** The consent request a page was opened for, or null when its parameter names none. */
+export function authorizationIdOf(
+  params: Record<string, string | string[] | undefined>,
+): string | null {
+  const value = params[oauthAuthorizationIdParam];
+  // The SDK puts the id into a URL path unescaped.
+  return typeof value === "string" && oauthAuthorizationIdPattern.test(value) ? value : null;
+}
+
+/** What the OAuth server asks the signed-in user to decide on. */
+export async function lookUpAuthorization(authorizationId: string): Promise<AuthorizationLookup> {
+  if (!oauthAuthorizationIdPattern.test(authorizationId)) {
+    return { status: AuthorizationLookupStatus.Unknown };
+  }
+  const supabase = await createSupabaseServerClient();
+  let result: AuthOAuthAuthorizationDetailsResponse;
+  try {
+    result = await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
+  } catch {
+    return { status: AuthorizationLookupStatus.Unavailable };
+  }
+  if (result.error) {
+    return isAuthRetryableFetchError(result.error)
+      ? { status: AuthorizationLookupStatus.Unavailable }
+      : { status: AuthorizationLookupStatus.Unknown };
+  }
+  const details = result.data;
+  if (!("authorization_id" in details)) {
+    return { status: AuthorizationLookupStatus.Decided, redirectUrl: details.redirect_url };
+  }
+  return {
+    status: AuthorizationLookupStatus.Pending,
+    request: {
+      id: details.authorization_id,
+      clientName: details.client.name,
+      clientUri: details.client.uri || null,
+      redirectUri: details.redirect_uri,
+    },
+  };
+}
+
+export type ConsentOutcome =
+  | { ok: true; redirectUrl: string }
+  | { ok: false; reason: ConsentFailure };
+
+/** Records the user's decision; the browser goes on to the returned address. */
+export async function decideAuthorization(
+  authorizationId: string,
+  decision: ConsentDecision,
+): Promise<ConsentOutcome> {
+  if (!oauthAuthorizationIdPattern.test(authorizationId)) {
+    return { ok: false, reason: ConsentFailure.Unknown };
+  }
+  const supabase = await createSupabaseServerClient();
+  const options = { skipBrowserRedirect: true };
+  let result: AuthOAuthConsentResponse;
+  try {
+    result =
+      decision === ConsentDecision.Allow
+        ? await supabase.auth.oauth.approveAuthorization(authorizationId, options)
+        : await supabase.auth.oauth.denyAuthorization(authorizationId, options);
+  } catch {
+    return { ok: false, reason: ConsentFailure.Unavailable };
+  }
+  if (result.error) {
+    return {
+      ok: false,
+      reason: isAuthRetryableFetchError(result.error)
+        ? ConsentFailure.Unavailable
+        : ConsentFailure.Unknown,
+    };
+  }
+  return { ok: true, redirectUrl: result.data.redirect_url };
 }

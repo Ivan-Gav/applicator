@@ -25,6 +25,8 @@ export default defineConfig({
             "src/lib/**/*.test.ts",
             "src/adapters/**/*.test.ts",
             "src/app/**/*.test.ts",
+            // Globs skip dot directories.
+            "src/app/.well-known/**/*.test.ts",
             "src/test/**/*.test.ts",
             "src/*.test.ts",
             "scripts/**/*.test.ts",

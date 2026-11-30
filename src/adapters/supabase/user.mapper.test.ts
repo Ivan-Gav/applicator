@@ -1,6 +1,6 @@
 import type { User as SupabaseUser } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { appMetadataKey } from "./auth.constants";
+import { appMetadataKey, userMetadataKey } from "./auth.constants";
 import { toUser } from "./user.mapper";
 
 const row: SupabaseUser = {
@@ -19,6 +19,7 @@ describe("toUser", () => {
       email: "alice@example.test",
       createdAt: new Date("2026-09-01T08:30:00.000Z"),
       readOnly: false,
+      timeZone: null,
     });
   });
 
@@ -38,6 +39,18 @@ describe("toUser", () => {
     };
 
     expect(toUser(flagged).readOnly).toBe(false);
+  });
+
+  it("reads the time zone the user's browser saved", () => {
+    const saved = { ...row, user_metadata: { [userMetadataKey.timeZone]: "Europe/Berlin" } };
+
+    expect(toUser(saved).timeZone).toBe("Europe/Berlin");
+  });
+
+  it.each(["Mars/Olympus", 42, ""])("ignores a saved time zone of %j", (value) => {
+    const saved = { ...row, user_metadata: { [userMetadataKey.timeZone]: value } };
+
+    expect(toUser(saved).timeZone).toBeNull();
   });
 
   it("refuses a user without an email address", () => {

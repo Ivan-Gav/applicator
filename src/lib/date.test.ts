@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { formatDay, formatShortDay, isoDay, localDay, readDay, startOfLocalDay } from "./date";
+import {
+  formatDay,
+  formatShortDay,
+  isoDay,
+  localDay,
+  readDay,
+  startOfDayIn,
+  startOfLocalDay,
+} from "./date";
 
 // Midnight in Berlin (CEST, UTC+2) on 1 September; still 31 August in New York.
 const berlinMidnight = new Date("2026-08-31T22:00:00.000Z");
@@ -91,5 +99,30 @@ describe("readDay", () => {
     ["", "nothing"],
   ])("refuses %j: %s", (text) => {
     expect(readDay(text)).toBeNull();
+  });
+});
+
+describe("startOfDayIn", () => {
+  it.each([
+    ["2026-09-01", "Europe/Berlin", "2026-08-31T22:00:00.000Z"],
+    ["2026-01-15", "Europe/Berlin", "2026-01-14T23:00:00.000Z"],
+    ["2026-09-01", "America/New_York", "2026-09-01T04:00:00.000Z"],
+    ["2026-09-01", "Asia/Kolkata", "2026-08-31T18:30:00.000Z"],
+    ["2026-09-01", "UTC", "2026-09-01T00:00:00.000Z"],
+    // The clocks go forward at 02:00, after midnight.
+    ["2026-03-29", "Europe/Berlin", "2026-03-28T23:00:00.000Z"],
+  ])("puts %s in %s at %s", (day, timeZone, start) => {
+    expect(startOfDayIn(day, timeZone)).toEqual(new Date(start));
+  });
+
+  it("starts a day whose midnight the clocks skip at the first time they show", () => {
+    // Santiago goes from 23:59 on 5 September straight to 01:00 on the 6th.
+    expect(startOfDayIn("2026-09-06", "America/Santiago")).toEqual(
+      new Date("2026-09-06T04:00:00.000Z"),
+    );
+  });
+
+  it.each(["2026-02-30", "01.09.2026", ""])("refuses %j, which is not a real day", (day) => {
+    expect(startOfDayIn(day, "Europe/Berlin")).toBeNull();
   });
 });

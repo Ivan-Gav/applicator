@@ -109,7 +109,9 @@ export default defineConfig([
     rules: {
       "no-restricted-imports": [
         "error",
-        { patterns: [supabaseOnlyInAdapters, storageTypesOnlyInAdapters, serviceRoleOnlyInE2e] },
+        {
+          patterns: [supabaseOnlyInAdapters, storageTypesOnlyInAdapters, serviceRoleOnlyInE2e],
+        },
       ],
     },
   },
