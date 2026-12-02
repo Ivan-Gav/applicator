@@ -5,6 +5,17 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * The three ranges of design/responsive.md: narrow below 640px (`max-medium:`),
+ * medium from 640px (`medium:`), wide from 1024px (`wide:`). The same widths
+ * are in src/ui/breakpoints.ts for script. Tailwind's own sm/md/lg stay for
+ * the generated primitives in ui/kit.
+ */
+@theme {
+  --breakpoint-medium: 40rem;
+  --breakpoint-wide: 64rem;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

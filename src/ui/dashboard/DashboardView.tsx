@@ -15,9 +15,11 @@ import { SortDirection } from "@/lib/sort-direction";
 import { cn } from "@/lib/utils";
 import { FILTER_CHIP_CLASS, FILTER_CHIP_OFF_CLASS, FILTER_CHIP_ON_CLASS } from "@/ui/filter-chip";
 import { useIsHydrated } from "@/ui/hooks/use-is-hydrated";
+import { useIsNarrow } from "@/ui/hooks/use-is-narrow";
 import { messages } from "@/ui/messages";
 import { BreakdownCard } from "./BreakdownCard";
 import { formatDayTitle } from "./calendar-labels";
+import { NARROW_MAX_CHART_POINTS } from "./chart-scale";
 import { FirstResponseCard } from "./FirstResponseCard";
 import { OverTimeCard } from "./OverTimeCard";
 import palette from "./palette.module.css";
@@ -31,7 +33,10 @@ const ranges = [DashboardRange.All, DashboardRange.Last30Days, DashboardRange.La
 // Cards in one row share a basis, so they are equal and fill the row; a card alone takes it all.
 const ROW_CLASS = "flex flex-wrap items-stretch gap-5 [&>*]:min-w-0";
 const DATE_INPUT_CLASS =
-  "h-7.5 rounded-[3px] border border-input bg-card px-2 font-mono text-[13px] text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+  "h-7.5 min-w-0 rounded-[3px] border border-input bg-card px-2 font-mono text-[13px] text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-wide:h-11 max-medium:w-full max-medium:px-1.5";
+// Narrow: the label above its field, the two fields in equal columns.
+const DATE_LABEL_CLASS =
+  "inline-flex items-center gap-1.5 text-[13px] text-muted-foreground max-medium:flex-col max-medium:items-stretch";
 
 function reverseDirection(direction: SortDirection): SortDirection {
   return direction === SortDirection.Ascending ? SortDirection.Descending : SortDirection.Ascending;
@@ -62,10 +67,12 @@ export function DashboardView({
   timeZone,
 }: DashboardViewProps) {
   const isHydrated = useIsHydrated();
+  const isNarrow = useIsNarrow();
   const [waitingDirection, setWaitingDirection] = useState<SortDirection>(SortDirection.Ascending);
   const view = useMemo(
-    () => buildDashboard(applications, query, now, timeZone),
-    [applications, query, now, timeZone],
+    () =>
+      buildDashboard(applications, query, now, timeZone, isNarrow ? NARROW_MAX_CHART_POINTS : null),
+    [applications, query, now, timeZone, isNarrow],
   );
   const waiting = useMemo(
     () => findWaitingNow(applications, now, waitingDirection),
@@ -77,7 +84,7 @@ export function DashboardView({
     shouldShowShares,
     firstResponse,
     overTime,
-    stepsOffered,
+    stepRefusals,
     bySource,
     byCountry,
     byCity,
@@ -106,8 +113,10 @@ export function DashboardView({
         <FirstResponseCard firstResponse={firstResponse} span={span} />
       </div>
       <OverTimeCard
+        span={span}
         overTime={overTime}
-        stepsOffered={stepsOffered}
+        stepRefusals={stepRefusals}
+        isNarrow={isNarrow}
         lines={query.lines}
         onStepChange={(step) => handleQueryChange({ step })}
         onLinesChange={(lines) => handleQueryChange({ lines })}
@@ -169,45 +178,57 @@ function PeriodBar({ query, period, today, onChange }: PeriodBarProps) {
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div role="group" aria-label={t.period.label} className="flex flex-wrap items-center gap-2">
-        {ranges.map((range) => {
-          const isOn = currentRange === range;
-          return (
-            <button
-              key={range}
-              type="button"
-              aria-pressed={isOn}
-              onClick={() => onChange({ range, from: null, to: null })}
-              className={cn(FILTER_CHIP_CLASS, isOn ? FILTER_CHIP_ON_CLASS : FILTER_CHIP_OFF_CLASS)}
-            >
-              {t.period.ranges[range]}
-            </button>
-          );
-        })}
-        <span aria-hidden className="mx-1 h-5 w-px bg-border" />
-        <label className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground">
-          {t.period.from}
-          <input
-            type="date"
-            value={period.from}
-            max={today}
-            onChange={(event) => handleDayChange("from", event)}
-            className={DATE_INPUT_CLASS}
-          />
-        </label>
-        <label className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground">
-          {t.period.to}
-          <input
-            type="date"
-            value={period.to}
-            max={today}
-            onChange={(event) => handleDayChange("to", event)}
-            className={DATE_INPUT_CLASS}
-          />
-        </label>
+    <div className="flex flex-wrap items-center gap-2 max-medium:flex-col max-medium:items-stretch max-medium:gap-3">
+      {/* Narrow: the ranges, then the two days on the row below. */}
+      <div
+        role="group"
+        aria-label={t.period.label}
+        className="flex flex-wrap items-center gap-2 max-medium:flex-col max-medium:items-stretch max-medium:gap-3"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          {ranges.map((range) => {
+            const isOn = currentRange === range;
+            return (
+              <button
+                key={range}
+                type="button"
+                aria-pressed={isOn}
+                onClick={() => onChange({ range, from: null, to: null })}
+                className={cn(
+                  FILTER_CHIP_CLASS,
+                  isOn ? FILTER_CHIP_ON_CLASS : FILTER_CHIP_OFF_CLASS,
+                )}
+              >
+                {t.period.ranges[range]}
+              </button>
+            );
+          })}
+        </div>
+        <span aria-hidden className="mx-1 h-5 w-px bg-border max-medium:hidden" />
+        <div className="flex items-center gap-2 max-medium:grid max-medium:grid-cols-2 max-medium:gap-3">
+          <label className={DATE_LABEL_CLASS}>
+            {t.period.from}
+            <input
+              type="date"
+              value={period.from}
+              max={today}
+              onChange={(event) => handleDayChange("from", event)}
+              className={DATE_INPUT_CLASS}
+            />
+          </label>
+          <label className={DATE_LABEL_CLASS}>
+            {t.period.to}
+            <input
+              type="date"
+              value={period.to}
+              max={today}
+              onChange={(event) => handleDayChange("to", event)}
+              className={DATE_INPUT_CLASS}
+            />
+          </label>
+        </div>
       </div>
-      <label className="ml-auto inline-flex cursor-pointer items-center gap-1.75 text-[13px]">
+      <label className="ml-auto inline-flex cursor-pointer items-center gap-1.75 text-[13px] max-wide:min-h-11 max-medium:ml-0">
         <input
           type="checkbox"
           checked={shouldIncludeArchived}

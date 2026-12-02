@@ -32,7 +32,7 @@ const revised = buildVersion({
 });
 
 const controls: DocumentListControls = {
-  search: { action: "/documents", name: "q", value: "", hiddenFields: [] },
+  search: { action: "/documents", name: "q", value: "", hiddenFields: [], shownParam: "shown" },
   types: [{ type: "cv", count: 2, isOn: true, href: "/documents" }],
   languages: [{ language: "de", count: 1, isOn: false, href: "/documents?type=cv&lang=de" }],
   clearHref: "/documents",
@@ -70,6 +70,7 @@ function renderList(
       documents={documents}
       controls={overrides.controls ?? null}
       sorting={sorting}
+      sortOptions={[]}
       isFilteredToNothing={overrides.isFilteredToNothing ?? false}
       showMoreHref={overrides.showMoreHref ?? null}
       fileHref={(versionId) => `/files/${versionId}`}
@@ -77,18 +78,28 @@ function renderList(
       uses={overrides.uses ?? []}
       applicationHref={(applicationId) => `/applications/${applicationId}`}
       timeZone={TIME_ZONE}
+      now={new Date("2026-10-15T09:00:00Z")}
       actions={actions}
     />,
   );
   return { actions, user: userEvent.setup() };
 }
 
+// The table shows on wide and the cards below it; jsdom applies no CSS, so both are there.
+function inTable() {
+  return within(screen.getByRole("table", { name: t.title }));
+}
+
+function getCards() {
+  return within(screen.getByRole("list", { name: t.title })).getAllByRole("listitem");
+}
+
 function getRow(title: string) {
-  return screen.getByRole("row", { name: new RegExp(`^${t.open(title, null).split(" (")[0]}`) });
+  return inTable().getByRole("row", { name: new RegExp(`^${t.open(title, null).split(" (")[0]}`) });
 }
 
 function getIconButton(action: string, title: string) {
-  return screen.getByRole("button", { name: t.actions.label(action, title) });
+  return inTable().getByRole("button", { name: t.actions.label(action, title) });
 }
 
 describe("DocumentList", () => {
@@ -100,6 +111,7 @@ describe("DocumentList", () => {
     expect(screen.getByRole("button", { name: t.upload })).toBeInTheDocument();
     expect(screen.queryByRole("search")).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("list")).toBeNull();
   });
 
   it("says when the search and filters let nothing through", () => {
@@ -165,39 +177,100 @@ describe("DocumentList", () => {
     expect(diploma.getByText("1 Oct 2026")).toBeInTheDocument();
   });
 
+  it("shows each document as a card: title and type, file, version, summary and day, four actions", () => {
+    renderList([
+      buildDocument({ title: "Main", type: "cv", language: "de", versions: [revised, original] }),
+    ]);
+
+    const [card] = getCards();
+    if (!card) {
+      throw new Error("expected a card");
+    }
+    const cv = within(card);
+    expect(cv.getByRole("link", { name: t.open("Main", "backend-heavy") })).toHaveAttribute(
+      "href",
+      "/files/v2?open",
+    );
+    expect(cv.getByText(t.type.cv)).toBeInTheDocument();
+    expect(cv.getByText("cv-2026.docx")).toBeInTheDocument();
+    expect(cv.getByRole("combobox", { name: t.versions.select("Main") })).toHaveDisplayValue(
+      "backend-heavy",
+    );
+    // The year only when it is not the current one.
+    expect(card).toHaveTextContent(`${t.fileSummary("DOCX", "1.2 MB")}${t.summarySeparator}1 Oct`);
+    expect(cv.getByText("1 Oct")).toHaveAttribute("datetime", "2026-10-01");
+    expect(card).not.toHaveTextContent(t.language.de);
+    expect(
+      cv
+        .getAllByRole("button")
+        .concat(cv.getAllByRole("link").slice(1))
+        .map((control) => control.getAttribute("aria-label")),
+    ).toEqual(
+      expect.arrayContaining(
+        [t.actions.addVersion, t.actions.download, t.actions.rename, t.actions.delete].map(
+          (action) => t.actions.label(action, "Main"),
+        ),
+      ),
+    );
+  });
+
+  it("shares the picked version between the card and the row", async () => {
+    const { user } = renderList([buildDocument({ title: "Main", versions: [revised, original] })]);
+    const [card] = getCards();
+    if (!card) {
+      throw new Error("expected a card");
+    }
+
+    await user.selectOptions(
+      within(card).getByRole("combobox", { name: t.versions.select("Main") }),
+      t.versions.original,
+    );
+
+    expect(
+      inTable().getByRole("link", { name: t.open("Main", t.versions.original) }),
+    ).toHaveAttribute("href", "/files/v1?open");
+  });
+
+  it("leaves out the version select on a card when there are no versions to tell apart", () => {
+    renderList([buildDocument({ title: "CV" })]);
+
+    const [card] = getCards();
+    expect(card && within(card).queryByRole("combobox")).toBeNull();
+  });
+
   it("opens a single file in a new tab from the whole row, with no version select", () => {
     renderList([buildDocument({ title: "CV" })]);
 
-    const open = screen.getByRole("link", { name: t.open("CV", null) });
+    const open = inTable().getByRole("link", { name: t.open("CV", null) });
     expect(open).toHaveAttribute("href", "/files/00000000-0000-4000-8000-0000000000e1?open");
     expect(open).toHaveAttribute("target", "_blank");
     expect(open).toHaveAttribute("rel", "noopener");
-    expect(screen.queryByRole("combobox", { name: t.versions.select("CV") })).toBeNull();
+    expect(inTable().queryByRole("combobox", { name: t.versions.select("CV") })).toBeNull();
     expect(
-      screen.getByRole("link", { name: t.actions.label(t.actions.download, "CV") }),
+      inTable().getByRole("link", { name: t.actions.label(t.actions.download, "CV") }),
     ).toHaveAttribute("href", "/files/00000000-0000-4000-8000-0000000000e1");
   });
 
   it("offers a select for a single labelled file", () => {
     renderList([buildDocument({ title: "CV", versions: [buildVersion({ label: "short" })] })]);
 
-    expect(screen.getByRole("combobox", { name: t.versions.select("CV") })).toHaveDisplayValue(
+    expect(inTable().getByRole("combobox", { name: t.versions.select("CV") })).toHaveDisplayValue(
       "short",
     );
-    expect(screen.getByRole("link", { name: t.open("CV", "short") })).toBeInTheDocument();
+    expect(inTable().getByRole("link", { name: t.open("CV", "short") })).toBeInTheDocument();
   });
 
   it("lists versions newest first, the unlabelled first file as the original, and follows the pick", async () => {
     const { user } = renderList([buildDocument({ title: "CV", versions: [revised, original] })]);
 
-    const select = screen.getByRole("combobox", { name: t.versions.select("CV") });
+    const select = inTable().getByRole("combobox", { name: t.versions.select("CV") });
     expect(
       within(select)
         .getAllByRole("option")
         .map((option) => option.textContent),
     ).toEqual(["backend-heavy", t.versions.original]);
     expect(select).toHaveDisplayValue("backend-heavy");
-    expect(screen.getByRole("link", { name: t.open("CV", "backend-heavy") })).toHaveAttribute(
+    expect(inTable().getByRole("link", { name: t.open("CV", "backend-heavy") })).toHaveAttribute(
       "href",
       "/files/v2?open",
     );
@@ -205,10 +278,9 @@ describe("DocumentList", () => {
     await user.selectOptions(select, t.versions.original);
 
     const cv = within(getRow("CV"));
-    expect(screen.getByRole("link", { name: t.open("CV", t.versions.original) })).toHaveAttribute(
-      "href",
-      "/files/v1?open",
-    );
+    expect(
+      inTable().getByRole("link", { name: t.open("CV", t.versions.original) }),
+    ).toHaveAttribute("href", "/files/v1?open");
     expect(cv.getByText("cv-2025.pdf")).toBeInTheDocument();
     expect(cv.getByText("1 Sept 2026")).toBeInTheDocument();
     expect(
@@ -225,7 +297,7 @@ describe("DocumentList", () => {
     ]);
 
     expect(
-      within(screen.getByRole("combobox", { name: t.versions.select("CV") }))
+      within(inTable().getByRole("combobox", { name: t.versions.select("CV") }))
         .getAllByRole("option")
         .map((option) => option.textContent),
     ).toEqual([t.versions.numbered(2), t.versions.original]);

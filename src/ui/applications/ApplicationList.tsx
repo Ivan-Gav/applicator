@@ -4,6 +4,7 @@ import type { Application } from "@/domain/application/model";
 import { cn } from "@/lib/utils";
 import { Button } from "@/ui/kit/button";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/ui/kit/table";
+import { startsOverProps } from "@/ui/asked-href";
 import { ListSearch, type ListSearchQuery } from "@/ui/ListSearch";
 import { messages } from "@/ui/messages";
 import {
@@ -13,6 +14,8 @@ import {
   SEGMENTED_TRACK_CLASS,
 } from "@/ui/segmented";
 import { SortableHead, type SortLink } from "@/ui/SortableHead";
+import { type SortOption, SortSelect } from "@/ui/SortSelect";
+import { ApplicationCard } from "./ApplicationCard";
 import { ApplicationFilters, type ApplicationFiltersProps } from "./ApplicationFilters";
 import { ApplicationRow, type ApplicationRowActions } from "./ApplicationRow";
 
@@ -52,7 +55,10 @@ export type ApplicationListProps = {
   /** Where "Show more" leads; null once every matching row is shown. */
   showMoreHref: string | null;
   controls: ApplicationListControls | null;
+  /** The column headers' links, from medium up. */
   sorting: Record<ApplicationSort, SortLink>;
+  /** The sort select's options, on narrow in place of the headers. */
+  sortOptions: readonly SortOption<ApplicationSort>[];
   addHref: string;
   activeHref: string;
   archivedHref: string;
@@ -71,6 +77,7 @@ export function ApplicationList({
   showMoreHref,
   controls,
   sorting,
+  sortOptions,
   addHref,
   activeHref,
   archivedHref,
@@ -85,17 +92,28 @@ export function ApplicationList({
     { href: archivedHref, label: t.views.archived, isCurrent: isArchived },
   ];
 
+  const label = isArchived ? t.views.archived : t.title;
+  const buildRowProps = (application: Application) => ({
+    application,
+    href: applicationHref(application.id),
+    timeZone,
+    now,
+    actions,
+  });
+
   return (
-    <div className="flex flex-col gap-4.5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <nav aria-label={t.views.label} className={SEGMENTED_TRACK_CLASS}>
+    <div className="flex flex-col gap-4 medium:gap-4.5">
+      <div className="flex items-center justify-between gap-2.5 medium:flex-wrap medium:gap-4">
+        <nav aria-label={t.views.label} className={cn(SEGMENTED_TRACK_CLASS, "max-medium:flex-1")}>
           {viewLinks.map(({ href, label, isCurrent }) => (
             <Link
               key={href}
               href={href}
+              {...startsOverProps}
               aria-current={isCurrent ? "page" : undefined}
               className={cn(
                 SEGMENTED_ITEM_CLASS,
+                "max-medium:flex-1 max-wide:inline-flex max-wide:h-9 max-wide:items-center max-wide:justify-center",
                 isCurrent ? SEGMENTED_ITEM_ON_CLASS : SEGMENTED_ITEM_OFF_CLASS,
               )}
             >
@@ -103,12 +121,20 @@ export function ApplicationList({
             </Link>
           ))}
         </nav>
-        <Button asChild size="lg" className="rounded-[3px] px-3.5 font-semibold">
-          <Link href={addHref}>{t.add}</Link>
+        <Button
+          asChild
+          size="lg"
+          className="rounded-[3px] px-3.5 font-semibold max-wide:h-11 max-medium:px-4"
+        >
+          {/* "Add" on narrow; the name stays whole at every width. */}
+          <Link href={addHref} aria-label={t.add}>
+            <span className="medium:hidden">{t.addShort}</span>
+            <span className="max-medium:hidden">{t.add}</span>
+          </Link>
         </Button>
       </div>
 
-      {controls !== null && <ListToolbar {...controls} />}
+      {controls !== null && <ListToolbar {...controls} sortOptions={sortOptions} />}
 
       {applications.length === 0 ? (
         <section aria-labelledby="applications-empty-title" className="flex flex-col gap-3">
@@ -119,55 +145,55 @@ export function ApplicationList({
         </section>
       ) : (
         <div className="overflow-hidden rounded-lg border bg-card">
-          <Table
-            aria-label={isArchived ? t.views.archived : t.title}
-            className="[&_td]:px-3.5 [&_td]:py-2.25 [&_th]:px-1.5"
-          >
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <SortableHead
-                  label={t.columns.appliedAt}
-                  link={sorting[ApplicationSort.AppliedAt]}
-                  className="w-32"
-                />
-                <SortableHead label={t.columns.company} link={sorting[ApplicationSort.Company]} />
-                <SortableHead
-                  label={t.columns.city}
-                  link={sorting[ApplicationSort.City]}
-                  className="w-42.5"
-                />
-                <SortableHead
-                  label={t.columns.status}
-                  link={sorting[ApplicationSort.Status]}
-                  className="w-35"
-                />
-                <SortableHead
-                  label={t.columns.waiting}
-                  link={sorting[ApplicationSort.Waiting]}
-                  className="w-25 text-right"
-                />
-                <TableHead scope="col" className="w-22">
-                  <span className="sr-only">{t.columns.actions}</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {applications.map((application) => (
-                <ApplicationRow
-                  key={application.id}
-                  application={application}
-                  href={applicationHref(application.id)}
-                  timeZone={timeZone}
-                  now={now}
-                  actions={actions}
-                />
-              ))}
-            </TableBody>
-          </Table>
+          <ul aria-label={label} className="divide-y medium:hidden">
+            {applications.map((application) => (
+              <ApplicationCard key={application.id} {...buildRowProps(application)} />
+            ))}
+          </ul>
+          <div className="max-medium:hidden">
+            <Table
+              aria-label={label}
+              className="[&_td]:px-3.5 [&_td]:py-2.25 [&_th]:px-1.5 max-wide:[&_td]:px-2 max-wide:[&_th]:px-0"
+            >
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <SortableHead
+                    label={t.columns.appliedAt}
+                    link={sorting[ApplicationSort.AppliedAt]}
+                    className="w-32"
+                  />
+                  <SortableHead label={t.columns.company} link={sorting[ApplicationSort.Company]} />
+                  <SortableHead
+                    label={t.columns.city}
+                    link={sorting[ApplicationSort.City]}
+                    className="w-42.5 max-wide:hidden"
+                  />
+                  <SortableHead
+                    label={t.columns.status}
+                    link={sorting[ApplicationSort.Status]}
+                    className="w-35"
+                  />
+                  <SortableHead
+                    label={t.columns.waiting}
+                    link={sorting[ApplicationSort.Waiting]}
+                    className="w-25 text-right"
+                  />
+                  <TableHead scope="col" className="w-22">
+                    <span className="sr-only">{t.columns.actions}</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {applications.map((application) => (
+                  <ApplicationRow key={application.id} {...buildRowProps(application)} />
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         </div>
       )}
       {showMoreHref !== null && (
-        <Button asChild variant="outline" className="self-center">
+        <Button asChild variant="outline" className="self-center max-wide:h-11">
           {/* Stays where it is: the new rows appear below the ones already read. */}
           <Link href={showMoreHref} scroll={false}>
             {t.showMore}
@@ -178,18 +204,40 @@ export function ApplicationList({
   );
 }
 
-type ListToolbarProps = ApplicationListControls;
+type ListToolbarProps = ApplicationListControls & {
+  sortOptions: readonly SortOption<ApplicationSort>[];
+};
 
-function ListToolbar({ search, filters, total, matching, isFiltered }: ListToolbarProps) {
+// Narrow: search, then the count and the sort select on one row, then the chips.
+function ListToolbar({
+  search,
+  filters,
+  total,
+  matching,
+  isFiltered,
+  sortOptions,
+}: ListToolbarProps) {
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="w-full max-w-115">
+    <div className="flex flex-col gap-4 medium:gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-4">
+        <div className="w-full medium:max-w-115">
           <ListSearch {...search} label={t.search.label} placeholder={t.search.placeholder} />
         </div>
-        <p className="text-[13px] text-muted-foreground" aria-live="polite">
-          {isFiltered ? t.countFiltered(matching, total) : t.count(total)}
-        </p>
+        {/* Where both do not fit, the count wraps whole under the sort select. */}
+        <div className="flex min-w-0 flex-1 flex-wrap-reverse items-center justify-between gap-x-2.5 gap-y-2">
+          <p className="text-[13px] whitespace-nowrap text-muted-foreground" aria-live="polite">
+            {isFiltered ? t.countFiltered(matching, total) : t.count(total)}
+          </p>
+          <div className="flex min-w-0 flex-[0_1_220px] medium:hidden">
+            <SortSelect
+              label={t.sort.label}
+              options={sortOptions.map((option) => ({
+                ...option,
+                label: t.sort.option[option.sort][option.direction],
+              }))}
+            />
+          </div>
+        </div>
       </div>
       <ApplicationFilters {...filters} />
     </div>

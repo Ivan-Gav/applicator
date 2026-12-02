@@ -1,3 +1,5 @@
+@reference "../../app/globals.css";
+
 /* Status colours come from the --status-* tokens in globals.css. */
 
 .tag {
@@ -120,4 +122,21 @@ button.tag:focus-visible {
 /* After the status rules: darker than the tag's fill, which would vanish against a chip. */
 .swatch[data-status="rejected"] {
   --tag-bg: var(--status-rejected-swatch);
+}
+
+/* Touch height below wide; on narrow the page's tag also takes a fixed width. */
+.tag {
+  @variant max-wide {
+    min-height: 36px;
+  }
+}
+
+.page {
+  @variant max-wide {
+    min-height: 44px;
+  }
+
+  @variant max-medium {
+    width: 140px;
+  }
 }

@@ -11,8 +11,9 @@ import {
 } from "@/domain/application/model";
 import { ChartSeries, ChartStep, DashboardRange } from "@/domain/application/dashboard";
 import { JsonReadFailure } from "@/domain/application/json";
-import type { SortDirection } from "@/domain/application/list";
+import { ApplicationSort, SortDirection } from "@/domain/application/list";
 import type { DocumentFormat } from "@/domain/document/format";
+import { DocumentSort } from "@/domain/document/list";
 import {
   type DocumentLanguage,
   type DocumentType,
@@ -77,6 +78,8 @@ export const messages = {
       mode: "Demo mode",
       summary: "Read-only, with invented data. Nothing you change is saved.",
       leave: "Leave demo",
+      // The visible label on narrow; the accessible name stays `leave`.
+      leaveShort: "Leave",
     },
     title: "Read-only demo",
     description:
@@ -91,7 +94,15 @@ export const messages = {
     documents: "Documents",
     dashboard: "Dashboard",
     signOut: "Sign out",
+    // Where the email is not shown beside the button.
+    signOutAs: (email: string) => `Sign out (${email})`,
+    signedInAs: (email: string) => `Signed in as ${email}`,
     darkTheme: "Dark theme",
+    menu: {
+      open: "Menu",
+      close: "Close menu",
+      drawer: "Menu",
+    },
   },
 
   footer: {
@@ -124,6 +135,8 @@ export const messages = {
   applications: {
     title: "Applications",
     add: "Add application",
+    // The Add button's visible label on narrow; its accessible name stays `add`.
+    addShort: "Add",
     back: "Back to applications",
     empty: {
       title: "No applications yet",
@@ -159,6 +172,35 @@ export const messages = {
       description: "Try another word, or clear the filters.",
     },
     showMore: "Show more",
+    // The narrow list's sort select, in place of the column headers.
+    sort: {
+      label: "Sort",
+      option: {
+        [ApplicationSort.AppliedAt]: {
+          [SortDirection.Descending]: "Applied, newest first",
+          [SortDirection.Ascending]: "Applied, oldest first",
+        },
+        [ApplicationSort.Company]: {
+          [SortDirection.Ascending]: "Company, A–Z",
+          [SortDirection.Descending]: "Company, Z–A",
+        },
+        [ApplicationSort.City]: {
+          [SortDirection.Ascending]: "City, A–Z",
+          [SortDirection.Descending]: "City, Z–A",
+        },
+        [ApplicationSort.Status]: {
+          [SortDirection.Ascending]: "Status",
+          [SortDirection.Descending]: "Status, reversed",
+        },
+        [ApplicationSort.Waiting]: {
+          [SortDirection.Descending]: "Waiting, longest first",
+          [SortDirection.Ascending]: "Waiting, shortest first",
+        },
+      } satisfies Record<ApplicationSort, Record<SortDirection, string>>,
+    },
+    // A card's second line, and the second line of a row where the City column is not shown.
+    positionAndCity: (positionTitle: string, city: string | null) =>
+      city === null ? positionTitle : `${positionTitle} · ${city}`,
     search: {
       label: "Search applications",
       placeholder: "Search company, position or city",
@@ -510,6 +552,30 @@ export const messages = {
       uploaded: "Uploaded",
       actions: "Actions",
     },
+    // Between the file summary and the day uploaded on a card: "PDF, 240.5 kB · 2 Oct".
+    summarySeparator: " · ",
+    // The narrow list's sort select, in place of the column headers.
+    sort: {
+      label: "Sort",
+      option: {
+        [DocumentSort.Uploaded]: {
+          [SortDirection.Descending]: "Uploaded, newest first",
+          [SortDirection.Ascending]: "Uploaded, oldest first",
+        },
+        [DocumentSort.Title]: {
+          [SortDirection.Ascending]: "Title, A–Z",
+          [SortDirection.Descending]: "Title, Z–A",
+        },
+        [DocumentSort.Type]: {
+          [SortDirection.Ascending]: "Type",
+          [SortDirection.Descending]: "Type, reversed",
+        },
+        [DocumentSort.Language]: {
+          [SortDirection.Ascending]: "Language",
+          [SortDirection.Descending]: "Language, reversed",
+        },
+      } satisfies Record<DocumentSort, Record<SortDirection, string>>,
+    },
     // How many the list holds, and how many the search and filters let through.
     count: (total: number) => (total === 1 ? "1 document" : `${total} documents`),
     countFiltered: (matching: number, total: number) => `${matching} of ${total} shown`,
@@ -669,6 +735,7 @@ export const messages = {
         [ChartStep.Month]: "Month",
       },
       // Why a step is not offered: the whole period is one of its buckets.
+      tooManyPoints: "Too many points for a narrow screen",
       stepTooLong: {
         [ChartStep.Day]: "The period fits in one day: pick a shorter step",
         [ChartStep.Week]: "The period fits in one week: pick a shorter step",

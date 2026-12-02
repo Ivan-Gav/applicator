@@ -1,12 +1,13 @@
 import Link from "next/link";
 import type { DashboardApplication, Waiting } from "@/domain/application/dashboard";
-import { LONG_WAIT_DAYS, waitsLong } from "@/domain/application/list";
+import { LONG_WAIT_DAYS } from "@/domain/application/list";
 import { countDaysWithoutResponse } from "@/domain/application/rules";
 import { formatShortDay, toIsoDay } from "@/lib/date";
 import type { SortDirection } from "@/lib/sort-direction";
 import { cn } from "@/lib/utils";
 import { StatusSwatch } from "@/ui/applications/StatusSwatch";
 import { WaitingDays } from "@/ui/applications/WaitingDays";
+import { getWaitingEmphasisClass } from "@/ui/applications/waiting-emphasis";
 import { messages } from "@/ui/messages";
 import { DashboardCard, HINT_CLASS } from "./DashboardCard";
 import { Figure } from "./Figure";
@@ -47,7 +48,7 @@ export function WaitingCard({
           type="button"
           onClick={onReverse}
           aria-label={t.sortLabel[direction]}
-          className="inline-flex h-6.5 items-center gap-1.5 rounded-xs px-1 text-[13px] font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="inline-flex h-6.5 items-center gap-1.5 rounded-xs px-1 text-[13px] font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-wide:h-11"
         >
           {t.sortButton}
           <span aria-hidden className="text-[10px]">
@@ -78,7 +79,7 @@ export function WaitingCard({
       {open.length > SHOWN_ROW_COUNT && (
         <Link
           href={allHref}
-          className="mt-auto self-start text-[13px] font-semibold underline underline-offset-3"
+          className="mt-auto inline-flex items-center self-start text-[13px] font-semibold underline underline-offset-3 max-wide:min-h-11"
         >
           {t.all(open.length)}
         </Link>
@@ -102,7 +103,7 @@ function WaitingRow({ application, href, now, timeZone }: WaitingRowProps) {
       <Link
         href={href}
         aria-label={t.rowLabel(application)}
-        className="-mx-2 grid min-h-8.5 grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-x-3 rounded-[3px] px-2 py-1 outline-none hover:bg-accent hover:no-underline focus-visible:ring-2 focus-visible:ring-ring"
+        className="-mx-2 grid min-h-8.5 grid-cols-[52px_minmax(0,1fr)_auto] max-wide:min-h-11 items-center gap-x-3 rounded-[3px] px-2 py-1 outline-none hover:bg-accent hover:no-underline focus-visible:ring-2 focus-visible:ring-ring"
       >
         {appliedAt === null ? (
           <span className="text-xs text-muted-foreground">
@@ -123,7 +124,7 @@ function WaitingRow({ application, href, now, timeZone }: WaitingRowProps) {
         <span
           className={cn(
             "text-right font-mono text-[13px] whitespace-nowrap",
-            waitsLong(application, now) ? "font-semibold text-foreground" : "text-muted-foreground",
+            getWaitingEmphasisClass(application, now),
           )}
         >
           <WaitingDays days={countDaysWithoutResponse(application, now)} />

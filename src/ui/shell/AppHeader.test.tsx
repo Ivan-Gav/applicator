@@ -37,10 +37,9 @@ describe("AppHeader", () => {
   it("offers sign-out and the theme by name, though both show only an icon", () => {
     const header = showHeader();
 
-    expect(within(header).getByRole("button", { name: messages.nav.signOut })).toHaveAttribute(
-      "type",
-      "submit",
-    );
+    expect(
+      within(header).getByRole("button", { name: messages.nav.signOutAs("jane@example.com") }),
+    ).toHaveAttribute("type", "submit");
     expect(within(header).getByRole("switch", { name: messages.nav.darkTheme })).toBeVisible();
   });
 
@@ -50,9 +49,7 @@ describe("AppHeader", () => {
     expect(header).toHaveTextContent(messages.app.name);
     expect(within(header).queryByRole("link")).not.toBeInTheDocument();
     expect(within(header).queryByRole("navigation")).not.toBeInTheDocument();
-    expect(
-      within(header).queryByRole("button", { name: messages.nav.signOut }),
-    ).not.toBeInTheDocument();
+    expect(within(header).queryByRole("button", { name: /sign out/i })).not.toBeInTheDocument();
     expect(header).not.toHaveTextContent("jane@example.com");
     expect(within(header).getByRole("switch", { name: messages.nav.darkTheme })).toBeVisible();
   });

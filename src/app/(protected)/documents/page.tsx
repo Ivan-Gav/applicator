@@ -15,7 +15,11 @@ import { buildDocumentListView } from "@/domain/document/list";
 import { DocumentList } from "@/ui/documents/DocumentList";
 import { messages } from "@/ui/messages";
 import { ColumnWidth, PageColumn } from "@/ui/shell/PageColumn";
-import { buildDocumentListControls, buildDocumentSortLinks } from "./_utils/list-controls";
+import {
+  buildDocumentListControls,
+  buildDocumentSortLinks,
+  buildDocumentSortOptions,
+} from "./_utils/list-controls";
 import { addDocumentVersion, deleteDocument, renameDocument, uploadDocument } from "./actions";
 
 export const metadata: Metadata = {
@@ -54,6 +58,7 @@ export default async function DocumentsPage({ searchParams }: PageProps<"/docume
         documents={list.shown}
         controls={buildDocumentListControls(query, list)}
         sorting={buildDocumentSortLinks(query)}
+        sortOptions={buildDocumentSortOptions(query)}
         isFilteredToNothing={list.total > 0 && list.matching === 0}
         showMoreHref={
           list.shown.length < list.matching
@@ -65,6 +70,7 @@ export default async function DocumentsPage({ searchParams }: PageProps<"/docume
         uses={uses}
         applicationHref={buildApplicationPath}
         timeZone={timeZone}
+        now={new Date()}
         actions={actions}
       />
     </PageColumn>

@@ -13,16 +13,18 @@ export type HeroActionsProps = {
 };
 
 const t = messages.home;
-const HERO_BUTTON_CLASS = "h-12 gap-2.5 rounded-[3px] px-5.5 text-[15px] font-semibold";
+// Narrow: stacked, the full width.
+const HERO_BUTTON_CLASS =
+  "h-12 gap-2.5 rounded-[3px] px-5.5 text-[15px] font-semibold max-medium:w-full";
 
 export function HeroActions({ enterDemo, repositoryHref }: HeroActionsProps) {
   // The server action itself, so the form also works before hydration.
   const [failure, openDemo, isOpening] = useActionState<DemoEntryFailure | null>(enterDemo, null);
 
   return (
-    <div className="flex flex-col items-center gap-3">
-      <div className="flex flex-wrap justify-center gap-3">
-        <form action={openDemo}>
+    <div className="flex flex-col items-center gap-3 max-medium:w-full">
+      <div className="flex flex-wrap justify-center gap-3 max-medium:w-full max-medium:flex-col">
+        <form action={openDemo} className="max-medium:w-full">
           <Button type="submit" disabled={isOpening} className={HERO_BUTTON_CLASS}>
             {isOpening ? t.openingDemo : t.openDemo}
           </Button>

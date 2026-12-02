@@ -72,17 +72,21 @@ export const sampleSearch = {
   matching: 19,
   total: 98,
   shownRows: 4,
+  // The narrow picture is shorter.
+  shownRowsNarrow: 3,
 } as const;
 
 export const sampleChips: readonly {
   status: ApplicationStatus | null;
   count: number;
   isOn: boolean;
+  /** Whether the narrow picture, which has room for two, shows it. */
+  isShownNarrow: boolean;
 }[] = [
-  { status: "interview", count: 5, isOn: true },
-  { status: "applied", count: 35, isOn: false },
+  { status: "interview", count: 5, isOn: true, isShownNarrow: true },
+  { status: "applied", count: 35, isOn: false, isShownNarrow: false },
   // The "waiting long" chip.
-  { status: null, count: 17, isOn: false },
+  { status: null, count: 17, isOn: false, isShownNarrow: true },
 ];
 
 export type SampleApplication = {

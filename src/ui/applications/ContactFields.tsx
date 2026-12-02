@@ -51,9 +51,9 @@ export function ContactFields({
 
   return (
     <FormPanel title={t.title} summary={summary} isOpen={isOpen} onOpenChange={onOpenChange}>
-      <div className="mt-3 grid gap-3.5 sm:grid-cols-2">
+      <div className="mt-3 grid gap-3.5 medium:grid-cols-2">
         <FieldError
-          className="sm:col-span-2"
+          className="medium:col-span-2"
           errors={
             pastedContact.length > 0
               ? [{ message: pasteText.blockRejected }, ...pastedContact.map(toPastedValueError)]
@@ -61,7 +61,7 @@ export function ContactFields({
           }
         />
         {pastedContact.length > 0 && (
-          <div className="sm:col-span-2">
+          <div className="medium:col-span-2">
             <LeaveEmptyButton field={t.title} onClick={() => onLeaveEmpty(["contact"])} />
           </div>
         )}
@@ -74,7 +74,7 @@ export function ContactFields({
             <Field
               key={part}
               data-invalid={isInvalid ? true : undefined}
-              className={part === "url" ? "sm:col-span-2" : undefined}
+              className={part === "url" ? "medium:col-span-2" : undefined}
             >
               <FieldLabel htmlFor={id}>{t.labels[part]}</FieldLabel>
               <Input

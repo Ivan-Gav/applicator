@@ -108,3 +108,29 @@ test("counting the archive is kept in the URL and survives a reload", async ({ p
   await expect(summary).toContainText(t.summary.sentAndDrafts(5, 1));
   await expect(getCard(page, t.firstResponse.title)).toContainText(t.firstResponse.answers(3));
 });
+
+test("the chart's tooltip does not move to another date when the step changes", async ({
+  page,
+}) => {
+  await seedApplication(page.request, {
+    companyName: "Tooltip Corp",
+    positionTitle: "Engineer",
+    status: "applied",
+    appliedAt: getDaysAgo(300),
+  });
+  await page.goto(routes.dashboard);
+  const card = page.getByRole("region", { name: t.overTime.title });
+  const month = card.getByRole("button", { name: t.overTime.steps.month });
+  await expect(month).toBeEnabled();
+  const chart = card.getByRole("img");
+  await chart.scrollIntoViewIfNeeded();
+  const box = await chart.boundingBox();
+  await page.mouse.move((box?.x ?? 0) + 160, (box?.y ?? 0) + 60);
+  const tooltip = card.locator(".shadow-md");
+  await expect(tooltip).toBeVisible();
+
+  await month.press("Enter");
+
+  await expect(month).toHaveAttribute("aria-pressed", "true");
+  await expect(tooltip).toBeHidden();
+});

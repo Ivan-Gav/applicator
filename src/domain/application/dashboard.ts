@@ -282,19 +282,63 @@ export function buildChartBuckets(period: Period, step: ChartStep): CalendarDay[
   return buckets;
 }
 
-/** A step is offered unless the whole period fits in one of its buckets. */
+/** Whether the period spans more than one of the step's buckets; {@link findStepRefusal} adds the point limit. */
 export function isStepOffered(period: Period, step: ChartStep): boolean {
   return getBucketStart(period.from, step) !== getBucketStart(period.to, step);
 }
 
-/** The step asked for, or the first of week, day, month that fits; day for a single day. */
-export function chooseStep(period: Period, asked: ChartStep): ChartStep {
-  if (isStepOffered(period, asked)) {
+/** Why a step is not offered for a period. */
+export const ChartStepRefusal = {
+  /** The whole period fits in one of its buckets. */
+  OneBucket: "oneBucket",
+  /** It would give more points than the chart has room for. */
+  TooManyPoints: "tooManyPoints",
+} as const;
+export type ChartStepRefusal = (typeof ChartStepRefusal)[keyof typeof ChartStepRefusal];
+
+/**
+ * Why `step` is not offered for the period, or null when it is. With
+ * `maxPoints`, a step giving more points than that is refused too, except
+ * month: nothing coarser is left to fall back to.
+ */
+export function findStepRefusal(
+  period: Period,
+  step: ChartStep,
+  maxPoints: number | null = null,
+): ChartStepRefusal | null {
+  if (!isStepOffered(period, step)) {
+    return ChartStepRefusal.OneBucket;
+  }
+  if (
+    maxPoints !== null &&
+    step !== ChartStep.Month &&
+    buildChartBuckets(period, step).length > maxPoints
+  ) {
+    return ChartStepRefusal.TooManyPoints;
+  }
+  return null;
+}
+
+/**
+ * The step asked for while it is offered. Otherwise, refused for too many
+ * points, the first offered of week, month, day; refused as one bucket, the
+ * first offered of week, day, month. Day for a single day, where none is.
+ */
+export function chooseStep(
+  period: Period,
+  asked: ChartStep,
+  maxPoints: number | null = null,
+): ChartStep {
+  const refusal = findStepRefusal(period, asked, maxPoints);
+  if (refusal === null) {
     return asked;
   }
+  const fallbacks =
+    refusal === ChartStepRefusal.TooManyPoints
+      ? [ChartStep.Week, ChartStep.Month, ChartStep.Day]
+      : [ChartStep.Week, ChartStep.Day, ChartStep.Month];
   return (
-    [ChartStep.Week, ChartStep.Day, ChartStep.Month].find((step) => isStepOffered(period, step)) ??
-    ChartStep.Day
+    fallbacks.find((step) => findStepRefusal(period, step, maxPoints) === null) ?? ChartStep.Day
   );
 }
 
@@ -508,10 +552,10 @@ export function findWaitingNow(
 
 export type Dashboard = {
   period: Period;
-  /** The step shown: the one asked for unless the period fits in one of its buckets. */
+  /** The step shown: the one asked for unless it is refused; see {@link chooseStep}. */
   step: ChartStep;
-  /** Whether each step is offered for the period. */
-  stepsOffered: Record<ChartStep, boolean>;
+  /** Why each step is not offered for the period; null for those that are. */
+  stepRefusals: Record<ChartStep, ChartStepRefusal | null>;
   /** Whether percentages are shown: enough applications were sent in the period. */
   shouldShowShares: boolean;
   summary: Summary;
@@ -532,6 +576,8 @@ export function buildDashboard(
   query: DashboardQuery,
   now: Date,
   timeZone: string,
+  /** The most points the chart has room for; null for no limit. */
+  maxChartPoints: number | null = null,
 ): Dashboard {
   const dayOf = getDayInZone(timeZone);
   const counted = applications.filter((application) =>
@@ -541,15 +587,15 @@ export function buildDashboard(
   const sent = counted.filter(
     ({ appliedAt }) => appliedAt !== null && isInPeriod(dayOf(appliedAt), period),
   );
-  const step = chooseStep(period, query.step);
+  const step = chooseStep(period, query.step, maxChartPoints);
 
   return {
     period,
     step,
-    stepsOffered: {
-      [ChartStep.Day]: isStepOffered(period, ChartStep.Day),
-      [ChartStep.Week]: isStepOffered(period, ChartStep.Week),
-      [ChartStep.Month]: isStepOffered(period, ChartStep.Month),
+    stepRefusals: {
+      [ChartStep.Day]: findStepRefusal(period, ChartStep.Day, maxChartPoints),
+      [ChartStep.Week]: findStepRefusal(period, ChartStep.Week, maxChartPoints),
+      [ChartStep.Month]: findStepRefusal(period, ChartStep.Month, maxChartPoints),
     },
     shouldShowShares: sent.length >= MIN_SENT_FOR_SHARES,
     summary: buildSummary(sent, counted.filter(isUnsentDraft)),

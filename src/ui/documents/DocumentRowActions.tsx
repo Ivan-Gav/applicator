@@ -30,6 +30,7 @@ import {
 } from "@/ui/kit/dialog";
 import { Field, FieldError, FieldLabel } from "@/ui/kit/field";
 import { Input } from "@/ui/kit/input";
+import { DIALOG_FOOTER_CLASS } from "@/ui/dialog-footer";
 import { messages } from "@/ui/messages";
 import { ReadOnlyExplanation } from "@/ui/read-only/ReadOnlyExplanation";
 import { explainInstead, useReadOnlyExplanation } from "@/ui/read-only/ReadOnlyProvider";
@@ -38,7 +39,8 @@ import { InUseDialogContent } from "./InUseDialogContent";
 import { useIconTrigger } from "./use-icon-trigger";
 
 const t = messages.documents;
-const ICON_SIZE_CLASS = "size-5";
+// Half as large again in a card; the button stays 44px.
+const ICON_SIZE_CLASS = "size-5 max-wide:size-7.5";
 
 /** The actions on a document, each taking the document it acts on first. */
 export type DocumentActionHandlers = {
@@ -171,12 +173,13 @@ function RenameDialog({ documentId, title, rename }: RenameDialogProps) {
               name={documentFormField.title}
               defaultValue={title}
               maxLength={200}
+              className="max-wide:h-11"
               aria-invalid={isRejected}
               aria-describedby={isRejected ? `${id}-error` : undefined}
             />
             {isRejected && <FieldError id={`${id}-error`}>{t.renameDialog.rejected}</FieldError>}
           </Field>
-          <DialogFooter>
+          <DialogFooter className={DIALOG_FOOTER_CLASS}>
             <DialogClose asChild>
               <Button type="button" variant="outline" disabled={isSaving}>
                 {t.renameDialog.cancel}
@@ -267,7 +270,7 @@ function DeleteDialog({
               {t.deleteDialog.description(title, versionCount)}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
+          <AlertDialogFooter className={DIALOG_FOOTER_CLASS}>
             <AlertDialogCancel>{t.deleteDialog.cancel}</AlertDialogCancel>
             <Button variant="destructive" disabled={isDeleting} onClick={handleConfirmDelete}>
               {isDeleting ? t.deleteDialog.deleting : t.deleteDialog.confirm}

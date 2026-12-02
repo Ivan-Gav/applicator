@@ -3,7 +3,7 @@ import { messages } from "@/ui/messages";
 import { Logo } from "./Logo";
 
 export const BrandSize = {
-  // In the header; below sm only the logo shows, and the name stays for screen readers.
+  // In the header.
   Header: "header",
   // On the home page, half as large again.
   Hero: "hero",
@@ -20,11 +20,11 @@ export function Brand({ size }: BrandProps) {
 
   return (
     <span className={cn("flex items-center text-primary", isHero ? "gap-2" : "gap-1.25")}>
-      <Logo className={isHero ? "size-11.25" : "size-7.5"} />
+      <Logo className={isHero ? "size-11.25" : "size-7 medium:size-7.5"} />
       <span
         className={cn(
           "font-wordmark font-bold italic",
-          isHero ? "text-[32px]" : "sr-only text-[21px] sm:not-sr-only",
+          isHero ? "text-[32px]" : "text-[19px] medium:text-[21px]",
         )}
       >
         {messages.app.name}

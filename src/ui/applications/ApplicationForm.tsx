@@ -70,7 +70,8 @@ import { SourceField } from "./SourceField";
 const t = messages.applications.form;
 // Web addresses read better in a fixed-width face.
 const MONO_CLASS = "font-mono text-[13px] md:text-[13px]";
-const ACTION_BUTTON_CLASS = "rounded-[3px] px-3.5 font-semibold";
+// On narrow the two share the last row equally.
+const ACTION_BUTTON_CLASS = "rounded-[3px] px-3.5 font-semibold max-wide:h-11 max-medium:w-full";
 
 const noAttachments: readonly AttachedVersion[] = [];
 
@@ -371,7 +372,8 @@ export function ApplicationForm({
     <form
       onSubmit={(event) => void handleFormSubmit(event)}
       noValidate
-      className="flex flex-col gap-4.5"
+      // Below wide, text inputs and selects are 44px high, for touch.
+      className="flex flex-col gap-4.5 max-wide:[&_input:not([type=checkbox],[type=radio],[type=file])]:h-11 max-wide:[&_select]:h-11"
     >
       {!isEditing && jsonFormatHref !== undefined && (
         <JsonPaste onRead={handleJsonRead} formatHref={jsonFormatHref} />
@@ -390,7 +392,7 @@ export function ApplicationForm({
         />
       </LabelledField>
 
-      <div className="grid gap-3.5 sm:grid-cols-[2fr_1fr]">
+      <div className="grid gap-3.5 medium:grid-cols-[2fr_1fr]">
         <LabelledField
           field="positionTitle"
           {...getFieldState("positionTitle")}
@@ -426,7 +428,7 @@ export function ApplicationForm({
       </div>
 
       {!isEditing && (
-        <div className="grid gap-3.5 sm:grid-cols-2">
+        <div className="grid gap-3.5 medium:grid-cols-2">
           <LabelledField
             field="status"
             {...getFieldState("status")}
@@ -471,7 +473,8 @@ export function ApplicationForm({
         </div>
       )}
 
-      <div className="grid gap-3.5 sm:grid-cols-3">
+      {/* Medium: two columns, work mode wrapping under city. */}
+      <div className="grid gap-3.5 medium:grid-cols-2 wide:grid-cols-3">
         <LabelledField
           field="city"
           {...getFieldState("city")}
@@ -530,7 +533,7 @@ export function ApplicationForm({
         </LabelledField>
       </div>
 
-      <div className="grid gap-3.5 sm:grid-cols-2">
+      <div className="grid gap-3.5 medium:grid-cols-2">
         <LabelledField
           field="channel"
           {...getFieldState("channel")}
@@ -574,7 +577,7 @@ export function ApplicationForm({
         </LabelledField>
       </div>
 
-      <div className="grid gap-3.5 sm:grid-cols-2">
+      <div className="grid gap-3.5 medium:grid-cols-2">
         <LabelledField
           field="sourceUrl"
           {...getFieldState("sourceUrl")}
@@ -644,8 +647,8 @@ export function ApplicationForm({
 
       {failure !== null && <FailureAlert>{failure}</FailureAlert>}
 
-      <div className="flex flex-wrap items-center gap-2.5 pt-1">
-        <ReadOnlyExplanation explanation={saveExplanation} side="top">
+      <div className="grid grid-cols-2 gap-2.5 pt-1 medium:flex medium:flex-wrap medium:items-center">
+        <ReadOnlyExplanation explanation={saveExplanation} side="top" className="max-medium:flex">
           <Button
             type="submit"
             size="lg"

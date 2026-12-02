@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_X_LABELS,
+  NARROW_MAX_CHART_POINTS,
+  NARROW_MAX_X_LABELS,
   calculateXLabelInterval,
   calculateYScale,
   calculateYTicks,
@@ -39,5 +41,17 @@ describe("calculateXLabelInterval", () => {
   it("skips buckets so that no more labels show than fit", () => {
     expect(calculateXLabelInterval(MAX_X_LABELS + 1)).toBe(2);
     expect(Math.ceil(365 / calculateXLabelInterval(365))).toBeLessThanOrEqual(MAX_X_LABELS);
+  });
+});
+
+describe("calculateXLabelInterval on narrow", () => {
+  it(`shows at most ${NARROW_MAX_X_LABELS} labels for the most points narrow allows`, () => {
+    expect(
+      Math.ceil(
+        NARROW_MAX_CHART_POINTS /
+          calculateXLabelInterval(NARROW_MAX_CHART_POINTS, NARROW_MAX_X_LABELS),
+      ),
+    ).toBeLessThanOrEqual(NARROW_MAX_X_LABELS);
+    expect(calculateXLabelInterval(NARROW_MAX_X_LABELS, NARROW_MAX_X_LABELS)).toBe(1);
   });
 });

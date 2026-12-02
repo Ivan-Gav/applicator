@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   type ChartLine,
   ChartSeries,
   ChartStep,
+  ChartStepRefusal,
   chartSteps,
   type OverTime,
 } from "@/domain/application/dashboard";
@@ -23,8 +24,14 @@ import {
   formatMonthLabel,
   formatMonthTitle,
 } from "./calendar-labels";
-import { calculateXLabelInterval, calculateYScale, calculateYTicks } from "./chart-scale";
+import {
+  calculateXLabelInterval,
+  calculateYScale,
+  calculateYTicks,
+  NARROW_MAX_X_LABELS,
+} from "./chart-scale";
 import { DashboardCard, HINT_CLASS } from "./DashboardCard";
+import { PeriodSpan } from "./PeriodSpan";
 
 const t = messages.dashboard.overTime;
 
@@ -39,15 +46,47 @@ const styleBySeries: Record<ChartSeries, { color: string; dash?: string }> = {
   [ChartSeries.Withdrawn]: { color: "var(--series-withdrawn)", dash: "2 4" },
 };
 
-// The drawing's own units; the SVG scales to the card's width.
-const CHART_WIDTH = 1100;
-const CHART_HEIGHT = 280;
-const PLOT_LEFT = 40;
-const PLOT_RIGHT = 12;
-const PLOT_TOP = 14;
-const PLOT_BOTTOM = 30;
-const PLOT_WIDTH = CHART_WIDTH - PLOT_LEFT - PLOT_RIGHT;
-const PLOT_HEIGHT = CHART_HEIGHT - PLOT_TOP - PLOT_BOTTOM;
+// The drawing's own units; the SVG scales to the card's width. Each is about
+// its width in pixels, so lines and dots keep their size: on narrow the
+// chart is about 200px tall at a 360px screen.
+type ChartFrame = {
+  width: number;
+  height: number;
+  plotLeft: number;
+  plotRight: number;
+  plotTop: number;
+  plotBottom: number;
+};
+
+const WIDE_FRAME: ChartFrame = {
+  width: 1100,
+  height: 280,
+  plotLeft: 40,
+  plotRight: 12,
+  plotTop: 14,
+  plotBottom: 30,
+};
+
+const NARROW_FRAME: ChartFrame = {
+  width: 320,
+  height: 200,
+  plotLeft: 28,
+  plotRight: 8,
+  plotTop: 12,
+  plotBottom: 26,
+};
+
+// Within this share of the width from either edge, a label or the tooltip
+// grows inwards from its point rather than centring on it, so it stays inside the card.
+const EDGE_LABEL_SHARE = 0.08;
+const EDGE_TOOLTIP_SHARE = 0.3;
+
+function getEdgeAlignClass(position: number, edgeShare: number): string {
+  if (position < edgeShare) {
+    return "translate-x-0";
+  }
+  return position > 1 - edgeShare ? "-translate-x-full" : "-translate-x-1/2";
+}
 
 // Past this many points, thinner lines and no dots.
 const DENSE_POINT_COUNT = 60;
@@ -66,7 +105,12 @@ function toPercent(value: number, whole: number): string {
 
 export type OverTimeCardProps = {
   overTime: OverTime;
-  stepsOffered: Record<ChartStep, boolean>;
+  /** The period, as shown under the title. */
+  span: string;
+  /** Why each step is not offered; null for those that are. */
+  stepRefusals: Record<ChartStep, ChartStepRefusal | null>;
+  /** Whether the viewport is narrow: a smaller drawing, fewer labels, no y-axis title. */
+  isNarrow: boolean;
   /** Shown, in {@link chartSeries} order. */
   lines: readonly ChartSeries[];
   onStepChange: (step: ChartStep) => void;
@@ -75,7 +119,9 @@ export type OverTimeCardProps = {
 
 export function OverTimeCard({
   overTime,
-  stepsOffered,
+  span,
+  stepRefusals,
+  isNarrow,
   lines,
   onStepChange,
   onLinesChange,
@@ -94,23 +140,24 @@ export function OverTimeCard({
   return (
     <DashboardCard
       title={t.title}
-      aside={<StepSwitch step={step} stepsOffered={stepsOffered} onStepChange={onStepChange} />}
+      subtitle={<PeriodSpan span={span} />}
+      aside={<StepSwitch step={step} stepRefusals={stepRefusals} onStepChange={onStepChange} />}
     >
       <div
         role="group"
         aria-label={t.lines}
-        className="flex flex-wrap items-center gap-x-5.5 gap-y-2"
+        className="flex flex-wrap items-center gap-x-5.5 gap-y-2 max-medium:gap-x-3 max-medium:gap-y-0"
       >
         {allLines.map(({ series, total }) => (
           <label
             key={series}
-            className="inline-flex cursor-pointer items-center gap-1.75 text-[13px]"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.75 text-[13px] whitespace-nowrap max-wide:min-h-9"
           >
             <input
               type="checkbox"
               checked={lines.includes(series)}
               onChange={() => handleSeriesToggle(series)}
-              className="size-3.75 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="size-3.75 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-medium:size-4.5"
             />
             <LineSample series={series} />
             {t.series[series]}
@@ -118,20 +165,25 @@ export function OverTimeCard({
           </label>
         ))}
       </div>
-      <LineChart step={step} buckets={buckets} lines={shownLines} />
+      <LineChart step={step} buckets={buckets} lines={shownLines} isNarrow={isNarrow} />
     </DashboardCard>
   );
 }
 
 type StepSwitchProps = {
   step: ChartStep;
-  stepsOffered: Record<ChartStep, boolean>;
+  stepRefusals: Record<ChartStep, ChartStepRefusal | null>;
   onStepChange: (step: ChartStep) => void;
 };
 
-function StepSwitch({ step, stepsOffered, onStepChange }: StepSwitchProps) {
+function formatRefusal(step: ChartStep, refusal: ChartStepRefusal): string {
+  return refusal === ChartStepRefusal.TooManyPoints ? t.tooManyPoints : t.stepTooLong[step];
+}
+
+// 32px tall on narrow, beside the card's title.
+function StepSwitch({ step, stepRefusals, onStepChange }: StepSwitchProps) {
   function handleStepClick(candidate: ChartStep) {
-    if (stepsOffered[candidate] && candidate !== step) {
+    if (stepRefusals[candidate] === null && candidate !== step) {
       onStepChange(candidate);
     }
   }
@@ -139,7 +191,8 @@ function StepSwitch({ step, stepsOffered, onStepChange }: StepSwitchProps) {
   return (
     <div role="group" aria-label={t.steps.label} className={SEGMENTED_TRACK_CLASS}>
       {chartSteps.map((candidate) => {
-        const isOffered = stepsOffered[candidate];
+        const refusal = stepRefusals[candidate];
+        const isOffered = refusal === null;
         const isOn = candidate === step;
         return (
           <button
@@ -147,11 +200,11 @@ function StepSwitch({ step, stepsOffered, onStepChange }: StepSwitchProps) {
             type="button"
             aria-pressed={isOn}
             aria-disabled={!isOffered}
-            title={isOffered ? undefined : t.stepTooLong[candidate]}
+            title={refusal === null ? undefined : formatRefusal(candidate, refusal)}
             onClick={() => handleStepClick(candidate)}
             className={cn(
               SEGMENTED_ITEM_CLASS,
-              "outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              "outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-medium:h-6.5 max-medium:py-0",
               isOn ? SEGMENTED_ITEM_ON_CLASS : SEGMENTED_ITEM_OFF_CLASS,
               !isOffered && "cursor-not-allowed opacity-45 hover:text-muted-foreground",
             )}
@@ -191,23 +244,54 @@ type LineChartProps = {
   step: ChartStep;
   buckets: readonly CalendarDay[];
   lines: readonly ChartLine[];
+  isNarrow: boolean;
 };
 
-function LineChart({ step, buckets, lines }: LineChartProps) {
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+function LineChart({ step, buckets, lines, isNarrow }: LineChartProps) {
+  const [hovered, setHovered] = useState<{ step: ChartStep; bucket: CalendarDay } | null>(null);
+  const chartRef = useRef<HTMLDivElement>(null);
+  const frame = isNarrow ? NARROW_FRAME : WIDE_FRAME;
+  const {
+    width: chartWidth,
+    height: chartHeight,
+    plotLeft,
+    plotRight,
+    plotTop,
+    plotBottom,
+  } = frame;
+  const plotWidth = chartWidth - plotLeft - plotRight;
+  const plotHeight = chartHeight - plotTop - plotBottom;
   const bucketCount = buckets.length;
   const scale = calculateYScale(Math.max(0, ...lines.flatMap(({ values }) => values)));
   const isDense = bucketCount > DENSE_POINT_COUNT;
-  const labelEvery = calculateXLabelInterval(bucketCount);
-  const hoveredBucket = hoveredIndex === null ? undefined : buckets[hoveredIndex];
+  const labelEvery = isNarrow
+    ? calculateXLabelInterval(bucketCount, NARROW_MAX_X_LABELS)
+    : calculateXLabelInterval(bucketCount);
+  // One day may start a bucket of two steps, so the step must match as well.
+  const hoveredIndex = hovered?.step === step ? buckets.indexOf(hovered.bucket) : -1;
+  const hoveredBucket = buckets[hoveredIndex];
+
+  // A tap shows a column's tooltip; a tap anywhere outside the chart hides it.
+  useEffect(() => {
+    if (hovered === null) {
+      return;
+    }
+    function handlePointerDown(event: PointerEvent) {
+      if (event.target instanceof Node && !chartRef.current?.contains(event.target)) {
+        setHovered(null);
+      }
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [hovered]);
 
   function toX(index: number): number {
-    const offset = bucketCount === 1 ? PLOT_WIDTH / 2 : (PLOT_WIDTH * (index + 0.5)) / bucketCount;
-    return PLOT_LEFT + offset;
+    const offset = bucketCount === 1 ? plotWidth / 2 : (plotWidth * (index + 0.5)) / bucketCount;
+    return plotLeft + offset;
   }
 
   function toY(value: number): number {
-    return PLOT_TOP + PLOT_HEIGHT - (value / scale.top) * PLOT_HEIGHT;
+    return plotTop + plotHeight - (value / scale.top) * plotHeight;
   }
 
   function buildLinePath(values: readonly number[]): string {
@@ -217,16 +301,16 @@ function LineChart({ step, buckets, lines }: LineChartProps) {
   }
 
   return (
-    <div className="grid grid-cols-[22px_minmax(0,1fr)] items-stretch gap-1">
-      <div className="relative">
+    <div className="grid grid-cols-[22px_minmax(0,1fr)] items-stretch gap-1 max-medium:grid-cols-1">
+      <div className="relative max-medium:hidden">
         <span className="absolute top-[45%] left-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-90 text-xs font-semibold whitespace-nowrap">
           {t.yAxis}
         </span>
       </div>
       <div className="flex flex-col gap-1.5">
-        <div className="relative">
+        <div ref={chartRef} className="relative">
           <svg
-            viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
+            viewBox={`0 0 ${chartWidth} ${chartHeight}`}
             width="100%"
             role="img"
             aria-label={t.description(
@@ -234,13 +318,13 @@ function LineChart({ step, buckets, lines }: LineChartProps) {
               lines.map(({ series, total }) => ({ label: t.series[series], total })),
             )}
             className="block overflow-visible"
-            onMouseLeave={() => setHoveredIndex(null)}
+            onMouseLeave={() => setHovered(null)}
           >
             {calculateYTicks(scale).map((tick) => (
               <line
                 key={tick}
-                x1={PLOT_LEFT}
-                x2={CHART_WIDTH - PLOT_RIGHT}
+                x1={plotLeft}
+                x2={chartWidth - plotRight}
                 y1={toY(tick)}
                 y2={toY(tick)}
                 stroke="var(--border)"
@@ -250,12 +334,13 @@ function LineChart({ step, buckets, lines }: LineChartProps) {
             {buckets.map((bucket, index) => (
               <rect
                 key={bucket}
-                x={PLOT_LEFT + (PLOT_WIDTH * index) / bucketCount}
-                y={PLOT_TOP}
-                width={PLOT_WIDTH / bucketCount}
-                height={PLOT_HEIGHT}
+                x={plotLeft + (plotWidth * index) / bucketCount}
+                y={plotTop}
+                width={plotWidth / bucketCount}
+                height={plotHeight}
                 className={index === hoveredIndex ? "fill-accent" : "fill-transparent"}
-                onMouseEnter={() => setHoveredIndex(index)}
+                onMouseEnter={() => setHovered({ step, bucket })}
+                onClick={() => setHovered({ step, bucket })}
               />
             ))}
             {lines.map(({ series, values }) => (
@@ -290,8 +375,8 @@ function LineChart({ step, buckets, lines }: LineChartProps) {
               aria-hidden
               className="absolute -translate-y-1/2 font-mono text-[11px] leading-none text-muted-foreground"
               style={{
-                right: toPercent(CHART_WIDTH - PLOT_LEFT + 8, CHART_WIDTH),
-                top: toPercent(toY(tick), CHART_HEIGHT),
+                right: toPercent(chartWidth - plotLeft + 8, chartWidth),
+                top: toPercent(toY(tick), chartHeight),
               }}
             >
               {tick}
@@ -303,23 +388,29 @@ function LineChart({ step, buckets, lines }: LineChartProps) {
                 <span
                   key={bucket}
                   aria-hidden
-                  className="absolute -translate-x-1/2 font-mono text-[11px] leading-none whitespace-nowrap text-muted-foreground"
+                  className={cn(
+                    "absolute font-mono text-[11px] leading-none whitespace-nowrap text-muted-foreground",
+                    getEdgeAlignClass(toX(index) / chartWidth, EDGE_LABEL_SHARE),
+                  )}
                   style={{
-                    left: toPercent(toX(index), CHART_WIDTH),
-                    top: toPercent(PLOT_TOP + PLOT_HEIGHT + 10, CHART_HEIGHT),
+                    left: toPercent(toX(index), chartWidth),
+                    top: toPercent(plotTop + plotHeight + 10, chartHeight),
                   }}
                 >
                   {formatBucketLabel(bucket, step)}
                 </span>
               ),
           )}
-          {hoveredIndex !== null && hoveredBucket !== undefined && lines.length > 0 && (
+          {hoveredBucket !== undefined && lines.length > 0 && (
             <div
               aria-hidden
-              className="pointer-events-none absolute z-10 -translate-x-1/2 rounded-md border bg-popover px-2.5 py-1.5 text-xs whitespace-nowrap text-popover-foreground shadow-md"
+              className={cn(
+                "pointer-events-none absolute z-10 rounded-md border bg-popover px-2.5 py-1.5 text-xs whitespace-nowrap text-popover-foreground shadow-md",
+                getEdgeAlignClass(toX(hoveredIndex) / chartWidth, EDGE_TOOLTIP_SHARE),
+              )}
               style={{
-                left: toPercent(toX(hoveredIndex), CHART_WIDTH),
-                top: toPercent(PLOT_TOP, CHART_HEIGHT),
+                left: toPercent(toX(hoveredIndex), chartWidth),
+                top: toPercent(plotTop, chartHeight),
               }}
             >
               <div className="mb-1 font-semibold">{formatBucketTitle(hoveredBucket, step)}</div>
@@ -340,29 +431,32 @@ function LineChart({ step, buckets, lines }: LineChartProps) {
         </div>
         <span className="text-center text-xs font-semibold">{t.xAxis[step]}</span>
       </div>
-      <table className="sr-only">
-        <caption>{t.tableCaption}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t.xAxis[step]}</th>
-            {lines.map(({ series }) => (
-              <th key={series} scope="col">
-                {t.series[series]}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {buckets.map((bucket, index) => (
-            <tr key={bucket}>
-              <th scope="row">{formatBucketTitle(bucket, step)}</th>
-              {lines.map(({ series, values }) => (
-                <td key={series}>{values[index]}</td>
+      {/* On a wrapper: a table set to sr-only still widens to its content. */}
+      <div className="sr-only">
+        <table>
+          <caption>{t.tableCaption}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t.xAxis[step]}</th>
+              {lines.map(({ series }) => (
+                <th key={series} scope="col">
+                  {t.series[series]}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {buckets.map((bucket, index) => (
+              <tr key={bucket}>
+                <th scope="row">{formatBucketTitle(bucket, step)}</th>
+                {lines.map(({ series, values }) => (
+                  <td key={series}>{values[index]}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

@@ -17,6 +17,7 @@ import { type ApplicationStatus, applicationStatuses } from "@/domain/applicatio
 import { normalizeForSearch } from "@/lib/normalize-for-search";
 import type { ApplicationListControls } from "@/ui/applications/ApplicationList";
 import type { SortLink } from "@/ui/SortableHead";
+import type { SortOption } from "@/ui/SortSelect";
 
 type ListState = Pick<ApplicationsListState, "view" | "query">;
 
@@ -54,6 +55,7 @@ export function buildApplicationListControls(
       action: routes.applications,
       name: applicationsSearchParam.search,
       value: query.search,
+      shownParam: applicationsSearchParam.shown,
       hiddenFields: [...new URLSearchParams(buildPath({ search: "" }).split("?")[1])],
     },
     filters: {
@@ -104,16 +106,26 @@ export function buildApplicationListControls(
   };
 }
 
+/**
+ * The list in an order, keeping its search and filters. The one path both the
+ * column headers and the narrow sort select lead to.
+ */
+function buildSortedPath(
+  { view, query }: ListState,
+  sort: ApplicationSort,
+  direction: SortDirection,
+) {
+  return buildApplicationsPath(view, { ...query, sort, direction });
+}
+
 /** Each column's header link: the ordered column reverses, any other starts in its first direction. */
-export function buildApplicationSortLinks({
-  view,
-  query,
-}: ListState): Record<ApplicationSort, SortLink> {
+export function buildApplicationSortLinks(state: ListState): Record<ApplicationSort, SortLink> {
+  const { query } = state;
   const buildSortLink = (sort: ApplicationSort): SortLink => {
     const isOrdered = query.sort === sort;
     const direction = isOrdered ? reverseDirection(query.direction) : getFirstDirection(sort);
     return {
-      href: buildApplicationsPath(view, { ...query, sort, direction }),
+      href: buildSortedPath(state, sort, direction),
       direction: isOrdered ? query.direction : null,
     };
   };
@@ -124,6 +136,37 @@ export function buildApplicationSortLinks({
     [ApplicationSort.Status]: buildSortLink(ApplicationSort.Status),
     [ApplicationSort.Waiting]: buildSortLink(ApplicationSort.Waiting),
   };
+}
+
+/** The orders the narrow sort select offers, in its order. */
+const selectableOrders: readonly (readonly [ApplicationSort, SortDirection])[] = [
+  [ApplicationSort.AppliedAt, SortDirection.Descending],
+  [ApplicationSort.AppliedAt, SortDirection.Ascending],
+  [ApplicationSort.Company, SortDirection.Ascending],
+  [ApplicationSort.Company, SortDirection.Descending],
+  [ApplicationSort.Status, SortDirection.Ascending],
+  [ApplicationSort.Waiting, SortDirection.Descending],
+  [ApplicationSort.Waiting, SortDirection.Ascending],
+];
+
+/**
+ * The narrow sort select's options. An order it does not offer, reached from a
+ * column header on a wider screen, is added last, so the select can show it.
+ */
+export function buildApplicationSortOptions(state: ListState): SortOption<ApplicationSort>[] {
+  const { sort: currentSort, direction: currentDirection } = state.query;
+  const isOffered = selectableOrders.some(
+    ([sort, direction]) => sort === currentSort && direction === currentDirection,
+  );
+  const orders = isOffered
+    ? selectableOrders
+    : [...selectableOrders, [currentSort, currentDirection] as const];
+  return orders.map(([sort, direction]) => ({
+    sort,
+    direction,
+    href: buildSortedPath(state, sort, direction),
+    isSelected: sort === currentSort && direction === currentDirection,
+  }));
 }
 
 function toggleValue(

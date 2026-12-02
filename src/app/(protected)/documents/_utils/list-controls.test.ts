@@ -8,7 +8,11 @@ import {
 } from "@/domain/document/list";
 import { SortDirection } from "@/lib/sort-direction";
 import { buildDocument } from "@/test/document.fixture";
-import { buildDocumentListControls, buildDocumentSortLinks } from "./list-controls";
+import {
+  buildDocumentListControls,
+  buildDocumentSortLinks,
+  buildDocumentSortOptions,
+} from "./list-controls";
 
 const documents = [
   buildDocument({ id: "a", type: "cv", language: "en" }),
@@ -97,5 +101,67 @@ describe("buildDocumentSortLinks", () => {
         href: buildDocumentsPath({ ...query, sort, direction: SortDirection.Ascending }),
       });
     }
+  });
+});
+
+describe("buildDocumentSortOptions", () => {
+  const reverse = (direction: SortDirection) =>
+    direction === SortDirection.Ascending ? SortDirection.Descending : SortDirection.Ascending;
+
+  it("offers the narrow orders in their order, the list's own selected", () => {
+    const options = buildDocumentSortOptions(defaultDocumentListQuery);
+
+    expect(options.map(({ sort, direction }) => [sort, direction])).toEqual([
+      [DocumentSort.Uploaded, SortDirection.Descending],
+      [DocumentSort.Uploaded, SortDirection.Ascending],
+      [DocumentSort.Title, SortDirection.Ascending],
+      [DocumentSort.Title, SortDirection.Descending],
+      [DocumentSort.Type, SortDirection.Ascending],
+      [DocumentSort.Language, SortDirection.Ascending],
+    ]);
+    expect(options.filter(({ isSelected }) => isSelected)).toEqual([
+      expect.objectContaining({ sort: DocumentSort.Uploaded, direction: SortDirection.Descending }),
+    ]);
+  });
+
+  // One contract, two controls: from the same list, an option and the column
+  // header that leads to the same order lead to the same URL.
+  it.each(
+    buildDocumentSortOptions(defaultDocumentListQuery).map(({ sort, direction }) => [
+      sort,
+      direction,
+    ]),
+  )("leads to %s, %s exactly where the column header does", (sort, direction) => {
+    const query: DocumentListQuery = {
+      ...defaultDocumentListQuery,
+      search: "cv",
+      types: ["cv"],
+      languages: ["en"],
+      // The header reverses the order it is in, so start from the opposite one.
+      sort,
+      direction: reverse(direction),
+    };
+
+    const header = buildDocumentSortLinks(query)[sort];
+    const option = buildDocumentSortOptions(query).find(
+      (candidate) => candidate.sort === sort && candidate.direction === direction,
+    );
+
+    expect(option?.href).toBe(header.href);
+    expect(header.href).toBe(buildDocumentsPath({ ...query, direction }));
+  });
+
+  it("adds an order it does not offer, selected, when the list is in it", () => {
+    const query = {
+      ...defaultDocumentListQuery,
+      sort: DocumentSort.Type,
+      direction: SortDirection.Descending,
+    };
+
+    expect(buildDocumentSortOptions(query).at(-1)).toMatchObject({
+      sort: DocumentSort.Type,
+      direction: SortDirection.Descending,
+      isSelected: true,
+    });
   });
 });

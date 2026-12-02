@@ -106,6 +106,7 @@ function renderDocuments(isReadOnly: boolean) {
         language: { href: "/d", direction: null },
         uploaded: { href: "/d", direction: null },
       }}
+      sortOptions={[]}
       isFilteredToNothing={false}
       showMoreHref={null}
       fileHref={(versionId) => `/files/${versionId}`}
@@ -113,6 +114,7 @@ function renderDocuments(isReadOnly: boolean) {
       uses={[]}
       applicationHref={(id) => `/applications/${id}`}
       timeZone="Europe/Berlin"
+      now={new Date()}
       actions={actions}
     />,
   );
@@ -320,8 +322,11 @@ describe("on the documents page, for a read-only user", () => {
   ])("explains instead of opening %s", async (action) => {
     const { user, title } = renderDocuments(true);
 
+    // The table row's; the card holds the same controls.
     await user.click(
-      screen.getByRole("button", { name: documentsText.actions.label(action, title) }),
+      within(screen.getByRole("table")).getByRole("button", {
+        name: documentsText.actions.label(action, title),
+      }),
     );
 
     expect(getExplanation()).toBeVisible();
@@ -333,7 +338,7 @@ describe("on the documents page, for a read-only user", () => {
     const { title } = renderDocuments(true);
 
     expect(
-      screen.getByRole("link", {
+      within(screen.getByRole("table")).getByRole("link", {
         name: documentsText.actions.label(documentsText.actions.download, title),
       }),
     ).toHaveAttribute("href", expect.stringContaining("/files/"));

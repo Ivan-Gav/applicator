@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { buildAskedHrefProps } from "@/ui/asked-href";
 import {
   FILTER_CHIP_CLASS,
   FILTER_CHIP_COUNT_OFF_CLASS,
@@ -39,6 +40,7 @@ export function FilterChip({ isOn, href, count, children }: FilterChipProps) {
       aria-pressed={isOn}
       disabled={!isHydrated}
       onClick={handleClick}
+      {...buildAskedHrefProps(href)}
       className={cn(
         FILTER_CHIP_CLASS,
         isOn ? FILTER_CHIP_ON_CLASS : FILTER_CHIP_OFF_CLASS,

@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { formatFileSize } from "@/lib/file-size";
 import { cn } from "@/lib/utils";
 import { FormattedDay } from "@/ui/FormattedDay";
@@ -9,6 +8,7 @@ import { TableCell, TableRow } from "@/ui/kit/table";
 import { messages } from "@/ui/messages";
 import { ABOVE_ROW_LINK_CLASS, STRETCHED_ROW_LINK_CLASS } from "@/ui/row-link";
 import { AddVersionDialog } from "./AddVersionDialog";
+import { useChosenVersion } from "./ChosenVersionsProvider";
 import type { DocumentRowData } from "./document-row-data";
 import { type DocumentActionHandlers, DocumentRowActions } from "./DocumentRowActions";
 import { TypeTag } from "./TypeTag";
@@ -26,14 +26,12 @@ export type DocumentRowProps = {
 };
 
 /**
- * One document. The whole row opens the chosen version in a new tab; the
- * newest is chosen until another is picked, which only this view remembers.
+ * One document in the table, on wide. The whole row opens the chosen version in a new tab; the
+ * newest is chosen until another is picked, which only the list remembers.
  */
 export function DocumentRow({ row, timeZone, actions }: DocumentRowProps) {
   const { id, title, type, language, versions, hasVersions, uses } = row;
-  const [newestVersion] = versions;
-  const [chosenId, setChosenId] = useState(newestVersion?.id);
-  const chosenVersion = versions.find((version) => version.id === chosenId) ?? newestVersion;
+  const { chosenVersion, choose } = useChosenVersion(row);
   if (chosenVersion === undefined) {
     return null;
   }
@@ -41,8 +39,8 @@ export function DocumentRow({ row, timeZone, actions }: DocumentRowProps) {
 
   return (
     <TableRow className="relative hover:bg-accent">
-      {/* Takes the width the other columns leave; min-w wins over max-w-0 on narrow screens. */}
-      <TableCell className="w-full max-w-0 min-w-65 whitespace-normal">
+      {/* Takes the width the other columns leave. */}
+      <TableCell className="w-full max-w-0 min-w-52 whitespace-normal">
         {/* The one link of the row; its ::after covers the whole row. */}
         <a
           href={open}
@@ -68,7 +66,7 @@ export function DocumentRow({ row, timeZone, actions }: DocumentRowProps) {
             <NativeSelect
               aria-label={t.versions.select(title)}
               value={chosenVersion.id}
-              onChange={(event) => setChosenId(event.target.value)}
+              onChange={(event) => choose(event.target.value)}
               className={cn(
                 VERSION_SELECT_WIDTH_CLASS,
                 "[&>select]:h-7.5 [&>select]:font-mono [&>select]:text-[13px]",

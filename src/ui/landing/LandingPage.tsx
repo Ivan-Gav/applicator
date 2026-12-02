@@ -18,24 +18,26 @@ export function LandingPage({ enterDemo, repositoryHref }: LandingPageProps) {
     <>
       <section
         aria-labelledby="landing-title"
-        // The first screen under the 61px header.
-        className="relative flex min-h-[calc(100svh-61px)] flex-col items-center justify-center px-6 pt-12 pb-24 text-center"
+        // The first screen under the header: 61px with its border, 56px on narrow.
+        className="relative flex min-h-[calc(100svh-61px)] flex-col items-center justify-center px-6 pt-12 pb-24 text-center max-medium:min-h-[calc(100svh-56px)] max-medium:px-4"
       >
-        <div className="flex flex-col items-center gap-7">
-          <Logo className="size-56 text-primary" />
+        <div className="flex flex-col items-center gap-7 max-medium:w-full max-medium:gap-6">
+          <Logo className="size-56 text-primary max-medium:size-30" />
           <h1
             id="landing-title"
-            className="font-wordmark text-[112px] leading-[.95] font-bold tracking-[-0.02em] text-primary italic"
+            className="font-wordmark text-[112px] leading-[.95] font-bold tracking-[-0.02em] text-balance text-primary italic max-medium:text-[clamp(44px,13vw,112px)]"
           >
             {t.headline}
           </h1>
-          <p className="max-w-160 text-xl leading-[1.55] text-muted-foreground">{t.lead}</p>
+          <p className="max-w-160 text-xl leading-[1.55] text-muted-foreground max-medium:text-[17px]">
+            {t.lead}
+          </p>
           <HeroActions enterDemo={enterDemo} repositoryHref={repositoryHref} />
-          <p className="text-sm text-muted-foreground">{t.note}</p>
+          <p className="text-sm text-muted-foreground max-medium:text-[13px]">{t.note}</p>
         </div>
         <a
           href={`#${FIRST_SECTION_ID}`}
-          className="absolute bottom-7 left-1/2 flex -translate-x-1/2 flex-col items-center gap-1.5 rounded-xs font-mono text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="absolute bottom-7 left-1/2 flex -translate-x-1/2 flex-col items-center gap-1.5 rounded-xs font-mono text-xs whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-wide:min-h-11 max-wide:justify-center"
         >
           {t.whatItDoes}
           <svg
@@ -87,16 +89,19 @@ function LandingSection({ id, section, isPictureFirst = false, children }: Landi
       id={id}
       aria-labelledby={titleId}
       className={cn(
-        "flex scroll-mt-15 flex-wrap items-center gap-x-18 gap-y-14 py-24",
+        "flex scroll-mt-15 flex-wrap items-center gap-x-18 gap-y-14 py-24 max-medium:gap-y-8 max-medium:pt-10 max-medium:pb-14",
         isPictureFirst && "flex-row-reverse",
       )}
     >
       <div className="flex max-w-110 flex-[1_1_340px] flex-col gap-4">
         <span className="font-mono text-[13px] tracking-[.04em] text-primary">{eyebrow}</span>
-        <h2 id={titleId} className="text-[44px] leading-[1.05] font-semibold tracking-[-0.01em]">
+        <h2
+          id={titleId}
+          className="text-[44px] leading-[1.05] font-semibold tracking-[-0.01em] max-medium:text-[32px]"
+        >
           {title}
         </h2>
-        <p className="text-lg leading-[1.55] text-muted-foreground">{text}</p>
+        <p className="text-lg leading-[1.55] text-muted-foreground max-medium:text-base">{text}</p>
       </div>
       {children}
     </section>

@@ -35,7 +35,7 @@ export function UploadDocumentDialog({ upload }: UploadDocumentDialogProps) {
             size="lg"
             disabled={!isHydrated}
             className={cn(
-              "rounded-[3px] px-3.5 font-semibold",
+              "rounded-[3px] px-3.5 font-semibold max-wide:h-11 max-medium:px-4",
               !isHydrated && AWAITING_HYDRATION_CLASS,
             )}
             onClick={(event) => explainInstead(event, explanation)}

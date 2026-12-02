@@ -7,6 +7,7 @@ import { useTransition } from "react";
 import { LONG_WAIT_DAYS } from "@/domain/application/list";
 import type { ApplicationStatus } from "@/domain/application/model";
 import { cn } from "@/lib/utils";
+import { buildAskedHrefProps, startsOverProps } from "@/ui/asked-href";
 import { FilterChip, type FilterToggle } from "@/ui/FilterChip";
 import { FILTER_CHIP_CLASS, FILTER_CHIP_OFF_CLASS, FILTER_CHIP_ON_CLASS } from "@/ui/filter-chip";
 import { AWAITING_HYDRATION_CLASS, useIsHydrated } from "@/ui/hooks/use-is-hydrated";
@@ -56,21 +57,22 @@ export function ApplicationFilters({
       ))}
       {waitingLong !== null && (
         <>
-          <span aria-hidden className="mx-1 h-5 w-px bg-border" />
+          <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
           <FilterChip {...waitingLong}>{t.filters.waitingLong(LONG_WAIT_DAYS)}</FilterChip>
         </>
       )}
       {cities !== null && (
         <>
-          <span aria-hidden className="mx-1 h-5 w-px bg-border" />
+          <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
           <CityMenu cities={cities} />
         </>
       )}
       {clearHref !== null && (
         <Link
           href={clearHref}
+          {...startsOverProps}
           scroll={false}
-          className="ml-1 text-[13px] text-muted-foreground underline underline-offset-4 hover:text-foreground"
+          className="ml-1 inline-flex shrink-0 items-center text-[13px] whitespace-nowrap text-muted-foreground underline underline-offset-4 hover:text-foreground max-wide:min-h-11"
         >
           {t.filters.clear}
         </Link>
@@ -117,6 +119,7 @@ function CityMenu({ cities }: CityMenuProps) {
             key={city}
             checked={isOn}
             disabled={isSwitching}
+            {...buildAskedHrefProps(href)}
             onSelect={(event) => handleCitySelect(event, href)}
           >
             {city} <span className="ml-auto font-mono text-xs text-muted-foreground">{count}</span>

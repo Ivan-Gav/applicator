@@ -49,7 +49,7 @@ export function AddVersionDialog({ documentId, title, addVersion }: AddVersionDi
               onClick={(event) => explainInstead(event, explanation)}
               {...triggerProps}
             >
-              <VersionAddIcon className="size-5" />
+              <VersionAddIcon className="size-5 max-wide:size-7.5" />
             </Button>
           </DialogTrigger>
         </IconTooltip>

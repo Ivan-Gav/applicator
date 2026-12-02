@@ -26,7 +26,7 @@ export function SummaryCard({ summary, span, shouldShowShares }: SummaryCardProp
       </div>
       <ul
         aria-label={t.statuses}
-        className="grid grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-2.5"
+        className="grid grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-2.5 max-medium:grid-cols-2"
       >
         {statuses.map((tally) => (
           <StatusBox key={tally.status} tally={tally} shouldShowShare={shouldShowShares} />

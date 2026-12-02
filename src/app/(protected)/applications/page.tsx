@@ -16,7 +16,11 @@ import { buildCityIndex } from "@/domain/city/search";
 import { ApplicationList } from "@/ui/applications/ApplicationList";
 import { messages } from "@/ui/messages";
 import { ColumnWidth, PageColumn } from "@/ui/shell/PageColumn";
-import { buildApplicationListControls, buildApplicationSortLinks } from "./_utils/list-controls";
+import {
+  buildApplicationListControls,
+  buildApplicationSortLinks,
+  buildApplicationSortOptions,
+} from "./_utils/list-controls";
 import {
   archiveApplication,
   changeApplicationStatus,
@@ -65,6 +69,7 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
         isFilteredToNothing={list.total > 0 && list.matching === 0}
         controls={buildApplicationListControls({ view, query }, list)}
         sorting={buildApplicationSortLinks({ view, query })}
+        sortOptions={buildApplicationSortOptions({ view, query })}
         showMoreHref={
           list.shown.length < list.matching
             ? buildApplicationsPath(view, query, shown + APPLICATIONS_PAGE_SIZE)

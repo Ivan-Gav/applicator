@@ -18,6 +18,7 @@ import { DialogClose, DialogFooter } from "@/ui/kit/dialog";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/ui/kit/field";
 import { Input } from "@/ui/kit/input";
 import { NativeSelect, NativeSelectOption } from "@/ui/kit/native-select";
+import { DIALOG_FOOTER_CLASS } from "@/ui/dialog-footer";
 import { messages } from "@/ui/messages";
 
 const documentsText = messages.documents;
@@ -215,7 +216,7 @@ export function UploadForm<TOutcome extends DocumentUploadOutcome>({
         </p>
       )}
 
-      <DialogFooter>
+      <DialogFooter className={DIALOG_FOOTER_CLASS}>
         <DialogClose asChild>
           <Button type="button" variant="outline" disabled={isUploading}>
             {t.cancel}

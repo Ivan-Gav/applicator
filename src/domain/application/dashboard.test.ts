@@ -16,7 +16,9 @@ import {
   calculateDashboardPeriod,
   countDaysToFirstResponse,
   defaultDashboardQuery,
+  ChartStepRefusal,
   chooseStep,
+  findStepRefusal,
   findFirstResponse,
   summarizeFirstResponses,
   MIN_SENT_FOR_SHARES,
@@ -462,6 +464,58 @@ describe("stepFits and effectiveStep", () => {
   });
 });
 
+describe("findStepRefusal and chooseStep, with a point limit", () => {
+  const maxPoints = 31;
+
+  it("refuses a step from one point past the limit", () => {
+    // 31 and 32 days.
+    expect(
+      findStepRefusal({ from: "2026-10-01", to: "2026-10-31" }, ChartStep.Day, maxPoints),
+    ).toBeNull();
+    expect(
+      findStepRefusal({ from: "2026-10-01", to: "2026-11-01" }, ChartStep.Day, maxPoints),
+    ).toBe(ChartStepRefusal.TooManyPoints);
+  });
+
+  it("disables day over three months, and moves a chart in days to weeks", () => {
+    const threeMonths = { from: "2026-08-01", to: "2026-10-31" };
+
+    expect(findStepRefusal(threeMonths, ChartStep.Day, maxPoints)).toBe(
+      ChartStepRefusal.TooManyPoints,
+    );
+    expect(findStepRefusal(threeMonths, ChartStep.Week, maxPoints)).toBeNull();
+    expect(chooseStep(threeMonths, ChartStep.Day, maxPoints)).toBe(ChartStep.Week);
+  });
+
+  it("moves weeks to months, not days, when weeks give too many points", () => {
+    // About 52 weeks: day and week are both refused.
+    const oneYear = { from: "2025-11-01", to: "2026-10-31" };
+
+    expect(findStepRefusal(oneYear, ChartStep.Week, maxPoints)).toBe(
+      ChartStepRefusal.TooManyPoints,
+    );
+    expect(chooseStep(oneYear, ChartStep.Week, maxPoints)).toBe(ChartStep.Month);
+    expect(chooseStep(oneYear, ChartStep.Day, maxPoints)).toBe(ChartStep.Month);
+  });
+
+  it("never refuses month for its points, as nothing coarser is left", () => {
+    const sixYears = { from: "2020-11-01", to: "2026-10-31" };
+
+    expect(findStepRefusal(sixYears, ChartStep.Month, maxPoints)).toBeNull();
+    expect(chooseStep(sixYears, ChartStep.Day, maxPoints)).toBe(ChartStep.Month);
+  });
+
+  it("still refuses a step that fits in one bucket for that reason first", () => {
+    expect(
+      findStepRefusal({ from: "2026-10-01", to: "2026-10-31" }, ChartStep.Month, maxPoints),
+    ).toBe(ChartStepRefusal.OneBucket);
+  });
+
+  it("limits nothing without a limit", () => {
+    expect(findStepRefusal({ from: "2020-01-01", to: "2026-11-10" }, ChartStep.Day)).toBeNull();
+  });
+});
+
 describe("calculateDashboardPeriod", () => {
   const applications = [
     buildSentApplication("2026-08-10"),
@@ -837,10 +891,34 @@ describe("buildDashboard", () => {
     const view = buildDashboard(applications, { ...oneMonth, step: ChartStep.Month }, now, UTC);
 
     expect(view.step).toBe(ChartStep.Week);
-    expect(view.stepsOffered).toEqual({
-      [ChartStep.Day]: true,
-      [ChartStep.Week]: true,
-      [ChartStep.Month]: false,
+    expect(view.stepRefusals).toEqual({
+      [ChartStep.Day]: null,
+      [ChartStep.Week]: null,
+      [ChartStep.Month]: ChartStepRefusal.OneBucket,
+    });
+  });
+
+  it("refuses steps giving more points than the chart has room for, and shows another", () => {
+    const threeMonths = buildQuery({
+      range: DashboardRange.Custom,
+      from: "2026-08-01",
+      to: "2026-10-31",
+    });
+
+    const view = buildDashboard(
+      applications,
+      { ...threeMonths, step: ChartStep.Day },
+      now,
+      UTC,
+      31,
+    );
+
+    expect(view.step).toBe(ChartStep.Week);
+    expect(view.overTime.buckets.length).toBeLessThanOrEqual(31);
+    expect(view.stepRefusals).toEqual({
+      [ChartStep.Day]: ChartStepRefusal.TooManyPoints,
+      [ChartStep.Week]: null,
+      [ChartStep.Month]: null,
     });
   });
 });

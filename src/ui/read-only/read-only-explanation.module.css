@@ -1,0 +1,22 @@
+@reference "../../app/globals.css";
+
+/*
+ * Narrow: docked to the bottom of the viewport instead of anchored to the
+ * control. Radix positions the wrapper around the content with inline styles,
+ * which only !important overrides.
+ */
+:global([data-radix-popper-content-wrapper]):has(> .popover) {
+  @variant max-medium {
+    inset: auto 12px 12px !important;
+    transform: none !important;
+    min-width: 0 !important;
+  }
+}
+
+.popover {
+  @variant max-medium {
+    width: auto;
+    border-radius: 6px;
+    box-shadow: 0 -8px 40px rgb(0 0 0 / 0.4);
+  }
+}

@@ -20,7 +20,8 @@ export function ApplicationFacts({ application, timeZone, now }: ApplicationFact
   const { appliedAt, lastContactAt, archivedAt } = application;
 
   return (
-    <dl className="flex flex-wrap gap-x-7 gap-y-3">
+    // Narrow: three equal columns, under the status tag.
+    <dl className="flex flex-wrap gap-x-7 gap-y-3 max-medium:grid max-medium:w-full max-medium:grid-cols-3 max-medium:gap-x-3">
       <Fact label={t.page.appliedAt}>
         {appliedAt === null ? (
           t.notApplied

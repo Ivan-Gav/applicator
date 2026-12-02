@@ -14,6 +14,7 @@ import {
   AlertDialogTitle,
 } from "@/ui/kit/alert-dialog";
 import { Input } from "@/ui/kit/input";
+import { DIALOG_FOOTER_CLASS } from "@/ui/dialog-footer";
 import { messages } from "@/ui/messages";
 import type { DocumentUseRow } from "./document-row-data";
 
@@ -64,7 +65,7 @@ export function InUseDialogContent({ title, uses, onClose }: InUseDialogContentP
             value={filter}
             placeholder={t.filterPlaceholder}
             autoComplete="off"
-            className="h-9 rounded-[3px] bg-card pr-3 pl-8.5 text-sm md:text-sm dark:bg-card"
+            className="h-9 rounded-[3px] bg-card pr-3 pl-8.5 text-base max-wide:h-11 medium:text-sm dark:bg-card"
             onChange={(event) => setFilter(event.target.value)}
           />
         </div>
@@ -76,7 +77,7 @@ export function InUseDialogContent({ title, uses, onClose }: InUseDialogContentP
         </span>
         <span>{t.versionColumn}</span>
       </div>
-      <ul className="max-h-82.5 overflow-y-auto rounded-[4px] border bg-card [&>li+li]:border-t">
+      <ul className="max-h-82.5 overflow-y-auto rounded-[4px] border bg-card max-medium:max-h-[50vh] [&>li+li]:border-t">
         {shownUses.length === 0 ? (
           <li className="px-3 py-3.5 text-sm text-muted-foreground">{t.nothingMatches}</li>
         ) : (
@@ -85,8 +86,8 @@ export function InUseDialogContent({ title, uses, onClose }: InUseDialogContentP
       </ul>
       <p className="text-[13px] text-muted-foreground">{t.note}</p>
 
-      <AlertDialogFooter>
-        <AlertDialogCancel>{t.close}</AlertDialogCancel>
+      <AlertDialogFooter className={DIALOG_FOOTER_CLASS}>
+        <AlertDialogCancel className="max-medium:w-full">{t.close}</AlertDialogCancel>
       </AlertDialogFooter>
     </AlertDialogContent>
   );
@@ -103,7 +104,7 @@ function UseItem({ use }: UseItemProps) {
     <li>
       <Link
         href={href}
-        className="flex items-center gap-3 px-3 py-2 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        className="flex items-center gap-3 px-3 py-2 outline-none max-wide:min-h-11 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         <StatusSwatch status={status} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">

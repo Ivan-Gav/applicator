@@ -233,12 +233,16 @@ export function DocumentPicker({
   }
 
   return (
+    // Narrow: the type on a line of its own, then the document and Add on one line.
     <div role="group" aria-label={t.addGroup} className="flex flex-wrap items-start gap-2">
       <NativeSelect
         aria-label={t.type}
         value={type ?? ""}
         onChange={handleTypeChange}
-        className={cn("w-44 shrink-0", type === null && "[&>select]:text-muted-foreground")}
+        className={cn(
+          "w-44 shrink-0 max-medium:w-full",
+          type === null && "[&>select]:text-muted-foreground",
+        )}
       >
         <NativeSelectOption value="">{t.anyType}</NativeSelectOption>
         {documentTypes.map((documentType) => (
@@ -248,7 +252,7 @@ export function DocumentPicker({
         ))}
       </NativeSelect>
 
-      <div className="relative min-w-0 flex-[1_1_240px]">
+      <div className="relative min-w-0 flex-[1_1_240px] max-medium:flex-[1_1_0]">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-2.75 size-3.75 -translate-y-1/2 text-muted-foreground" />
         <ReadOnlyExplanation explanation={uploadExplanation} className="w-full">
           <Input
@@ -264,7 +268,7 @@ export function DocumentPicker({
             autoComplete="off"
             value={text}
             placeholder={t.placeholder[type ?? "any"]}
-            className="h-9 rounded-[3px] bg-card pr-3 pl-8.5 text-sm md:text-sm dark:bg-card"
+            className="h-9 rounded-[3px] bg-card pr-3 pl-8.5 text-base medium:text-sm dark:bg-card"
             onChange={handleTextChange}
             onClick={handleFieldClick}
             onKeyDown={handleKeyDown}
@@ -302,7 +306,7 @@ export function DocumentPicker({
               onMouseDown={handleOptionMouseDown}
               onClick={handleUploadOptionClick}
               className={cn(
-                "flex h-10 cursor-default items-center gap-2.25 border-t px-3 font-semibold hover:bg-accent",
+                "flex h-10 cursor-default items-center gap-2.25 border-t px-3 font-semibold hover:bg-accent max-wide:h-11",
                 currentActiveId === UPLOAD_OPTION_ID &&
                   "bg-accent shadow-[inset_3px_0_0_var(--ring)]",
               )}
@@ -319,7 +323,7 @@ export function DocumentPicker({
         size="lg"
         disabled={chosenDocument === null}
         onClick={handleAddClick}
-        className="rounded-[3px] px-3.5 font-semibold"
+        className="rounded-[3px] px-3.5 font-semibold max-wide:h-11"
       >
         {t.add}
       </Button>
@@ -356,16 +360,23 @@ function DocumentOption({ id, document, isTaken, isActive, onChoose }: DocumentO
       onMouseDown={handleOptionMouseDown}
       onClick={handleClick}
       className={cn(
-        "grid h-8.5 cursor-default grid-cols-[120px_minmax(0,1fr)_auto] items-center gap-x-3 px-3",
+        // Narrow: the type and the title; the day uploaded is left out.
+        "grid h-8.5 cursor-default grid-cols-[120px_minmax(0,1fr)_auto] items-center gap-x-3 px-3 max-wide:h-11 max-medium:grid-cols-[auto_minmax(0,1fr)_auto]",
         isTaken ? "opacity-45" : "hover:bg-accent",
         isActive && "bg-accent shadow-[inset_3px_0_0_var(--ring)]",
       )}
     >
       <TypeTag type={type} isCompact />
       <span className="truncate">{title}</span>
-      <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">
-        {isTaken ? t.attached : uploadedOn}
-      </span>
+      {isTaken ? (
+        <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">
+          {t.attached}
+        </span>
+      ) : (
+        <span className="font-mono text-xs whitespace-nowrap text-muted-foreground max-medium:hidden">
+          {uploadedOn}
+        </span>
+      )}
     </div>
   );
 }

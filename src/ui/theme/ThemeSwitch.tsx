@@ -37,7 +37,9 @@ export function ThemeSwitch() {
         disabled={!isHydrated}
         onClick={handleClick}
         className={cn(
-          "ml-1 inline-flex h-5.5 w-10 shrink-0 items-center rounded-full border-[1.5px] border-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+          "relative ml-1 inline-flex h-5.5 w-10 shrink-0 items-center rounded-full border-[1.5px] border-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+          // Below wide the hit area grows to 44px square around the drawing.
+          "max-wide:before:absolute max-wide:before:-inset-x-1 max-wide:before:-inset-y-3.25",
           !isHydrated && AWAITING_HYDRATION_CLASS,
         )}
       >

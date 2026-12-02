@@ -27,30 +27,34 @@ export function DemoBand({ leave }: DemoBandProps) {
 
   return (
     <div className="bg-primary text-primary-foreground">
-      <div className="flex min-h-10 items-center justify-between gap-x-5 gap-y-2 px-6 py-1">
+      {/* Narrow: one 36px row; the sentence is left to the popover the button opens. */}
+      <div className="flex items-center justify-between gap-x-2.5 gap-y-2 py-0 pr-2 pl-4 max-medium:h-9 medium:min-h-10 medium:gap-x-5 medium:px-6 medium:py-1">
         <ReadOnlyExplanation explanation={explanation} className="min-w-0 flex-1">
           <button
             type="button"
             aria-haspopup="dialog"
             aria-expanded={isOpen}
             onClick={handleSummaryClick}
-            className="group flex min-h-8 w-full flex-wrap items-baseline gap-x-3 gap-y-1.5 rounded-xs py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground"
+            className="group flex w-full flex-wrap items-baseline gap-x-3 gap-y-1.5 rounded-xs text-left outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground max-medium:h-9 max-medium:flex-nowrap max-medium:items-center max-medium:gap-x-2 max-wide:relative max-wide:before:absolute max-wide:before:inset-x-0 max-wide:before:-inset-y-1.5 medium:min-h-8 medium:py-1"
           >
-            <span className="font-[family-name:var(--font-tomorrow-bold)] text-base font-bold tracking-[.05em] uppercase">
+            <span className="font-[family-name:var(--font-tomorrow-bold)] text-[15px] font-bold tracking-[.05em] whitespace-nowrap uppercase medium:text-base">
               {t.mode}
             </span>
-            <span className="text-[13px] font-semibold underline-offset-3 group-hover:underline">
+            <span className="text-[13px] font-semibold underline-offset-3 group-hover:underline max-medium:hidden">
               {t.summary}
             </span>
-            <InfoIcon className="size-4 self-center" />
+            <InfoIcon className="size-4 shrink-0 self-center" />
           </button>
         </ReadOnlyExplanation>
         <form action={leave} className="flex shrink-0">
           <button
             type="submit"
-            className="inline-flex h-7 items-center rounded-[3px] bg-primary-foreground px-3 text-[13px] font-semibold text-primary outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-primary"
+            aria-label={t.leave}
+            // Below wide the hit area is 44px tall around the drawing.
+            className="inline-flex h-7 items-center rounded-[3px] max-wide:relative max-wide:before:absolute max-wide:before:inset-x-0 max-wide:before:-inset-y-2 bg-primary-foreground px-3 text-[13px] font-semibold text-primary outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-primary"
           >
-            {t.leave}
+            <span className="medium:hidden">{t.leaveShort}</span>
+            <span className="max-medium:hidden">{t.leave}</span>
           </button>
         </form>
       </div>

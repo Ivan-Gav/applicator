@@ -3,17 +3,22 @@ import userEvent from "@testing-library/user-event";
 import { useRouter } from "next/navigation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@/ui/messages";
+import { startsOverProps } from "./asked-href";
+import { FilterChip } from "./FilterChip";
 import { ListSearch, type ListSearchProps } from "./ListSearch";
+import { SortSelect } from "./SortSelect";
 
 vi.mock("next/navigation", () => ({ useRouter: vi.fn() }));
 
 const mockReplace = vi.fn();
+const mockPush = vi.fn();
 const t = messages.applications.search;
 const props: ListSearchProps = {
   label: t.label,
   placeholder: t.placeholder,
   action: "/list",
   name: "q",
+  shownParam: "shown",
   value: "",
   hiddenFields: [
     ["status", "applied"],
@@ -23,14 +28,16 @@ const props: ListSearchProps = {
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  vi.mocked(useRouter).mockReturnValue({ replace: mockReplace } as unknown as ReturnType<
-    typeof useRouter
-  >);
+  vi.mocked(useRouter).mockReturnValue({
+    replace: mockReplace,
+    push: mockPush,
+  } as unknown as ReturnType<typeof useRouter>);
 });
 
 afterEach(() => {
   vi.useRealTimers();
   mockReplace.mockReset();
+  window.history.replaceState(null, "", "/");
 });
 
 function renderSearch(overrides: Partial<ListSearchProps> = {}) {
@@ -71,6 +78,138 @@ describe("ListSearch", () => {
         scroll: false,
       },
     );
+  });
+
+  it("keeps an order or a filter picked while the search waits, before that list arrives", async () => {
+    const { user, field } = renderSearch();
+    render(
+      <>
+        <SortSelect
+          label="Sort"
+          options={[
+            {
+              sort: "company",
+              direction: "asc",
+              href: "/list",
+              isSelected: true,
+              label: "Company",
+            },
+            {
+              sort: "status",
+              direction: "asc",
+              href: "/list?status=applied&sort=status",
+              isSelected: false,
+              label: "Status",
+            },
+          ]}
+        />
+        <FilterChip isOn={false} href="/list?status=offer&sort=company" count={1}>
+          Offer
+        </FilterChip>
+      </>,
+    );
+
+    await user.type(field, "acme");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Sort" }), "Status");
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(mockReplace).toHaveBeenLastCalledWith("/list?q=acme&status=applied&sort=status", {
+      scroll: false,
+    });
+
+    await user.type(field, " corp");
+    await user.click(screen.getByRole("button", { name: /Offer/ }));
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(mockReplace).toHaveBeenLastCalledWith("/list?q=acme+corp&status=offer&sort=company", {
+      scroll: false,
+    });
+  });
+
+  it("searches the list shown once the picked one has arrived", async () => {
+    const { user, field, view } = renderSearch();
+    render(
+      <FilterChip isOn={false} href="/list?status=offer" count={1}>
+        Offer
+      </FilterChip>,
+    );
+    await user.click(screen.getByRole("button", { name: /Offer/ }));
+    view.rerender(<ListSearch {...props} hiddenFields={[["status", "rejected"]]} />);
+
+    await user.type(field, "acme");
+    await act(() => vi.advanceTimersByTimeAsync(300));
+
+    expect(mockReplace).toHaveBeenLastCalledWith("/list?q=acme&status=rejected", {
+      scroll: false,
+    });
+  });
+
+  it("starts over at the first page after more rows were shown", async () => {
+    const { user, field } = renderSearch();
+    render(
+      <a
+        href="/list?status=applied&sort=company&shown=100"
+        onClick={(event) => event.preventDefault()}
+      >
+        More
+      </a>,
+    );
+    await user.click(screen.getByRole("link", { name: "More" }));
+
+    await user.type(field, "acme");
+    await act(() => vi.advanceTimersByTimeAsync(300));
+
+    expect(mockReplace).toHaveBeenLastCalledWith("/list?q=acme&status=applied&sort=company", {
+      scroll: false,
+    });
+  });
+
+  it("drops a picked filter when going back before its list arrives", async () => {
+    const { user, field } = renderSearch();
+    render(
+      <FilterChip isOn={false} href="/list?status=offer" count={1}>
+        Offer
+      </FilterChip>,
+    );
+    await user.click(screen.getByRole("button", { name: /Offer/ }));
+    window.history.replaceState(null, "", "/list?status=applied&sort=company");
+    fireEvent.popState(window);
+
+    await user.type(field, "acme");
+    await act(() => vi.advanceTimersByTimeAsync(300));
+
+    expect(mockReplace).toHaveBeenLastCalledWith("/list?q=acme&status=applied&sort=company", {
+      scroll: false,
+    });
+  });
+
+  it("keeps a search already sent when a filter is picked before its list arrives", async () => {
+    const { user, field } = renderSearch();
+    render(
+      <FilterChip isOn={false} href="/list?status=offer" count={1}>
+        Offer
+      </FilterChip>,
+    );
+    await user.type(field, "acme");
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    await user.click(screen.getByRole("button", { name: /Offer/ }));
+    await act(() => vi.advanceTimersByTimeAsync(1));
+
+    expect(mockReplace).toHaveBeenLastCalledWith("/list?q=acme&status=offer", { scroll: false });
+  });
+
+  it("drops a search on its way when a link starts the list over", async () => {
+    const { user, field } = renderSearch();
+    render(
+      <a href="/list" onClick={(event) => event.preventDefault()} {...startsOverProps}>
+        Clear
+      </a>,
+    );
+    await user.type(field, "acme");
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    await user.click(screen.getByRole("link", { name: "Clear" }));
+    await act(() => vi.advanceTimersByTimeAsync(300));
+
+    expect(mockReplace).toHaveBeenCalledOnce();
+    expect(field).toHaveValue("");
   });
 
   it("leaves a blank search out of the URL", async () => {

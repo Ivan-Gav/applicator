@@ -11,6 +11,7 @@ import { documentLanguages, documentTypes } from "@/domain/document/model";
 import { SortDirection } from "@/lib/sort-direction";
 import type { DocumentListControls } from "@/ui/documents/DocumentList";
 import type { SortLink } from "@/ui/SortableHead";
+import type { SortOption } from "@/ui/SortSelect";
 
 /**
  * Search, filters and counts for the list, each control's link built here.
@@ -35,6 +36,7 @@ export function buildDocumentListControls(
       action: routes.documents,
       name: documentsSearchParam.search,
       value: query.search,
+      shownParam: documentsSearchParam.shown,
       hiddenFields: [...new URLSearchParams(buildPath({ search: "" }).split("?")[1])],
     },
     types: documentTypes
@@ -66,6 +68,14 @@ export function buildDocumentListControls(
   };
 }
 
+/**
+ * The list in an order, keeping its search and filters. The one path both the
+ * column headers and the narrow sort select lead to.
+ */
+function buildSortedPath(query: DocumentListQuery, sort: DocumentSort, direction: SortDirection) {
+  return buildDocumentsPath({ ...query, sort, direction });
+}
+
 /** Each sortable column's header link: the ordered column reverses, any other starts in its first direction. */
 export function buildDocumentSortLinks(query: DocumentListQuery): Record<DocumentSort, SortLink> {
   const buildSortLink = (sort: DocumentSort): SortLink => {
@@ -74,7 +84,7 @@ export function buildDocumentSortLinks(query: DocumentListQuery): Record<Documen
       ? reverseDirection(query.direction)
       : getFirstDocumentDirection(sort);
     return {
-      href: buildDocumentsPath({ ...query, sort, direction }),
+      href: buildSortedPath(query, sort, direction),
       direction: isOrdered ? query.direction : null,
     };
   };
@@ -84,6 +94,34 @@ export function buildDocumentSortLinks(query: DocumentListQuery): Record<Documen
     [DocumentSort.Type]: buildSortLink(DocumentSort.Type),
     [DocumentSort.Language]: buildSortLink(DocumentSort.Language),
   };
+}
+
+/** The orders the narrow sort select offers, in its order. */
+const selectableOrders: readonly (readonly [DocumentSort, SortDirection])[] = [
+  [DocumentSort.Uploaded, SortDirection.Descending],
+  [DocumentSort.Uploaded, SortDirection.Ascending],
+  [DocumentSort.Title, SortDirection.Ascending],
+  [DocumentSort.Title, SortDirection.Descending],
+  [DocumentSort.Type, getFirstDocumentDirection(DocumentSort.Type)],
+  [DocumentSort.Language, getFirstDocumentDirection(DocumentSort.Language)],
+];
+
+/**
+ * The narrow sort select's options. An order it does not offer, reached from a
+ * column header on a wider screen, is added last, so the select can show it.
+ */
+export function buildDocumentSortOptions(query: DocumentListQuery): SortOption<DocumentSort>[] {
+  const isCurrent = (sort: DocumentSort, direction: SortDirection) =>
+    sort === query.sort && direction === query.direction;
+  const orders = selectableOrders.some(([sort, direction]) => isCurrent(sort, direction))
+    ? selectableOrders
+    : [...selectableOrders, [query.sort, query.direction] as const];
+  return orders.map(([sort, direction]) => ({
+    sort,
+    direction,
+    href: buildSortedPath(query, sort, direction),
+    isSelected: isCurrent(sort, direction),
+  }));
 }
 
 // The chosen values with `value` switched, kept in list order.

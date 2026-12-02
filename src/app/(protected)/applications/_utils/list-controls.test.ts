@@ -14,7 +14,11 @@ import {
   defaultListQuery,
   SortDirection,
 } from "@/domain/application/list";
-import { buildApplicationListControls, buildApplicationSortLinks } from "./list-controls";
+import {
+  buildApplicationListControls,
+  buildApplicationSortLinks,
+  buildApplicationSortOptions,
+} from "./list-controls";
 
 const view = ApplicationsView.Active;
 
@@ -210,5 +214,75 @@ describe("buildApplicationSortLinks", () => {
     const link = buildApplicationSortLinks({ view, query })[ApplicationSort.Company];
 
     expect(parseStateAt(link.href).query).toMatchObject({ search: "acme", statuses: ["offer"] });
+  });
+});
+
+describe("buildApplicationSortOptions", () => {
+  const reverse = (direction: SortDirection) =>
+    direction === SortDirection.Ascending ? SortDirection.Descending : SortDirection.Ascending;
+
+  it("offers the narrow orders in their order, the list's own selected", () => {
+    const options = buildApplicationSortOptions({ view, query: defaultListQuery });
+
+    expect(options.map(({ sort, direction }) => [sort, direction])).toEqual([
+      [ApplicationSort.AppliedAt, SortDirection.Descending],
+      [ApplicationSort.AppliedAt, SortDirection.Ascending],
+      [ApplicationSort.Company, SortDirection.Ascending],
+      [ApplicationSort.Company, SortDirection.Descending],
+      [ApplicationSort.Status, SortDirection.Ascending],
+      [ApplicationSort.Waiting, SortDirection.Descending],
+      [ApplicationSort.Waiting, SortDirection.Ascending],
+    ]);
+    expect(options.filter(({ isSelected }) => isSelected)).toEqual([
+      expect.objectContaining({
+        sort: defaultListQuery.sort,
+        direction: defaultListQuery.direction,
+      }),
+    ]);
+  });
+
+  // One contract, two controls: from the same list, an option and the column
+  // header that leads to the same order lead to the same URL.
+  it.each(
+    buildApplicationSortOptions({ view, query: defaultListQuery }).map(({ sort, direction }) => [
+      sort,
+      direction,
+    ]),
+  )("leads to %s, %s exactly where the column header does", (sort, direction) => {
+    const query: ApplicationListQuery = {
+      ...defaultListQuery,
+      search: "acme",
+      statuses: ["applied"],
+      cities: ["Munich"],
+      isWaitingLongOnly: true,
+      // The header reverses the order it is in, so start from the opposite one.
+      sort,
+      direction: reverse(direction),
+    };
+
+    const header = buildApplicationSortLinks({ view, query })[sort];
+    const option = buildApplicationSortOptions({ view, query }).find(
+      (candidate) => candidate.sort === sort && candidate.direction === direction,
+    );
+
+    expect(option?.href).toBe(header.href);
+    expect(parseStateAt(header.href).query).toEqual({ ...query, direction });
+  });
+
+  it("adds an order it does not offer, selected, when the list is in it", () => {
+    const query = {
+      ...defaultListQuery,
+      sort: ApplicationSort.City,
+      direction: SortDirection.Ascending,
+    };
+
+    const options = buildApplicationSortOptions({ view, query });
+
+    expect(options).toHaveLength(8);
+    expect(options.at(-1)).toMatchObject({
+      sort: ApplicationSort.City,
+      direction: SortDirection.Ascending,
+      isSelected: true,
+    });
   });
 });

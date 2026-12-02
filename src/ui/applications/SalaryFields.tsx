@@ -99,15 +99,16 @@ export function SalaryFields({
           <LeaveEmptyButton field={t.title} onClick={() => onLeaveEmpty(["salary"])} />
         )}
 
-        {/* A row per amount: its label, then the from and to boxes, which carry their own names. */}
-        <div className="grid grid-cols-[7rem_1fr_1fr] items-center gap-x-2.5 gap-y-2">
+        {/* A row per amount: its label, then the from and to boxes, which carry their own names.
+            On narrow the label takes a line of its own; from and to stay side by side, as one range. */}
+        <div className="grid grid-cols-[7rem_1fr_1fr] items-center gap-x-2.5 gap-y-2 max-medium:grid-cols-2">
           {salaryAmounts.map((amount) => {
             const pastedValues = findPastedValues(amount);
             const isInvalid = errors?.[amount] !== undefined || pastedValues.length > 0;
             const errorId = `salary-${amount}-error`;
             return (
               <Fragment key={amount}>
-                <span aria-hidden className="text-[13px] font-semibold">
+                <span aria-hidden className="text-[13px] font-semibold max-medium:col-span-2">
                   {t.rows[amount]}
                 </span>
                 {(["min", "max"] as const).map((end) => (
@@ -129,12 +130,12 @@ export function SalaryFields({
                 {isInvalid && (
                   <FieldError
                     id={errorId}
-                    className="col-span-3"
+                    className="col-span-3 max-medium:col-span-2"
                     errors={[{ message: t.errors.amount }, ...pastedValues.map(toPastedValueError)]}
                   />
                 )}
                 {pastedValues.length > 0 && (
-                  <div className="col-span-3">
+                  <div className="col-span-3 max-medium:col-span-2">
                     <LeaveEmptyButton
                       field={t.rows[amount]}
                       onClick={() => onLeaveEmpty(pastedValues.map(({ field }) => field))}
@@ -146,7 +147,7 @@ export function SalaryFields({
           })}
         </div>
 
-        <div className="grid grid-cols-[7rem_1fr] gap-2.5">
+        <div className="grid grid-cols-[7rem_1fr] gap-2.5 max-medium:grid-cols-1">
           <Field data-invalid={isCurrencyInvalid ? true : undefined}>
             <FieldLabel htmlFor="salary-currency">{t.currency}</FieldLabel>
             <Input

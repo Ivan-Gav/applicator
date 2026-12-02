@@ -1,15 +1,22 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Application } from "@/domain/application/model";
-import { formatDay } from "@/lib/date";
+import { formatDay, formatShortDay } from "@/lib/date";
 import { buildApplication } from "@/test/application.fixture";
 import { messages } from "@/ui/messages";
-import { ApplicationSort, SortDirection } from "@/domain/application/list";
+import { ApplicationSort, LONG_WAIT_DAYS, SortDirection } from "@/domain/application/list";
 import type { SortLink } from "@/ui/SortableHead";
+import type { SortOption } from "@/ui/SortSelect";
 import { type ApplicationListControls, ApplicationList } from "./ApplicationList";
 
-// The search and the filter chips navigate through the router.
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+// The search, the filter chips and the sort select navigate through the router.
+const mockPush = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mockPush, replace: vi.fn() }) }));
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
 
 const t = messages.applications;
 // Midnight in Berlin on 1 September; still 31 August in UTC.
@@ -42,8 +49,23 @@ const sorting = Object.fromEntries(
   ]),
 ) as Record<ApplicationSort, SortLink>;
 
+const sortOptions: SortOption<ApplicationSort>[] = [
+  {
+    sort: ApplicationSort.AppliedAt,
+    direction: SortDirection.Descending,
+    href: "/list",
+    isSelected: true,
+  },
+  {
+    sort: ApplicationSort.Company,
+    direction: SortDirection.Ascending,
+    href: "/list?sort=company&dir=asc",
+    isSelected: false,
+  },
+];
+
 const controls: ApplicationListControls = {
-  search: { action: "/list", name: "q", value: "", hiddenFields: [] },
+  search: { action: "/list", name: "q", value: "", hiddenFields: [], shownParam: "shown" },
   filters: { statuses: [], waitingLong: null, cities: null, clearHref: null },
   total: 28,
   matching: 15,
@@ -67,6 +89,7 @@ function renderList(
       showMoreHref={showMoreHref}
       controls={controls}
       sorting={sorting}
+      sortOptions={sortOptions}
       addHref="/new"
       activeHref="/list"
       archivedHref="/list?view=archived"
@@ -83,6 +106,17 @@ function getRows(table: HTMLElement) {
   return rows;
 }
 
+// The table shows from medium up and the cards on narrow; jsdom applies no CSS, so both are there.
+function getTable(name: string = t.title) {
+  return screen.getByRole("table", { name });
+}
+
+function getCards(name: string = t.title) {
+  return within(screen.getByRole("list", { name })).getAllByRole("listitem");
+}
+
+const getDaysBeforeNow = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+
 describe("ApplicationList", () => {
   it("tells a user without applications how to add one", () => {
     renderList([]);
@@ -91,6 +125,7 @@ describe("ApplicationList", () => {
     expect(screen.getByText(t.empty.description)).toBeVisible();
     expect(screen.getByRole("link", { name: t.add })).toHaveAttribute("href", "/new");
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
   });
 
   it("shows date, company and position, city and work mode, status and waiting, and nothing else", () => {
@@ -116,7 +151,7 @@ describe("ApplicationList", () => {
       buildApplication({ companyName: "Acme", positionTitle: "Backend Engineer", appliedAt: null }),
     ]);
 
-    const table = screen.getByRole("table", { name: t.title });
+    const table = getTable();
     expect(
       within(table)
         .getAllByRole("columnheader")
@@ -135,9 +170,10 @@ describe("ApplicationList", () => {
       throw new Error("expected two application rows");
     }
     const cells = within(newest).getAllByRole("cell");
+    // The position alone on wide; on medium, where the City column is not shown, with the city.
     expect(cells.slice(0, 3).map((cell) => cell.textContent)).toEqual([
       formatDay(appliedAt, TIME_ZONE),
-      "GlobexPlatform Engineer",
+      `GlobexPlatform Engineer${t.positionAndCity("Platform Engineer", "Berlin")}`,
       `Berlin${t.workMode.hybrid}`,
     ]);
     expect(within(newest).getByText(formatDay(appliedAt, TIME_ZONE))).toHaveAttribute(
@@ -168,7 +204,7 @@ describe("ApplicationList", () => {
       buildApplication({ companyName: "Hooli", status: "rejected" }),
     ]);
 
-    const [waiting, closed] = getRows(screen.getByRole("table", { name: t.title }));
+    const [waiting, closed] = getRows(getTable());
     expect(within(waiting!).getAllByRole("cell")[4]).toHaveTextContent(t.waiting.days(76));
     expect(within(closed!).getAllByRole("cell")[4]).toHaveTextContent(t.waiting.none);
     expect(within(closed!).getAllByRole("cell")[4]).toHaveTextContent(t.waiting.noneSpoken);
@@ -178,10 +214,12 @@ describe("ApplicationList", () => {
     renderList([buildApplication({ id: "00000000-0000-4000-8000-0000000000a7" })]);
     const name = t.name({ companyName: "Acme", positionTitle: "Engineer" });
 
-    expect(screen.getByRole("link", { name })).toHaveAttribute(
-      "href",
-      "/list/00000000-0000-4000-8000-0000000000a7",
-    );
+    for (const container of [getTable(), ...getCards()]) {
+      expect(within(container).getByRole("link", { name })).toHaveAttribute(
+        "href",
+        "/list/00000000-0000-4000-8000-0000000000a7",
+      );
+    }
     expect(
       screen.queryByRole("link", { name: t.actions.label("Edit", name) }),
     ).not.toBeInTheDocument();
@@ -191,12 +229,18 @@ describe("ApplicationList", () => {
     renderList([buildApplication({ companyName: "Globex", positionTitle: "SRE" })]);
     const name = t.name({ companyName: "Globex", positionTitle: "SRE" });
 
-    for (const action of [t.actions.archive, t.actions.delete]) {
-      expect(screen.getByRole("button", { name: t.actions.label(action, name) })).toBeVisible();
+    for (const container of [getTable(), ...getCards()]) {
+      for (const action of [t.actions.archive, t.actions.delete]) {
+        expect(
+          within(container).getByRole("button", { name: t.actions.label(action, name) }),
+        ).toBeVisible();
+      }
+      expect(
+        within(container).getByRole("button", {
+          name: t.statusChange.trigger(t.status.applied, name),
+        }),
+      ).toBeVisible();
     }
-    expect(
-      screen.getByRole("button", { name: t.statusChange.trigger(t.status.applied, name) }),
-    ).toBeVisible();
   });
 
   it("marks the active view as current and links to the archived one", () => {
@@ -217,10 +261,11 @@ describe("ApplicationList", () => {
     renderList([buildApplication({ archivedAt: appliedAt })], { isArchived: true });
     const name = t.name({ companyName: "Acme", positionTitle: "Engineer" });
 
-    expect(screen.getByRole("table", { name: t.views.archived })).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: t.actions.label(t.actions.unarchive, name) }),
-    ).toBeVisible();
+    for (const container of [getTable(t.views.archived), ...getCards(t.views.archived)]) {
+      expect(
+        within(container).getByRole("button", { name: t.actions.label(t.actions.unarchive, name) }),
+      ).toBeVisible();
+    }
     expect(
       within(screen.getByRole("navigation", { name: t.views.label })).getByRole("link", {
         name: t.views.archived,
@@ -285,6 +330,88 @@ describe("ApplicationList", () => {
     });
 
     expect(screen.getByText(t.count(28))).toBeVisible();
+  });
+
+  it("shows each application as a card: company and day applied, position and city, status and actions, no waiting", () => {
+    renderList([
+      buildApplication({
+        companyName: "Globex",
+        positionTitle: "Platform Engineer",
+        city: "Berlin",
+        workMode: "hybrid",
+        status: "interview",
+        appliedAt,
+        lastContactAt: null,
+      }),
+      buildApplication({ companyName: "Acme", positionTitle: "Backend Engineer", city: null }),
+    ]);
+    const name = t.name({ companyName: "Globex", positionTitle: "Platform Engineer" });
+
+    const [globex, acme] = getCards();
+    if (!globex || !acme) {
+      throw new Error("expected two cards");
+    }
+    expect(within(globex).getByRole("link", { name })).toHaveTextContent("Globex");
+    expect(globex).not.toHaveTextContent(t.waiting.daysSpoken(14));
+    expect(
+      within(globex).getByText(t.positionAndCity("Platform Engineer", "Berlin")),
+    ).toBeVisible();
+    expect(globex).not.toHaveTextContent(t.workMode.hybrid);
+    expect(within(globex).getByText(formatShortDay(appliedAt, TIME_ZONE, now))).toHaveAttribute(
+      "datetime",
+      "2026-09-01",
+    );
+    expect(
+      within(globex).getByRole("button", {
+        name: t.statusChange.trigger(t.status.interview, name),
+      }),
+    ).toBeVisible();
+    expect(within(acme).getByText("Backend Engineer")).toBeVisible();
+  });
+
+  // The table's Waiting cell; cards show the day applied instead.
+  function getWaitingCell() {
+    const [row] = getRows(getTable());
+    const cell = row && within(row).getAllByRole("cell")[4];
+    if (!cell) {
+      throw new Error("expected one row");
+    }
+    return cell;
+  }
+
+  it(`marks a wait of ${LONG_WAIT_DAYS} days in the foreground colour and weight 600`, () => {
+    renderList([buildApplication({ appliedAt: getDaysBeforeNow(LONG_WAIT_DAYS) })]);
+
+    const cell = getWaitingCell();
+    expect(cell).toHaveTextContent(t.waiting.days(LONG_WAIT_DAYS));
+    expect(cell).toHaveClass("font-semibold", "text-foreground");
+    expect(cell).not.toHaveClass("text-muted-foreground");
+  });
+
+  it(`leaves a wait of ${LONG_WAIT_DAYS - 1} days muted`, () => {
+    renderList([buildApplication({ appliedAt: getDaysBeforeNow(LONG_WAIT_DAYS - 1) })]);
+
+    const cell = getWaitingCell();
+    expect(cell).toHaveTextContent(t.waiting.days(LONG_WAIT_DAYS - 1));
+    expect(cell).toHaveClass("text-muted-foreground");
+    expect(cell).not.toHaveClass("font-semibold");
+  });
+
+  it("orders the cards through the sort select, showing the order the list is in", async () => {
+    renderList([buildApplication()], { controls });
+    const user = userEvent.setup();
+    const select = screen.getByRole("combobox", { name: t.sort.label });
+
+    expect(select).toHaveDisplayValue(t.sort.option.applied.desc);
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual([t.sort.option.applied.desc, t.sort.option.company.asc]);
+
+    await user.selectOptions(select, t.sort.option.company.asc);
+
+    expect(mockPush).toHaveBeenCalledWith("/list?sort=company&dir=asc", { scroll: false });
   });
 
   it("offers no search or filters for an empty view", () => {

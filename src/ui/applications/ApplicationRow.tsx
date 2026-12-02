@@ -9,6 +9,7 @@ import { ABOVE_ROW_LINK_CLASS, STRETCHED_ROW_LINK_CLASS } from "@/ui/row-link";
 import { type ApplicationActionHandlers, ApplicationActions } from "./ApplicationActions";
 import { type ChangeStatus, StatusTag } from "./StatusTag";
 import { WaitingDays } from "./WaitingDays";
+import { getWaitingEmphasisClass } from "./waiting-emphasis";
 
 const t = messages.applications;
 const SECOND_LINE_CLASS = "block text-[13px] text-muted-foreground";
@@ -26,6 +27,7 @@ export type ApplicationRowProps = {
   actions: ApplicationRowActions;
 };
 
+/** One application in the table, from medium up; on medium the city joins the position. */
 export function ApplicationRow({ application, href, timeZone, now, actions }: ApplicationRowProps) {
   const { id, appliedAt, companyName, positionTitle, city, workMode, status, archivedAt } =
     application;
@@ -40,7 +42,7 @@ export function ApplicationRow({ application, href, timeZone, now, actions }: Ap
           <FormattedDay instant={appliedAt} timeZone={timeZone} className="font-mono text-[13px]" />
         )}
       </TableCell>
-      <TableCell className="min-w-65 whitespace-normal">
+      <TableCell className="min-w-65 whitespace-normal max-wide:min-w-28 max-wide:wrap-anywhere">
         {/* The one link of the row; its ::after covers the whole row. */}
         <Link href={href} aria-label={name} className={STRETCHED_ROW_LINK_CLASS}>
           <span
@@ -48,10 +50,13 @@ export function ApplicationRow({ application, href, timeZone, now, actions }: Ap
           >
             {companyName}
           </span>
-          <span className={SECOND_LINE_CLASS}>{positionTitle}</span>
+          <span className={cn(SECOND_LINE_CLASS, "max-wide:hidden")}>{positionTitle}</span>
+          <span className={cn(SECOND_LINE_CLASS, "wide:hidden")}>
+            {t.positionAndCity(positionTitle, city)}
+          </span>
         </Link>
       </TableCell>
-      <TableCell>
+      <TableCell className="max-wide:hidden">
         {city}
         {workMode !== null && <span className={SECOND_LINE_CLASS}>{t.workMode[workMode]}</span>}
       </TableCell>
@@ -60,7 +65,12 @@ export function ApplicationRow({ application, href, timeZone, now, actions }: Ap
           <StatusTag application={application} changeStatus={actions.changeStatus} />
         </div>
       </TableCell>
-      <TableCell className="text-right font-mono text-[13px]">
+      <TableCell
+        className={cn(
+          "text-right font-mono text-[13px]",
+          getWaitingEmphasisClass(application, now),
+        )}
+      >
         <WaitingDays days={countDaysWithoutResponse(application, now)} />
       </TableCell>
       <TableCell>

@@ -49,7 +49,11 @@ export function BreakdownCard({
         <Figure value={distinct} word={word(distinct)} />
       </div>
       {(rows.length > 0 || notSpecified !== null) && (
-        <ul className={hasTwoColumns ? "columns-[340px_2] gap-x-12" : "flex flex-col"}>
+        <ul
+          className={
+            hasTwoColumns ? "columns-[340px_2] gap-x-12 max-medium:columns-1" : "flex flex-col"
+          }
+        >
           {shownRows.map((row) => (
             <BreakdownBar
               key={row.label}
@@ -81,7 +85,7 @@ export function BreakdownCard({
           type="button"
           aria-expanded={isExpanded}
           onClick={() => setIsExpanded(!isExpanded)}
-          className="self-start rounded-xs py-0.5 text-[13px] font-semibold underline underline-offset-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="self-start rounded-xs py-0.5 text-[13px] font-semibold underline underline-offset-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-wide:min-h-11"
         >
           {isExpanded ? t.showFewer : t.showAll(distinct)}
         </button>
@@ -104,7 +108,7 @@ function BreakdownBar({ row, width, shouldShowShare, isRest = false }: Breakdown
   return (
     <li
       title={t.rowTitle(label, count)}
-      className="mb-1 grid min-h-7 break-inside-avoid grid-cols-[minmax(0,128px)_minmax(0,1fr)_30px_40px] items-center gap-x-2.5"
+      className="mb-1 grid min-h-7 break-inside-avoid grid-cols-[minmax(0,128px)_minmax(0,1fr)_30px_40px] items-center gap-x-2.5 max-medium:grid-cols-[104px_minmax(0,1fr)_30px_40px]"
     >
       <span className={cn("truncate text-sm", isRest && "text-muted-foreground")}>{label}</span>
       <span className="flex">

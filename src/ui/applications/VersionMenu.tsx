@@ -50,7 +50,7 @@ export function VersionMenu({ title, versions, sentId, onPick }: VersionMenuProp
             ref={triggerRef}
             type="button"
             aria-label={t.version(title)}
-            className="-ml-1.25 inline-flex max-w-42.5 items-center gap-1.25 rounded-[3px] px-1.25 py-0.75 font-mono text-[13px] text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className="-ml-1.25 inline-flex max-w-42.5 items-center gap-1.25 rounded-[3px] px-1.25 py-0.75 font-mono text-[13px] text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-wide:min-h-11 max-medium:max-w-full"
           >
             <span className="truncate">{sentVersion?.name}</span>
             <svg
@@ -71,7 +71,7 @@ export function VersionMenu({ title, versions, sentId, onPick }: VersionMenuProp
         <DropdownMenuContent
           container={menuContainer}
           onPointerDownOutside={handlePointerDownOutside}
-          className="w-auto min-w-65"
+          className="w-auto min-w-65 max-medium:w-[min(260px,calc(100vw-24px))] max-medium:min-w-0"
         >
           <DropdownMenuRadioGroup
             aria-labelledby={menuTitleId}
@@ -83,7 +83,7 @@ export function VersionMenu({ title, versions, sentId, onPick }: VersionMenuProp
               <DropdownMenuPrimitive.RadioItem
                 key={id}
                 value={id}
-                className="flex h-8.5 cursor-default items-center justify-between gap-2.5 rounded-md px-2.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:ring-2 focus:ring-ring focus:ring-inset"
+                className="flex h-8.5 cursor-default items-center max-wide:h-11 justify-between gap-2.5 rounded-md px-2.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:ring-2 focus:ring-ring focus:ring-inset"
               >
                 <span className="inline-flex min-w-0 items-center gap-2">
                   <span aria-hidden className="w-3 shrink-0">

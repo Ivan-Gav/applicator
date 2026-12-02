@@ -83,13 +83,15 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
       <div className="flex flex-col gap-4.5">
         <Link
           href={buildApplicationsPath()}
-          className="self-start text-[13px] text-muted-foreground underline-offset-4 hover:underline"
+          className="inline-flex items-center self-start text-[13px] text-muted-foreground underline-offset-4 hover:underline max-wide:min-h-11"
         >
           {t.back}
         </Link>
         <div className="flex flex-col gap-1">
-          <h1 className="text-[30px] leading-tight font-semibold">{companyName}</h1>
-          <p className="text-lg text-muted-foreground">{positionTitle}</p>
+          <h1 className="text-[30px] leading-tight font-semibold max-medium:text-[26px]">
+            {companyName}
+          </h1>
+          <p className="text-lg text-muted-foreground max-medium:text-base">{positionTitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-x-7 gap-y-3">

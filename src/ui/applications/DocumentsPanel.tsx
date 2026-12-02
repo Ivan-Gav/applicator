@@ -130,18 +130,21 @@ function AttachedRow({ document, sentId, onPick, onRemove }: AttachedRowProps) {
   }
 
   return (
-    <li className="flex min-h-10.5 flex-wrap items-center gap-x-4 gap-y-1 border-b py-1.5 sm:grid sm:grid-cols-[minmax(0,1fr)_132px_170px_32px] sm:py-0">
+    // Narrow: the title with Remove on its right, then the type and the version on a line below.
+    <li className="grid min-h-10.5 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b py-1.5 medium:grid-cols-[minmax(0,1fr)_132px_170px_44px] medium:py-0 wide:grid-cols-[minmax(0,1fr)_132px_170px_32px]">
       <a
         href={sentVersion.open}
         target="_blank"
         rel="noopener"
         aria-label={messages.documents.open(title, hasVersions ? sentVersion.name : null)}
-        className="w-full text-sm font-semibold wrap-anywhere underline-offset-3 hover:underline sm:w-auto"
+        className="col-span-2 text-sm font-semibold wrap-anywhere underline-offset-3 hover:underline medium:col-span-1"
       >
         {title}
       </a>
-      <TypeTag type={type} />
-      <div className="min-w-0 flex-1 sm:flex-none">
+      <div className="row-start-2 medium:row-start-auto">
+        <TypeTag type={type} />
+      </div>
+      <div className="col-span-2 row-start-2 min-w-0 medium:col-span-1 medium:row-start-auto">
         {hasVersions && (
           <VersionMenu title={title} versions={versions} sentId={sentVersion.id} onPick={onPick} />
         )}
@@ -152,7 +155,10 @@ function AttachedRow({ document, sentId, onPick, onRemove }: AttachedRowProps) {
         size="icon"
         aria-label={t.remove(title)}
         onClick={onRemove}
-        className={DESTRUCTIVE_ICON_BUTTON_CLASS}
+        className={cn(
+          DESTRUCTIVE_ICON_BUTTON_CLASS,
+          "col-start-3 row-start-1 medium:col-start-auto medium:row-start-auto",
+        )}
       >
         <DeleteIcon className="size-5" />
       </Button>

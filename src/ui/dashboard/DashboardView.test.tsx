@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ChartSeries,
   ChartStep,
@@ -11,6 +11,7 @@ import {
   defaultDashboardQuery,
 } from "@/domain/application/dashboard";
 import type { ApplicationStatus } from "@/domain/application/model";
+import { stubNarrowViewport } from "@/test/viewport";
 import { messages } from "@/ui/messages";
 import { DashboardView } from "./DashboardView";
 
@@ -132,6 +133,97 @@ describe("DashboardView", () => {
 
     await user.click(month);
     expect(onQueryChange).not.toHaveBeenCalled();
+  });
+
+  describe("on a narrow screen", () => {
+    beforeEach(() => {
+      stubNarrowViewport();
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("disables day over three months, for too many points, and shows weeks instead", async () => {
+      const { onQueryChange, user } = renderView([buildSentApplication("2026-08-10")], {
+        range: DashboardRange.All,
+        step: ChartStep.Day,
+      });
+      const steps = screen.getByRole("group", { name: t.overTime.steps.label });
+      const day = within(steps).getByRole("button", { name: t.overTime.steps.day });
+
+      expect(day).toHaveAttribute("aria-disabled", "true");
+      expect(day).toHaveAttribute("title", t.overTime.tooManyPoints);
+      expect(within(steps).getByRole("button", { name: t.overTime.steps.week })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(screen.getByRole("img", { name: /^Events per week/ })).toBeVisible();
+
+      await user.click(day);
+      expect(onQueryChange).not.toHaveBeenCalled();
+    });
+
+    it("moves a chart in weeks to months when weeks give too many points", () => {
+      renderView([buildSentApplication("2025-10-01")], {
+        range: DashboardRange.All,
+        step: ChartStep.Week,
+      });
+      const steps = screen.getByRole("group", { name: t.overTime.steps.label });
+
+      expect(within(steps).getByRole("button", { name: t.overTime.steps.week })).toHaveAttribute(
+        "title",
+        t.overTime.tooManyPoints,
+      );
+      expect(within(steps).getByRole("button", { name: t.overTime.steps.month })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    });
+
+    it("leaves a step that fits its points alone", () => {
+      renderView([buildSentApplication("2026-10-20")], {
+        range: DashboardRange.All,
+        step: ChartStep.Day,
+      });
+
+      expect(
+        within(screen.getByRole("group", { name: t.overTime.steps.label })).getByRole("button", {
+          name: t.overTime.steps.day,
+        }),
+      ).toHaveAttribute("aria-pressed", "true");
+    });
+  });
+
+  it("offers every step that fits on a wide screen, however many points it gives", () => {
+    renderView([buildSentApplication("2026-08-10")], {
+      range: DashboardRange.All,
+      step: ChartStep.Day,
+    });
+
+    expect(
+      within(screen.getByRole("group", { name: t.overTime.steps.label })).getByRole("button", {
+        name: t.overTime.steps.day,
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("names the chart's period under its title, as the query sets it", () => {
+    const applications = [buildSentApplication("2026-10-01")];
+
+    renderView(applications, { range: DashboardRange.All });
+    expect(within(getCard(t.overTime.title)).getByText("1 Oct 2026 – 10 Nov 2026")).toBeVisible();
+
+    renderView(applications, {
+      range: DashboardRange.Custom,
+      from: "2026-10-05",
+      to: "2026-10-20",
+    });
+    expect(
+      within(screen.getAllByRole("region", { name: t.overTime.title })[1]!).getByText(
+        "5 Oct 2026 – 20 Oct 2026",
+      ),
+    ).toBeVisible();
   });
 
   it("switches a line on or off, keeping the others", async () => {

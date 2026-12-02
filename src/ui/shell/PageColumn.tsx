@@ -23,7 +23,7 @@ export function PageColumn({ width, children }: PageColumnProps) {
     <div
       data-column={width}
       className={cn(
-        "mx-auto flex w-full max-w-(--content-width) flex-col px-6",
+        "mx-auto flex w-full max-w-(--content-width) flex-col px-4 medium:px-6",
         width === ColumnWidth.Wide ? "gap-4.5" : "gap-8",
       )}
     >

@@ -19,6 +19,7 @@ import {
   AlertDialogTrigger,
 } from "@/ui/kit/alert-dialog";
 import { Button } from "@/ui/kit/button";
+import { DIALOG_FOOTER_CLASS } from "@/ui/dialog-footer";
 import { messages } from "@/ui/messages";
 import { ReadOnlyExplanation } from "@/ui/read-only/ReadOnlyExplanation";
 import { explainInstead, useReadOnlyExplanation } from "@/ui/read-only/ReadOnlyProvider";
@@ -98,7 +99,11 @@ export function ApplicationActions({ application, actions }: ApplicationActionsP
               aria-label={t.label(archiveLabel, name)}
               onClick={handleArchiveClick}
             >
-              {isArchived ? <RestoreIcon className="size-5" /> : <ArchiveIcon className="size-5" />}
+              {isArchived ? (
+                <RestoreIcon className="size-5 max-medium:size-7.5" />
+              ) : (
+                <ArchiveIcon className="size-5 max-medium:size-7.5" />
+              )}
             </Button>
           </IconTooltip>
         </ReadOnlyExplanation>
@@ -117,7 +122,7 @@ export function ApplicationActions({ application, actions }: ApplicationActionsP
                   aria-label={t.label(t.delete, name)}
                   onClick={(event) => explainInstead(event, deleteExplanation)}
                 >
-                  <DeleteIcon className="size-5" />
+                  <DeleteIcon className="size-5 max-medium:size-7.5" />
                 </Button>
               </AlertDialogTrigger>
             </IconTooltip>
@@ -127,7 +132,7 @@ export function ApplicationActions({ application, actions }: ApplicationActionsP
               <AlertDialogTitle>{deleteDialogText.title}</AlertDialogTitle>
               <AlertDialogDescription>{deleteDialogText.description(name)}</AlertDialogDescription>
             </AlertDialogHeader>
-            <AlertDialogFooter>
+            <AlertDialogFooter className={DIALOG_FOOTER_CLASS}>
               <AlertDialogCancel>{deleteDialogText.cancel}</AlertDialogCancel>
               <Button variant="destructive" disabled={isDeleting} onClick={handleConfirmDelete}>
                 {isDeleting ? deleteDialogText.deleting : deleteDialogText.confirm}

@@ -58,7 +58,7 @@ test.describe("without a session", () => {
     await page.getByRole("button", { name: t.submit }).click();
 
     await expect(page.getByRole("heading", { level: 1, name: t.inbox.title })).toBeVisible();
-    await expect(page.getByText(formUser.email)).toBeVisible();
+    await expect(page.getByText(formUser.email, { exact: true })).toBeVisible();
 
     await page.goto(await fetchMagicLinkCallbackUrl(formUser.email));
 
@@ -66,7 +66,7 @@ test.describe("without a session", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: messages.applications.title }),
     ).toBeVisible();
-    await expect(page.getByText(formUser.email)).toBeVisible();
+    await expect(page.getByText(formUser.email, { exact: true })).toBeVisible();
   });
 
   test("signing out ends the session for the next request", async ({ page }) => {
@@ -116,6 +116,6 @@ test.describe("with an expired session", () => {
   test("still signs in through a magic link", async ({ page }) => {
     await signInWithMagicLink(page, expiredSessionUser.email);
 
-    await expect(page.getByText(expiredSessionUser.email)).toBeVisible();
+    await expect(page.getByText(expiredSessionUser.email, { exact: true })).toBeVisible();
   });
 });

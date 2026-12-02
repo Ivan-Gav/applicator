@@ -4,6 +4,10 @@ const LOWEST_TOP = 4;
 /** At most this many bucket labels under the chart. */
 export const MAX_X_LABELS = 14;
 
+/** On narrow: at most this many points, and this many labels under them. */
+export const NARROW_MAX_CHART_POINTS = 31;
+export const NARROW_MAX_X_LABELS = 4;
+
 export type YScale = {
   /** The distance between ticks. */
   step: number;
@@ -23,7 +27,7 @@ export function calculateYTicks({ step, top }: YScale): number[] {
   return Array.from({ length: top / step + 1 }, (_, index) => index * step);
 }
 
-/** Every how many buckets a label is shown, so that at most {@link MAX_X_LABELS} are. */
-export function calculateXLabelInterval(buckets: number): number {
-  return Math.max(1, Math.ceil(buckets / MAX_X_LABELS));
+/** Every how many buckets a label is shown, so that at most `maxLabels` are. */
+export function calculateXLabelInterval(buckets: number, maxLabels = MAX_X_LABELS): number {
+  return Math.max(1, Math.ceil(buckets / maxLabels));
 }
