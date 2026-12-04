@@ -95,6 +95,50 @@ To connect one (clients are registered by hand):
 3. In the assistant, add a custom connector with the URL
    `https://<app>/api/mcp` and that client id and secret.
 
+## Setting up a Supabase project
+
+`supabase/migrations/` creates everything inside the database: tables,
+policies, functions, grants and the `documents` bucket with its storage
+policies. Apply it with `npx supabase link --project-ref <ref>` and
+`npx supabase db push`. What follows is project configuration that no
+migration carries. `supabase/config.toml` sets some of it for the local stack
+only; a hosted project ignores that file, so set each item in the dashboard.
+
+1. **Data API.** Leave it enabled when creating the project. The migration
+   grants the API roles explicitly, so the "expose new tables" choice does not
+   matter.
+2. **Site URL** (Authentication → URL Configuration): the deployed app's
+   address. Auth sends a link there when its redirect is not allowed, and the
+   OAuth server builds the consent page's address from it.
+3. **Redirect URLs** (same page): `https://<app>/auth/callback?**`. The
+   callback carries `redirectTo` in its query, and the `?**` is needed to match
+   it; a link to an address not on the list silently goes to the Site URL
+   instead. Add a preview deployment's address the same way if previews should
+   sign in.
+4. **New user sign-ups** (Authentication → Sign In / Providers, "Allow new
+   users to sign up"). Requesting a magic link creates an account for an
+   address that has none, so with sign-ups on, anyone who opens `/sign-in`
+   gets an account. With them off, create the owner's account first (Users →
+   Add user); an address without an account is then refused, and the
+   sign-in page reports it as the service being unavailable.
+5. **Email sending** (Authentication → Emails → SMTP Settings). Supabase's
+   own sender delivers only to addresses of the organization's team members
+   and only a few mails an hour. The owner's address must be a team member's,
+   or set up a custom SMTP server.
+6. **Email templates.** The default Magic Link and Confirm sign up templates
+   work: their `{{ .ConfirmationURL }}` returns to the callback with a code. A
+   changed template must keep that link.
+7. **OAuth server and the assistant's client.** Steps 1 and 2 under
+   [MCP server for an assistant](#mcp-server-for-an-assistant): enable the
+   server, set the authorization path to `/oauth/consent`, keep dynamic client
+   registration off, and register the client. A new project issues a new
+   client id and secret, so update the assistant's connector with them.
+8. **The deployment's environment.** `NEXT_PUBLIC_SUPABASE_URL` and
+   `NEXT_PUBLIC_SUPABASE_ANON_KEY` from the project's API settings, and
+   `DEMO_ACCOUNT_*`.
+9. **The demo account.** Run `seed-demo` against the project, as described in
+   [Read-only accounts and the demo](#read-only-accounts-and-the-demo).
+
 ## Signing in locally
 
 Sign-in is passwordless: enter an email address on `/sign-in` and open the link
