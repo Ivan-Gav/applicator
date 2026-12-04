@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { applicationStatuses } from "@/domain/application/model";
 import { assertValidDataset } from "@/domain/dataset/rules";
+import { MS_PER_DAY } from "@/lib/calendar-day";
 import { demoDataset } from "./dataset";
 
 const now = new Date("2026-11-11T12:00:00.000Z");
 const dataset = demoDataset(now);
-const dayMs = 24 * 60 * 60 * 1000;
 
 const currentStatus = (history: (typeof dataset.applications)[number]["history"]) =>
   history.at(-1)?.status;
@@ -21,7 +21,7 @@ describe("demoDataset", () => {
     );
 
     expect(Math.max(...instants)).toBeLessThan(now.getTime());
-    expect(now.getTime() - Math.min(...instants)).toBeGreaterThan(150 * dayMs);
+    expect(now.getTime() - Math.min(...instants)).toBeGreaterThan(150 * MS_PER_DAY);
   });
 
   it("ends most applications in rejection and reaches every status", () => {

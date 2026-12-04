@@ -3,8 +3,10 @@ import { cn } from "@/lib/utils";
 import { messages } from "@/ui/messages";
 import { Logo } from "@/ui/shell/Logo";
 import { ColumnWidth, PageColumn } from "@/ui/shell/PageColumn";
+import { ApplicationIllustration } from "./ApplicationIllustration";
+import { DashboardIllustration } from "./DashboardIllustration";
 import { HeroActions, type HeroActionsProps } from "./HeroActions";
-import { ApplicationIllustration, DashboardIllustration, ListIllustration } from "./Illustrations";
+import { ListIllustration } from "./ListIllustration";
 
 export type LandingPageProps = HeroActionsProps;
 
@@ -18,7 +20,7 @@ export function LandingPage({ enterDemo, repositoryHref }: LandingPageProps) {
     <>
       <section
         aria-labelledby="landing-title"
-        // The first screen under the header: 61px with its border, 56px on narrow.
+        // The first screen under the header: 61px with its border; on narrow 56px, without it.
         className="relative flex min-h-[calc(100svh-61px)] flex-col items-center justify-center px-6 pt-12 pb-24 text-center max-medium:min-h-[calc(100svh-56px)] max-medium:px-4"
       >
         <div className="flex flex-col items-center gap-7 max-medium:w-full max-medium:gap-6">

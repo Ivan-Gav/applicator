@@ -42,14 +42,14 @@ export type JsonPasteProps = {
 export function JsonPaste({ onRead, formatHref }: JsonPasteProps) {
   const [text, setText] = useState("");
   const [outcome, setOutcome] = useState<JsonReadOutcome | null>(null);
-  const failure = outcome?.ok === false ? outcome.failure : null;
+  const failure = outcome?.isOk === false ? outcome.failure : null;
   const hasFailure = failure !== null;
-  const reading = outcome?.ok ? outcome.reading : null;
+  const reading = outcome?.isOk ? outcome.reading : null;
 
   function handleFillInClick() {
     const nextOutcome = readApplicationJson(text);
     setOutcome(nextOutcome);
-    if (nextOutcome.ok) {
+    if (nextOutcome.isOk) {
       onRead(nextOutcome.reading);
     }
   }

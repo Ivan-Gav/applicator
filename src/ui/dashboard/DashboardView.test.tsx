@@ -89,12 +89,19 @@ describe("DashboardView", () => {
     const first = getCard(t.firstResponse.title);
     expect(within(first).getByText("3")).toBeVisible();
     expect(within(first).getByText(t.firstResponse.answers(1))).toBeVisible();
+
+    const rate = getCard(t.responseRate.title);
+    expect(within(rate).getByText(t.responseRate.answered(1, 2))).toBeVisible();
+    expect(within(rate).getByText("1 Oct 2026 – 10 Nov 2026")).toBeVisible();
   });
 
   it("says when nothing was answered and nothing waits", () => {
     renderView([]);
 
     expect(within(getCard(t.firstResponse.title)).getByText(t.firstResponse.none)).toBeVisible();
+    expect(
+      within(getCard(t.responseRate.title)).getByText(t.responseRate.answered(0, 0)),
+    ).toBeVisible();
     expect(within(getCard(t.waiting.title)).getByText(t.waiting.none)).toBeVisible();
   });
 
@@ -112,6 +119,9 @@ describe("DashboardView", () => {
     );
 
     expect(within(getCard(t.breakdown.bySource)).getByText("100%")).toBeVisible();
+    const rate = getCard(t.responseRate.title);
+    expect(within(rate).getByText("0%")).toBeVisible();
+    expect(within(rate).getByText(t.responseRate.answered(0, 20))).toBeVisible();
   });
 
   it("names a step that does not fit the period and keeps it from being chosen", async () => {

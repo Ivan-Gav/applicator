@@ -7,6 +7,11 @@ import {
   type Application,
   applicationStatuses,
   channels,
+  DEFAULT_CHANNEL,
+  DEFAULT_CURRENCY,
+  DEFAULT_SALARY_PERIOD,
+  DEFAULT_STATUS,
+  MAX_NAME_LENGTH,
   salaryPeriods,
   seniorities,
   workModes,
@@ -56,15 +61,16 @@ const quoteValues = (values: readonly string[]) => values.map((value) => `"${val
 // The JSON format, field by field. Listed for the assistant only: what is
 // valid is decided by readApplicationObject() and createApplicationSchema.
 const formatFields = {
-  companyName: "The employer's name, up to 200 characters. Required.",
-  positionTitle: "The job title as advertised, up to 200 characters. Required.",
+  companyName: `The employer's name, up to ${MAX_NAME_LENGTH} characters. Required.`,
+  positionTitle: `The job title as advertised, up to ${MAX_NAME_LENGTH} characters. Required.`,
   seniority: `One of ${quoteValues(seniorities)}.`,
-  status: `One of ${quoteValues(applicationStatuses)}; "draft" (not applied yet) when left out. "assignment" is a take-home task.`,
-  appliedAt: 'The day the application was sent, as "YYYY-MM-DD". Leave out if not sent yet.',
+  status: `One of ${quoteValues(applicationStatuses)}; "${DEFAULT_STATUS}" (not applied yet) when left out. "assignment" is a take-home task.`,
+  appliedAt:
+    'The day the application was sent, as "YYYY-MM-DD". Required unless the status is "draft" or "withdrawn".',
   city: 'Any city name, e.g. "Munich".',
   country: 'Any country name, e.g. "Germany".',
   workMode: `One of ${quoteValues(workModes)}.`,
-  channel: `How the application is sent: one of ${quoteValues(channels)}; "direct" when left out.`,
+  channel: `How the application is sent: one of ${quoteValues(channels)}; "${DEFAULT_CHANNEL}" when left out.`,
   source: 'Where the vacancy was found, e.g. "LinkedIn".',
   sourceUrl: "The vacancy's web address, http:// or https://.",
   applicationUrl: "Where to apply, http:// or https://.",
@@ -73,7 +79,7 @@ const formatFields = {
     'An object: "advertised" (what the vacancy states), "estimated" and "asked" (what the ' +
     'application asks for) are ranges { "min": whole number, "max": whole number }, either ' +
     'end left out when unknown, min no higher than max; "currency" is a three-letter ISO 4217 ' +
-    `code, "EUR" when left out; "period" is one of ${quoteValues(salaryPeriods)}, "year" when left out.`,
+    `code, "${DEFAULT_CURRENCY}" when left out; "period" is one of ${quoteValues(salaryPeriods)}, "${DEFAULT_SALARY_PERIOD}" when left out.`,
   contact:
     'One person: an object with any of "name", "role", "email", "phone", "url" (http:// or https://), all strings.',
 } satisfies Record<keyof ApplicationJson, string>;
@@ -88,11 +94,12 @@ const applicationInput = z
     ),
   )
   .describe(
-    "The application's fields in Applicator's JSON format. Every field but companyName and " +
-      "positionTitle is optional: leave out what is unknown, never write placeholders.",
+    "The application's fields in Applicator's JSON format. companyName and positionTitle are " +
+      "required, and so is appliedAt unless the status is draft or withdrawn; every other field is optional: " +
+      "leave out what is unknown, never write placeholders.",
   );
 
-const instructions =
+const INSTRUCTIONS =
   "Applicator is the owner's job application tracker. Before writing an application, look up " +
   `the company with ${ToolName.ListApplications}: it may have been applied to before. ` +
   `${ToolName.ListDocuments} shows which CVs and letters exist, so they need not be written ` +
@@ -117,7 +124,7 @@ export function createTrackerServer({
 }: TrackerServerOptions): McpServer {
   const server = new McpServer(
     { name: packageJson.name, version: packageJson.version },
-    { instructions },
+    { instructions: INSTRUCTIONS },
   );
   const day = getDayInZone(timeZone);
   const toRecord = (application: Application) => toApplicationRecord(application, day);

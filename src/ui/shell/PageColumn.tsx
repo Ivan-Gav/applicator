@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 export const ColumnWidth = {
-  // The applications list.
+  // Lists, the dashboard and the landing page's sections.
   Wide: "wide",
   // One application, and forms.
   Narrow: "narrow",

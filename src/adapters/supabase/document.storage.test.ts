@@ -8,7 +8,7 @@ import { SupabaseDocumentStorage } from "./document.storage";
 import { FAKE_ANON_KEY, FAKE_SUPABASE_URL } from "./proxy-session.fixtures";
 import { DOCUMENTS_BUCKET } from "./storage.constants";
 
-const storageApi = `${FAKE_SUPABASE_URL}/storage/v1`;
+const STORAGE_API = `${FAKE_SUPABASE_URL}/storage/v1`;
 const OWNER = "00000000-0000-4000-8000-00000000000a";
 
 const server = setupServer();
@@ -50,7 +50,7 @@ describe("SupabaseDocumentStorage", () => {
     const upload = new File(["%PDF-"], "cv.pdf", { type: "application/octet-stream" });
     let request: { path: string; contentType: string | null; upsert: string | null } | null = null;
     server.use(
-      http.post(`${storageApi}/object/${DOCUMENTS_BUCKET}/*`, ({ request: received }) => {
+      http.post(`${STORAGE_API}/object/${DOCUMENTS_BUCKET}/*`, ({ request: received }) => {
         request = {
           path: new URL(received.url).pathname,
           contentType: received.headers.get("content-type"),
@@ -72,7 +72,7 @@ describe("SupabaseDocumentStorage", () => {
 
   it("hands over the bytes of a file to show, so the app can name it", async () => {
     server.use(
-      http.get(`${storageApi}/object/${DOCUMENTS_BUCKET}/${OWNER}/f`, () =>
+      http.get(`${STORAGE_API}/object/${DOCUMENTS_BUCKET}/${OWNER}/f`, () =>
         HttpResponse.arrayBuffer(new TextEncoder().encode("%PDF-1.7").buffer, {
           headers: { "Content-Type": "application/pdf" },
         }),
@@ -94,7 +94,7 @@ describe("SupabaseDocumentStorage", () => {
   it("delivers a file to save as a short-lived signed address that downloads under the original name", async () => {
     let expiresIn: unknown;
     server.use(
-      http.post(`${storageApi}/object/sign/${DOCUMENTS_BUCKET}/*`, async ({ request }) => {
+      http.post(`${STORAGE_API}/object/sign/${DOCUMENTS_BUCKET}/*`, async ({ request }) => {
         ({ expiresIn } = (await request.json()) as { expiresIn: unknown });
         return HttpResponse.json({
           signedURL: `/object/sign/${DOCUMENTS_BUCKET}/${OWNER}/f?token=t`,
@@ -111,14 +111,14 @@ describe("SupabaseDocumentStorage", () => {
     expect(expiresIn).toBe(60);
     expect(delivery).toEqual({
       kind: FileDeliveryKind.Redirect,
-      url: `${storageApi}/object/sign/${DOCUMENTS_BUCKET}/${OWNER}/f?token=t&download=cv.pdf`,
+      url: `${STORAGE_API}/object/sign/${DOCUMENTS_BUCKET}/${OWNER}/f?token=t&download=cv.pdf`,
     });
   });
 
   it("removes the given keys, and asks nothing for none", async () => {
     const removed: unknown[] = [];
     server.use(
-      http.delete(`${storageApi}/object/${DOCUMENTS_BUCKET}`, async ({ request }) => {
+      http.delete(`${STORAGE_API}/object/${DOCUMENTS_BUCKET}`, async ({ request }) => {
         removed.push(await request.json());
         return HttpResponse.json([]);
       }),
@@ -134,7 +134,7 @@ describe("SupabaseDocumentStorage", () => {
     const other = "00000000-0000-4000-8000-00000000000b";
     const many = Array.from({ length: 1001 }, (_, index) => buildFileEntry(`f${index}`));
     server.use(
-      http.post(`${storageApi}/object/list/${DOCUMENTS_BUCKET}`, async ({ request }) => {
+      http.post(`${STORAGE_API}/object/list/${DOCUMENTS_BUCKET}`, async ({ request }) => {
         const { prefix, offset, limit } = (await request.json()) as {
           prefix: string;
           offset: number;
@@ -166,7 +166,7 @@ describe("SupabaseDocumentStorage", () => {
 
   it("reports a failed upload instead of returning a key", async () => {
     server.use(
-      http.post(`${storageApi}/object/${DOCUMENTS_BUCKET}/*`, () =>
+      http.post(`${STORAGE_API}/object/${DOCUMENTS_BUCKET}/*`, () =>
         HttpResponse.json(
           {
             statusCode: "403",

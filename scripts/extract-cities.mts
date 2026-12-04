@@ -15,7 +15,7 @@
 import { writeFileSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
 
-const dumpUrl = "https://download.geonames.org/export/dump/";
+const DUMP_URL = "https://download.geonames.org/export/dump/";
 const outputFile = new URL("../src/adapters/geonames/cities.json", import.meta.url);
 
 /** Countries in scope, by ISO 3166-1 alpha-2 code. */
@@ -81,7 +81,7 @@ const countries = [
 ];
 
 /** Fewest inhabitants a place needs to be listed, by country. */
-const defaultMinPopulation = 100_000;
+const DEFAULT_MIN_POPULATION = 100_000;
 const minPopulation: Record<string, number> = {
   // Where the applications go: deep enough for the small towns in real postings.
   DE: 1_000,
@@ -116,9 +116,9 @@ type CityRecord = [
 ];
 
 async function download(file: string): Promise<Buffer> {
-  const response = await fetch(dumpUrl + file);
+  const response = await fetch(DUMP_URL + file);
   if (!response.ok) {
-    throw new Error(`${dumpUrl + file} answered ${response.status}`);
+    throw new Error(`${DUMP_URL + file} answered ${response.status}`);
   }
   return Buffer.from(await response.arrayBuffer());
 }
@@ -162,7 +162,7 @@ function isListed(featureCode: string, country: string, population: number): boo
   }
   return (
     alwaysListedFeatures.has(featureCode) ||
-    population >= (minPopulation[country] ?? defaultMinPopulation)
+    population >= (minPopulation[country] ?? DEFAULT_MIN_POPULATION)
   );
 }
 

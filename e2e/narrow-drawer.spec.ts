@@ -49,6 +49,7 @@ test.describe("on a narrow screen", () => {
         companyName: `Drawer Corp ${randomUUID().slice(0, 8)}`,
         positionTitle: "Engineer",
         status: "applied",
+        appliedAt: new Date("2026-08-31T22:00:00.000Z"),
       }),
     );
     await page.goto(routes.applications);

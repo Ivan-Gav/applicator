@@ -132,7 +132,7 @@ describe("the documents panel", () => {
     expect(getDocumentField()).toHaveValue("");
     expect(getDocumentField()).toHaveFocus();
 
-    // Four in a row; a CV with versions is attached at its newest.
+    // A CV with versions is attached at its newest.
     await user.type(getDocumentField(), "cv");
     await user.keyboard("{ArrowDown}{Enter}{Enter}");
     expect(getAttachedTitles()).toEqual(["Anlagen", "CV — English"]);

@@ -29,12 +29,12 @@ import {
 import { createSupabaseServerClient } from "./client";
 import { toUser } from "./user.mapper";
 
-export type SignInCompletion = { ok: true } | { ok: false; reason: SignInFailureReason };
+export type SignInCompletion = { isOk: true } | { isOk: false; reason: SignInFailureReason };
 
-const succeeded: SignInCompletion = { ok: true };
+const succeeded: SignInCompletion = { isOk: true };
 
 function toFailedCompletion(reason: SignInFailureReason): SignInCompletion {
-  return { ok: false, reason };
+  return { isOk: false, reason };
 }
 
 // Supabase's message: "For security purposes, you can only request this after 42 seconds."
@@ -253,15 +253,14 @@ export async function lookUpAuthorization(authorizationId: string): Promise<Auth
     request: {
       id: details.authorization_id,
       clientName: details.client.name,
-      clientUri: details.client.uri || null,
       redirectUri: details.redirect_uri,
     },
   };
 }
 
 export type ConsentOutcome =
-  | { ok: true; redirectUrl: string }
-  | { ok: false; reason: ConsentFailure };
+  | { isOk: true; redirectUrl: string }
+  | { isOk: false; reason: ConsentFailure };
 
 /** Records the user's decision; the browser goes on to the returned address. */
 export async function decideAuthorization(
@@ -269,7 +268,7 @@ export async function decideAuthorization(
   decision: ConsentDecision,
 ): Promise<ConsentOutcome> {
   if (!oauthAuthorizationIdPattern.test(authorizationId)) {
-    return { ok: false, reason: ConsentFailure.Unknown };
+    return { isOk: false, reason: ConsentFailure.Unknown };
   }
   const supabase = await createSupabaseServerClient();
   const options = { skipBrowserRedirect: true };
@@ -280,15 +279,15 @@ export async function decideAuthorization(
         ? await supabase.auth.oauth.approveAuthorization(authorizationId, options)
         : await supabase.auth.oauth.denyAuthorization(authorizationId, options);
   } catch {
-    return { ok: false, reason: ConsentFailure.Unavailable };
+    return { isOk: false, reason: ConsentFailure.Unavailable };
   }
   if (result.error) {
     return {
-      ok: false,
+      isOk: false,
       reason: isAuthRetryableFetchError(result.error)
         ? ConsentFailure.Unavailable
         : ConsentFailure.Unknown,
     };
   }
-  return { ok: true, redirectUrl: result.data.redirect_url };
+  return { isOk: true, redirectUrl: result.data.redirect_url };
 }

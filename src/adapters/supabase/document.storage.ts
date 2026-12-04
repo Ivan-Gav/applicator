@@ -12,6 +12,7 @@ import {
 import { createSupabaseServerClient } from "./client";
 import type { Database } from "./database.types";
 import { DOCUMENTS_BUCKET } from "./storage.constants";
+import { toStorageError } from "./to-storage-error";
 
 // Long enough for the browser to follow the redirect, short enough that a
 // leaked address is soon useless.
@@ -23,10 +24,6 @@ type FileObject = NonNullable<Awaited<ReturnType<Bucket["list"]>>["data"]>[numbe
 
 // The most entries one list call returns.
 const LIST_PAGE_SIZE = 1000;
-
-function toStorageError(operation: string, error: { message: string }): Error {
-  return new Error(`Supabase Storage ${operation} failed: ${error.message}`, { cause: error });
-}
 
 // list() returns folders as entries without an id.
 function isFile(entry: FileObject): boolean {
@@ -56,7 +53,7 @@ export class SupabaseDocumentStorage implements DocumentStorage {
       upsert: false,
     });
     if (error) {
-      throw toStorageError("upload", error);
+      throw toStorageError("Storage upload", error);
     }
     return key;
   }
@@ -70,7 +67,7 @@ export class SupabaseDocumentStorage implements DocumentStorage {
     if (download.disposition === FileDisposition.Inline) {
       const { data, error } = await this.bucket.download(key);
       if (error) {
-        throw toStorageError("download", error);
+        throw toStorageError("Storage download", error);
       }
       return { kind: FileDeliveryKind.Content, body: data };
     }
@@ -78,7 +75,7 @@ export class SupabaseDocumentStorage implements DocumentStorage {
       download: download.fileName,
     });
     if (error) {
-      throw toStorageError("signed URL", error);
+      throw toStorageError("Storage signed URL", error);
     }
     return { kind: FileDeliveryKind.Redirect, url: data.signedUrl };
   }
@@ -89,7 +86,7 @@ export class SupabaseDocumentStorage implements DocumentStorage {
     }
     const { error } = await this.bucket.remove([...keys]);
     if (error) {
-      throw toStorageError("remove", error);
+      throw toStorageError("Storage remove", error);
     }
   }
 
@@ -116,7 +113,7 @@ export class SupabaseDocumentStorage implements DocumentStorage {
         sortBy: { column: "name", order: "asc" },
       });
       if (error) {
-        throw toStorageError("list", error);
+        throw toStorageError("Storage list", error);
       }
       entries.push(...data);
       if (data.length < LIST_PAGE_SIZE) {

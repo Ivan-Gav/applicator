@@ -11,12 +11,11 @@ import { POST } from "./route";
 vi.mock("@/adapters/supabase/bearer-session", () => ({ resolveBearerSession: vi.fn() }));
 
 const ORIGIN = "https://applicator.example.test";
-const metadataUrl = `${ORIGIN}${routes.protectedResourceMetadata}`;
+const METADATA_URL = `${ORIGIN}${routes.protectedResourceMetadata}`;
 
 const owner: User = {
   id: "00000000-0000-4000-8000-00000000000a",
   email: "ivan@example.test",
-  createdAt: new Date("2026-09-01T00:00:00.000Z"),
   isReadOnly: false,
   timeZone: null,
 };
@@ -73,7 +72,7 @@ describe("POST /api/mcp", () => {
 
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toBe(
-      `Bearer resource_metadata="${metadataUrl}"`,
+      `Bearer resource_metadata="${METADATA_URL}"`,
     );
     expect(resolveBearerSession).not.toHaveBeenCalled();
   });
@@ -86,7 +85,7 @@ describe("POST /api/mcp", () => {
     expect(resolveBearerSession).toHaveBeenCalledWith("expired");
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toBe(
-      `Bearer resource_metadata="${metadataUrl}", error="invalid_token"`,
+      `Bearer resource_metadata="${METADATA_URL}", error="invalid_token"`,
     );
   });
 

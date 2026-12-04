@@ -20,6 +20,7 @@ import {
   applicationStatuses,
   type StatusEvent,
 } from "./model";
+import { isWaiting } from "./rules";
 
 /** What the dashboard reads of one application. */
 export type DashboardApplication = Pick<
@@ -151,14 +152,6 @@ export const responseStatuses: readonly ApplicationStatus[] = [
   "interview",
   "offer",
   "rejected",
-];
-
-/** Statuses in which the application waits on the employer. */
-export const openStatuses: readonly ApplicationStatus[] = [
-  "applied",
-  "screening",
-  "assignment",
-  "interview",
 ];
 
 /** Below this many applications sent in the period, no percentages are shown. */
@@ -442,6 +435,19 @@ export function summarizeFirstResponses(
   return { median: calculateRoundedMedian(days), answers: days.length };
 }
 
+export type ResponseRate = {
+  /** Applications sent in the period that have any answer. */
+  answered: number;
+  sent: number;
+  /** Of those sent; `null` when too few were sent to show one. */
+  share: number | null;
+};
+
+export function calculateResponseRate(sent: readonly DashboardApplication[]): ResponseRate {
+  const answered = sent.filter(({ history }) => findFirstResponse(history) !== null).length;
+  return { answered, sent: sent.length, share: calculateShare(answered, sent.length) };
+}
+
 export type BreakdownRow = {
   /** As first met; spellings differing only in case or accents count as one. */
   label: string;
@@ -521,15 +527,14 @@ export function capRows(breakdown: Breakdown, cap: number, sent: number): Capped
 }
 
 export type Waiting = {
-  /** Active applications in an open status, by the day sent; unsent ones last. */
+  /** Active applications in a waiting status, by the day sent; unsent ones last. */
   open: DashboardApplication[];
   /** Of those, how many wait long, as {@link waitsLong} judges. */
   waitingLong: number;
 };
 
 /**
- * What waits on an answer now, whatever the period. Archived applications
- * are put away, so none of them waits, as on the applications list.
+ * What waits on an answer now, as {@link isWaiting} judges, whatever the period.
  */
 export function findWaitingNow(
   applications: readonly DashboardApplication[],
@@ -537,16 +542,12 @@ export function findWaitingNow(
   direction: SortDirection,
 ): Waiting {
   const sign = direction === SortDirection.Ascending ? 1 : -1;
-  const open = applications
-    .filter(
-      (application) => application.archivedAt === null && openStatuses.includes(application.status),
-    )
-    .sort((a, b) => {
-      if (a.appliedAt === null || b.appliedAt === null) {
-        return a.appliedAt === b.appliedAt ? 0 : a.appliedAt === null ? 1 : -1;
-      }
-      return sign * (a.appliedAt.getTime() - b.appliedAt.getTime());
-    });
+  const open = applications.filter(isWaiting).sort((a, b) => {
+    if (a.appliedAt === null || b.appliedAt === null) {
+      return a.appliedAt === b.appliedAt ? 0 : a.appliedAt === null ? 1 : -1;
+    }
+    return sign * (a.appliedAt.getTime() - b.appliedAt.getTime());
+  });
   return { open, waitingLong: open.filter((application) => waitsLong(application, now)).length };
 }
 
@@ -560,6 +561,7 @@ export type Dashboard = {
   shouldShowShares: boolean;
   summary: Summary;
   firstResponse: FirstResponseSummary;
+  responseRate: ResponseRate;
   overTime: OverTime;
   bySource: Breakdown;
   byCountry: Breakdown;
@@ -568,7 +570,7 @@ export type Dashboard = {
 
 /**
  * Every card but Waiting now, for `applications` read once. Summary, first
- * response and the breakdowns count applications sent in the period; the
+ * response, response rate and the breakdowns count applications sent in the period; the
  * chart counts events by their own day; drafts count in the summary only.
  */
 export function buildDashboard(
@@ -600,6 +602,7 @@ export function buildDashboard(
     shouldShowShares: sent.length >= MIN_SENT_FOR_SHARES,
     summary: buildSummary(sent, counted.filter(isUnsentDraft)),
     firstResponse: summarizeFirstResponses(sent),
+    responseRate: calculateResponseRate(sent),
     overTime: buildOverTime(counted, period, step, timeZone),
     bySource: buildBreakdown(sent, "source"),
     byCountry: buildBreakdown(sent, "country"),

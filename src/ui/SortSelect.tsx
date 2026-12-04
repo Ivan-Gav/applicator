@@ -27,7 +27,7 @@ function toValue({ sort, direction }: { sort: string; direction: SortDirection }
   return `${sort}:${direction}`;
 }
 
-/** Orders a list where its column headers are not shown: the narrow list's cards. */
+/** Orders a list where its column headers are not shown, above its cards. */
 export function SortSelect<TSort extends string>({ label, options }: SortSelectProps<TSort>) {
   const router = useRouter();
   const isHydrated = useIsHydrated();

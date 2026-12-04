@@ -19,12 +19,6 @@ export const applicationFormFields = [
 
 export type ApplicationFormField = (typeof applicationFormFields)[number];
 
-/** Fields only a new application takes; afterwards they change through transitions. */
-export const createOnlyFormFields = [
-  "status",
-  "appliedAt",
-] as const satisfies readonly ApplicationFormField[];
-
 /** The salary parts the form offers; a rejection of one is shown beside it. */
 export const salaryFormFields = [
   "salary.advertised",

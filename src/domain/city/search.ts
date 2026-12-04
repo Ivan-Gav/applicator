@@ -113,14 +113,14 @@ export function searchCities(index: CityIndex, search: string, limit: number): C
       return [];
     }
     const isOwnNameMatching = rateMatch(entry.normalizedNames[0] ?? "", query) !== null;
-    return [{ entry, best, ownNameMatches: isOwnNameMatching }];
+    return [{ entry, best, isOwnNameMatching }];
   });
 
   return found
     .sort(
       (a, b) =>
         a.best.quality - b.best.quality ||
-        Number(b.ownNameMatches) - Number(a.ownNameMatches) ||
+        Number(b.isOwnNameMatching) - Number(a.isOwnNameMatching) ||
         b.entry.city.population - a.entry.city.population ||
         a.entry.city.name.localeCompare(b.entry.city.name) ||
         a.entry.city.id - b.entry.city.id,
@@ -145,7 +145,7 @@ export function searchCities(index: CityIndex, search: string, limit: number): C
  * stored by its canonical name, in a country the list knows, with no
  * same-named city there, has other names; for any other place this is false.
  */
-export function findAlternateNameMatches(
+export function matchesAlternateName(
   index: CityIndex,
   city: string,
   country: string | null,

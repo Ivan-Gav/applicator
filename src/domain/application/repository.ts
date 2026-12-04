@@ -8,8 +8,8 @@ import type {
 } from "./model";
 import type { CreateApplication, UpdateApplication } from "./schema";
 
-/** The free-text fields whose values are offered as suggestions. */
-export type DistinctValueField = "companyName" | "source";
+/** The free-text fields whose distinct values can be listed. */
+export type DistinctValueField = "source";
 
 /**
  * Every method acts only on the given user's applications; another user's
@@ -71,8 +71,8 @@ export interface ApplicationRepository {
 
   /**
    * Every value the field holds across the user's applications, archived ones
-   * included, each once as stored, the most used first. Backs suggestions:
-   * company and source are free text, not lookup tables.
+   * included, each once as stored, the most used first. Backs the source
+   * suggestions.
    */
   listDistinctValues(userId: string, field: DistinctValueField): Promise<string[]>;
 }

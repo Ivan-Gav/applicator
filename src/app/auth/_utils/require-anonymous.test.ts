@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { authenticate } from "@/adapters/supabase/auth";
-import { afterSignInRoute, REQUESTED_PATH_HEADER, buildSignInPath } from "@/app/routes";
+import { AFTER_SIGN_IN_ROUTE, REQUESTED_PATH_HEADER, buildSignInPath } from "@/app/routes";
 import { type Authentication, AuthenticationStatus, type User } from "@/domain/user/model";
 import { requireAnonymous } from "./require-anonymous";
 
@@ -18,7 +18,6 @@ vi.mock("next/navigation", () => ({
 const user: User = {
   id: "00000000-0000-4000-8000-000000000000",
   email: "ivan@example.test",
-  createdAt: new Date("2026-09-01T08:30:00.000Z"),
   isReadOnly: false,
   timeZone: null,
 };
@@ -55,7 +54,7 @@ describe("requireAnonymous", () => {
     mockAuthentication(signedIn, buildSignInPath());
 
     await expect(requireAnonymous()).rejects.toThrow("redirected");
-    expect(redirect).toHaveBeenCalledWith(afterSignInRoute);
+    expect(redirect).toHaveBeenCalledWith(AFTER_SIGN_IN_ROUTE);
   });
 
   it("sends a signed-in user to the destination the URL asks for", async () => {
@@ -71,7 +70,7 @@ describe("requireAnonymous", () => {
       mockAuthentication(signedIn, buildSignInPath({ redirectTo }));
 
       await expect(requireAnonymous()).rejects.toThrow("redirected");
-      expect(redirect).toHaveBeenCalledWith(afterSignInRoute);
+      expect(redirect).toHaveBeenCalledWith(AFTER_SIGN_IN_ROUTE);
     },
   );
 
@@ -79,6 +78,6 @@ describe("requireAnonymous", () => {
     mockAuthentication(signedIn);
 
     await expect(requireAnonymous()).rejects.toThrow("redirected");
-    expect(redirect).toHaveBeenCalledWith(afterSignInRoute);
+    expect(redirect).toHaveBeenCalledWith(AFTER_SIGN_IN_ROUTE);
   });
 });

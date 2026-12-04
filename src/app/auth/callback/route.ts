@@ -26,6 +26,6 @@ export async function GET(request: NextRequest) {
   const result = await completeSignInFromCallback(request.nextUrl.searchParams);
   return redirectToPath(
     request,
-    result.ok ? destination : buildSignInPath({ reason: result.reason, redirectTo: requested }),
+    result.isOk ? destination : buildSignInPath({ reason: result.reason, redirectTo: requested }),
   );
 }

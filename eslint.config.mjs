@@ -26,7 +26,7 @@ const serviceRoleOnlyInE2e = {
   group: ["**/service-role.client", "**/service-role.client.ts"],
   message:
     "The service role key bypasses RLS and must never serve a user request. " +
-    "Only the Playwright setup under e2e/ may import service-role.client.",
+    "Only e2e/ and maintenance.ts beside it may import service-role.client.",
 };
 
 const maintenanceOnlyInScripts = {
@@ -159,6 +159,23 @@ export default defineConfig([
             storageTypesOnlyInAdapters,
             serviceRoleOnlyInE2e,
             maintenanceOnlyInScripts,
+          ],
+        },
+      ],
+    },
+  },
+  {
+    name: "architecture/service-role-only-in-maintenance",
+    files: ["src/adapters/supabase/**"],
+    ignores: ["src/adapters/supabase/maintenance.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            serviceRoleOnlyInE2e,
+            // Beside it, maintenance.ts is imported as "./maintenance".
+            { ...maintenanceOnlyInScripts, group: ["**/maintenance", "**/maintenance.ts"] },
           ],
         },
       ],

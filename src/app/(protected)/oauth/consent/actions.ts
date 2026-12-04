@@ -19,7 +19,7 @@ export async function decideConsent(
     return ConsentFailure.Unknown;
   }
   const outcome = await decideAuthorization(authorizationId, decision);
-  if (!outcome.ok) {
+  if (!outcome.isOk) {
     return outcome.reason;
   }
   // Off this site by design: Supabase builds it from the redirect URI

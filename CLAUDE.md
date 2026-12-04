@@ -9,10 +9,9 @@ quality. Code quality, test coverage and CI hygiene are the point, not a nice-to
 - Next.js (App Router) + TypeScript, strict mode
 - Tailwind + shadcn/ui
 - Supabase (Postgres, Auth, Storage) — accessed only through adapters, see below
-- Vitest + React Testing Library + MSW — unit and integration
-- Playwright — E2E, visual regression, `@axe-core/playwright`
+- Vitest + React Testing Library + MSW — unit
+- Playwright — E2E, `@axe-core/playwright`
 - ESLint for rules, Biome for formatting
-- next-intl (DE/EN)
 - GitHub Actions, deploy to Vercel
 
 Always verify package versions before installing (`npm view <pkg> version`).
@@ -45,6 +44,9 @@ src/
       repository.ts        interface ApplicationRepository
     document/
     user/
+    city/                  the reference list: search
+    source/                source suggestions
+    dataset/               data the maintenance script imports
 
   adapters/                the outside world
     supabase/              the ONLY place allowed to import the Supabase SDK
@@ -53,6 +55,7 @@ src/
       application.mapper.ts
       document.storage.ts  implements the domain's DocumentStorage
       maintenance.ts       service role; for scripts/maintenance.mts only
+    geonames/              the city list extract
 
   app/                     Next.js routing, route handlers, server actions
     auth/_utils/           non-route code of a segment: a private folder (`_`),
@@ -61,9 +64,11 @@ src/
   ui/                      everything React
     kit/                   shadcn primitives (configure the shadcn alias to @/ui/kit)
     applications/
-    dashboard/
+    dashboard/             its screen is in app/, see docs/guidelines/react.md, rule 23
 
   lib/                     domain-free utilities: date formatting, cn()
+
+  test/                    in-memory repositories, fixtures
 ```
 
 A function belongs in `domain/` the moment it knows what an application is.
@@ -88,9 +93,12 @@ The domain is small; keep the structure proportional to it.
 
 ### Authentication
 
-Passwordless magic link (PKCE). There is no Supabase browser client: requesting
-a link is a server action, the callback is a route handler, sign-out is a server
-action. The only browser-to-Supabase hop is the user clicking the emailed link.
+Users sign in by passwordless magic link (PKCE). Visitors enter the demo account
+through `enterDemo`, a server action that signs in with its password. There is no
+Supabase browser client: requesting a link is a server action, the callback is a
+route handler, sign-out is a server action. The browser itself reaches Supabase
+only by the emailed link, the signed link of a file download, and an
+assistant's OAuth flow.
 
 1. **Pages are protected by placement inside the `(protected)` route group.**
    Its layout calls `requireUser()` once; pages carry no check of their own. A
@@ -100,9 +108,10 @@ action. The only browser-to-Supabase hop is the user clicking the emailed link.
    `requireAnonymous()`. `/auth/callback` stays outside both: it must also run
    when a session already exists.
 2. **Every route handler and server action begins with `requireUser()`**, since
-   no layout runs for them: they are independent HTTP entry points. The only
-   exceptions are the sign-in entry points (`requestMagicLink` and
-   `/auth/callback`), which exist to create a session; `/api/mcp`, which
+   no layout runs for them: they are independent HTTP entry points. An action
+   that changes data begins with `requireWriter()`, which also refuses read-only
+   accounts. The only exceptions are the sign-in entry points
+   (`requestMagicLink`, `enterDemo` and `/auth/callback`), which exist to create a session; `/api/mcp`, which
    checks a bearer token instead (see MCP server); and the OAuth metadata at
    `/.well-known/oauth-protected-resource`, public by standard.
 3. **The proxy handles token refresh only** and is never an authorisation
@@ -119,6 +128,9 @@ action. The only browser-to-Supabase hop is the user clicking the emailed link.
 5. **RLS in the database is the last line of defence.** Every query runs with
    the user's access token through the request-bound server client; policies in
    the migrations isolate users even if a check is forgotten.
+
+**The landing page deliberately has no link to the sign-in page.** The owner
+opens `/sign-in` directly. Do not add one.
 
 `requireUser()` and `getCurrentUser()` (`src/app/auth/_utils/`) call `getUser()`, which
 verifies the token with Supabase. Never use `getSession()` for identity on the
@@ -169,8 +181,9 @@ like the form. Creating refuses a company already applied to
 ### Deliberately denormalised
 
 Company, source and contact are plain text columns on `application`, not
-tables. Recurrence is real but rare; autocomplete over distinct existing values
-(`ApplicationRepository.listDistinctValues`) covers it without lookup UI, duplicate
+tables. Recurrence is real but rare; for the source, suggestions from known
+job boards (`knownSources`) and the user's own distinct values
+(`ApplicationRepository.listDistinctValues`) cover it without lookup UI, duplicate
 merging or joins on every read. Do not reintroduce lookup tables for them.
 
 ### Documents and their files
@@ -203,7 +216,7 @@ pgTAP like it.
 Upload stores the file, then the row; deletion deletes the row, then the file,
 retrying the file once. A file left behind by a failed storage call, or by a
 user deleted outside the script, is cleared by hand with
-`npm run maintenance` (README). There is deliberately no scheduled sweep and
+`npm run maintenance` (`docs/operations.md`). There is deliberately no scheduled sweep and
 no cron route; do not add one.
 
 ### Cities
@@ -217,7 +230,7 @@ A GeoNames extract (`src/adapters/geonames/cities.json`, written by hand with
 - **Suggestions while typing.** The city field searches `/api/cities`; the
   browser never receives the extract. Picking a suggestion fills in city and
   country; any text is accepted either way.
-- **Wider list search.** `findAlternateNameMatches` lets "мюнхен" find a city
+- **Wider list search.** `matchesAlternateName` lets "мюнхен" find a city
   stored as "Munich", only when the stored city is the list's canonical name in
   a country the list knows, and only one city there has that name. It reads,
   never writes.
@@ -243,7 +256,17 @@ recruiter skipping stages), correcting a mis-click is itself a transition, and
 the record has one user with no one else's mistakes to guard against. Do not
 reintroduce a restriction.
 
-What remains is a suggestion: `isLikelyTransition` and `likelyNextStatuses` in
+**Every status but `draft` and `withdrawn` requires an applied date**
+(`isAppliedDateRequired`; a draft can be withdrawn without ever being sent):
+`createApplicationSchema` refuses a new application without one, and a status
+change sets a missing one to its own instant.
+
+An application **waits** in `applied`, `screening`, `assignment` and
+`interview` only (`waitingStatuses`), on the list and the dashboard alike. A
+draft was never sent, an offer is an answer, the rest is closed. An archived
+application never waits; its list shows days since contact instead.
+
+What remains is a suggestion: `isLikelyTransition` and `getLikelyNextStatuses` in
 `src/domain/application/rules.ts` say which moves usually come next, and the
 status menu lists those first. That knowledge stays in the domain; the trigger
 only journals what happened and the CHECKs only list the values.
@@ -280,14 +303,14 @@ different rules, while transitions record real instants anyway.
 ## No magic strings
 
 - **Routes and our query parameters** live in `src/app/routes.ts`. Build URLs
-  with its helpers (`buildSignInPath(reason)`), never by hand.
+  with its helpers (`buildSignInPath({ reason })`), never by hand.
 - **Values with meaning** (failure reasons, request statuses) are `as const`
   objects in the domain, with a same-named type:
   `SignInFailureReason.LinkExpired`, not `"link_expired"`.
 - **Supabase's own vocabulary** (callback parameters, error codes, cookie names)
   lives in `src/adapters/supabase/auth.constants.ts`, and only adapters read it.
 - **Every user-facing string** lives in `src/ui/messages.ts`, grouped by screen.
-  The domain carries no display text. This file becomes the next-intl catalogue.
+  The domain carries no display text. A future translation catalogue starts from this file.
 - Tests read texts, routes and codes from the same places, so a wording change
   touches exactly one file.
 
@@ -301,8 +324,8 @@ proxy matcher, which Next.js requires as a static literal.
   keyword itself signals a system boundary.
 - No `I` or `T` prefixes. `ApplicationRepository`, not `IApplicationRepository`.
 - Distinguish by role suffix, not by declaration syntax:
-  `Application` (domain) / `ApplicationRow` (DB shape) / `ApplicationDto` (API shape) /
-  `ApplicationProps` (component props).
+  `Application` (domain) / `ApplicationRow` (DB shape) / `ApplicationJson` (API shape) /
+  `ApplicationRecord` (MCP shape) / `ApplicationProps` (component props).
 - Implementations name what makes them different: `SupabaseApplicationRepository`,
   `InMemoryApplicationRepository`.
 
@@ -321,7 +344,8 @@ Functions are named with a verb that says what they do (`formatDay`, not `day`).
   test id unless there is no alternative.
 - API boundaries in tests: MSW.
 - Repositories in unit tests: substitute an in-memory implementation of the interface.
-- E2E: Playwright with `storageState` for auth and a seeded database.
+- E2E: Playwright with `storageState` for auth. `seed.sql` is deliberately empty: each test
+  stores the data it needs (`e2e/support/`).
 - **E2E is for what breaks at the seams**: cookies arriving, redirects
   happening, data surviving a reload. Everything else belongs in faster tests
   one level down. Needing a server is not needing a browser: a route handler

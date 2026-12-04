@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
+import { countListedDays } from "@/domain/application/list";
 import type { Application } from "@/domain/application/model";
-import { countDaysWithoutResponse } from "@/domain/application/rules";
 import { FormattedDay } from "@/ui/FormattedDay";
 import { messages } from "@/ui/messages";
 import { WaitingDays } from "./WaitingDays";
@@ -36,9 +36,13 @@ export function ApplicationFacts({ application, timeZone, now }: ApplicationFact
           <FormattedDay instant={lastContactAt} timeZone={timeZone} className="font-mono" />
         )}
       </Fact>
-      <Fact label={t.page.waiting}>
+      <Fact label={archivedAt === null ? t.page.waiting : t.page.sinceContact}>
         <span className="font-mono">
-          <WaitingDays days={countDaysWithoutResponse(application, now)} isSpelledOut />
+          <WaitingDays
+            days={countListedDays(application, now)}
+            noneSpoken={archivedAt === null ? undefined : t.waiting.noContactSpoken}
+            isSpelledOut
+          />
         </span>
       </Fact>
       {archivedAt !== null && (

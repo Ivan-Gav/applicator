@@ -11,7 +11,7 @@ import {
   findWaitingNow,
 } from "@/domain/application/dashboard";
 import { getDayInZone, isCalendarDay } from "@/lib/calendar-day";
-import { SortDirection } from "@/lib/sort-direction";
+import { reverseDirection, SortDirection } from "@/lib/sort-direction";
 import { cn } from "@/lib/utils";
 import { FILTER_CHIP_CLASS, FILTER_CHIP_OFF_CLASS, FILTER_CHIP_ON_CLASS } from "@/ui/filter-chip";
 import { useIsHydrated } from "@/ui/hooks/use-is-hydrated";
@@ -23,6 +23,7 @@ import { NARROW_MAX_CHART_POINTS } from "./chart-scale";
 import { FirstResponseCard } from "./FirstResponseCard";
 import { OverTimeCard } from "./OverTimeCard";
 import palette from "./palette.module.css";
+import { ResponseRateCard } from "./ResponseRateCard";
 import { SummaryCard } from "./SummaryCard";
 import { WaitingCard } from "./WaitingCard";
 
@@ -37,10 +38,6 @@ const DATE_INPUT_CLASS =
 // Narrow: the label above its field, the two fields in equal columns.
 const DATE_LABEL_CLASS =
   "inline-flex items-center gap-1.5 text-[13px] text-muted-foreground max-medium:flex-col max-medium:items-stretch";
-
-function reverseDirection(direction: SortDirection): SortDirection {
-  return direction === SortDirection.Ascending ? SortDirection.Descending : SortDirection.Ascending;
-}
 
 export type DashboardViewProps = {
   /** Every application of the user, archived ones included, read once. */
@@ -83,6 +80,7 @@ export function DashboardView({
     summary,
     shouldShowShares,
     firstResponse,
+    responseRate,
     overTime,
     stepRefusals,
     bySource,
@@ -110,7 +108,10 @@ export function DashboardView({
       />
       <div className={cn(ROW_CLASS, "[&>*]:basis-105 [&>*]:grow")}>
         <SummaryCard summary={summary} span={span} shouldShowShares={shouldShowShares} />
-        <FirstResponseCard firstResponse={firstResponse} span={span} />
+        <div className="flex flex-col gap-5">
+          <FirstResponseCard firstResponse={firstResponse} span={span} />
+          <ResponseRateCard responseRate={responseRate} span={span} />
+        </div>
       </div>
       <OverTimeCard
         span={span}

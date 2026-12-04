@@ -47,6 +47,7 @@ describe("matchesDocumentSearch", () => {
     ["a file name, its punctuation read as spaces", "frontend dev"],
     ["the label of any version", "30 08 2026"],
     ["an older version's file name, without accents", "resume 2025"],
+    ["the title, with an accent it does not have", "lébenslauf"],
     ["nothing at all", "  "],
   ])("finds a document by %s", (_, search) => {
     expect(matchesDocumentSearch(cv, search)).toBe(true);
@@ -230,6 +231,12 @@ describe("isOfferedForAttaching", () => {
 
   it("offers every document for blank text and no type", () => {
     expect(isOfferedForAttaching(letter, null, "  ")).toBe(true);
+  });
+
+  it("ignores accents", () => {
+    const summary = { type: "cv" as const, title: "Résumé für Zürich" };
+
+    expect(isOfferedForAttaching(summary, null, "resume fur zurich")).toBe(true);
   });
 
   it("finds the text in the title, ignoring case", () => {

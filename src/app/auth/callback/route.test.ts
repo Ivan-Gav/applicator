@@ -5,7 +5,7 @@ import {
   completeSignInFromCallback,
   type SignInCompletion,
 } from "@/adapters/supabase/auth";
-import { afterSignInRoute, buildMagicLinkCallbackPath, buildSignInPath } from "@/app/routes";
+import { AFTER_SIGN_IN_ROUTE, buildMagicLinkCallbackPath, buildSignInPath } from "@/app/routes";
 import {
   type Authentication,
   AuthenticationStatus,
@@ -22,7 +22,7 @@ const ORIGIN = "http://localhost:3000";
 
 function mockAuthentication(
   authentication: Authentication,
-  completion: SignInCompletion = { ok: true },
+  completion: SignInCompletion = { isOk: true },
 ) {
   vi.mocked(authenticate).mockResolvedValue(authentication);
   vi.mocked(completeSignInFromCallback).mockResolvedValue(completion);
@@ -47,7 +47,7 @@ describe("GET /auth/callback", () => {
   it("lands on the default destination without redirectTo", async () => {
     mockAuthentication(signedOut);
 
-    await expect(requestLanding()).resolves.toBe(afterSignInRoute);
+    await expect(requestLanding()).resolves.toBe(AFTER_SIGN_IN_ROUTE);
   });
 
   it("lands on the requested destination", async () => {
@@ -63,12 +63,12 @@ describe("GET /auth/callback", () => {
     async (redirectTo) => {
       mockAuthentication(signedOut);
 
-      await expect(requestLanding(redirectTo)).resolves.toBe(afterSignInRoute);
+      await expect(requestLanding(redirectTo)).resolves.toBe(AFTER_SIGN_IN_ROUTE);
     },
   );
 
   it("keeps the destination on the way back to sign-in after a failure", async () => {
-    mockAuthentication(signedOut, { ok: false, reason: SignInFailureReason.LinkExpired });
+    mockAuthentication(signedOut, { isOk: false, reason: SignInFailureReason.LinkExpired });
 
     await expect(requestLanding("/applications/42")).resolves.toBe(
       buildSignInPath({ reason: SignInFailureReason.LinkExpired, redirectTo: "/applications/42" }),
@@ -76,7 +76,7 @@ describe("GET /auth/callback", () => {
   });
 
   it("drops a foreign destination on the way back to sign-in", async () => {
-    mockAuthentication(signedOut, { ok: false, reason: SignInFailureReason.LinkInvalid });
+    mockAuthentication(signedOut, { isOk: false, reason: SignInFailureReason.LinkInvalid });
 
     await expect(requestLanding("//evil.com")).resolves.toBe(
       buildSignInPath({ reason: SignInFailureReason.LinkInvalid }),

@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { callbackParam, supabaseErrorCode } from "@/adapters/supabase/auth.constants";
 import { createServiceRoleClient } from "@/adapters/supabase/service-role.client";
-import { afterSignInRoute } from "@/app/routes";
+import { AFTER_SIGN_IN_ROUTE } from "@/app/routes";
 import { buildAuthCallbackPath, isAt } from "./urls";
 
 export const AUTH_STATE_FILE = path.resolve("e2e/.auth/user.json");
@@ -48,5 +48,5 @@ export async function fetchMagicLinkCallbackUrl(email: string): Promise<string> 
 export async function signInWithMagicLink(page: Page, email: string): Promise<void> {
   await ensureUser(email);
   await page.goto(await fetchMagicLinkCallbackUrl(email));
-  await expect(page).toHaveURL(isAt(afterSignInRoute));
+  await expect(page).toHaveURL(isAt(AFTER_SIGN_IN_ROUTE));
 }

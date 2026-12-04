@@ -107,6 +107,7 @@ test.describe("with a stored session", () => {
       companyName,
       positionTitle: "Engineer",
       status: "applied",
+      appliedAt: new Date("2026-08-31T22:00:00.000Z"),
     });
     await page.goto(
       buildApplicationsPath(ApplicationsView.Active, {
@@ -166,6 +167,7 @@ test.describe("with a stored session", () => {
         companyName: makeUniqueCompany("Dark Page Corp"),
         positionTitle: "Engineer",
         status: "screening",
+        appliedAt: new Date("2026-08-31T22:00:00.000Z"),
         salary: { advertised: { min: 60_000, max: 70_000 }, period: "year" },
       });
       await page.goto(buildApplicationPath(id));
@@ -209,6 +211,7 @@ test.describe("with a stored session", () => {
       companyName,
       positionTitle: "Engineer",
       status: "rejected",
+      appliedAt: new Date("2026-08-31T22:00:00.000Z"),
     });
     await page.goto(routes.applications);
     const name = t.name({ companyName, positionTitle: "Engineer" });
@@ -229,6 +232,7 @@ test.describe("with a stored session", () => {
       companyName,
       positionTitle: "Engineer",
       status: "interview",
+      appliedAt: new Date("2026-08-31T22:00:00.000Z"),
     });
     await page.goto(routes.applications);
     await page
@@ -250,6 +254,7 @@ test.describe("with a stored session", () => {
       companyName,
       positionTitle: "Engineer",
       status: "applied",
+      appliedAt: new Date("2026-08-31T22:00:00.000Z"),
     });
     await page.goto(routes.applications);
     await page

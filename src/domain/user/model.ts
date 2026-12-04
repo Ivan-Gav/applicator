@@ -1,7 +1,6 @@
 export type User = {
   id: string;
   email: string;
-  createdAt: Date;
   // May read its data and change none of it, as the demo account.
   isReadOnly: boolean;
   /** The IANA zone the user's browser last reported; null until one has. */
@@ -82,8 +81,6 @@ export type DemoEntryFailure = (typeof DemoEntryFailure)[keyof typeof DemoEntryF
 export type ClientAuthorizationRequest = {
   id: string;
   clientName: string;
-  /** The program's own web address, if it gave one. */
-  clientUri: string | null;
   /** Where the user's browser goes once they have decided. */
   redirectUri: string;
 };

@@ -58,7 +58,7 @@ type ChartFrame = {
   plotBottom: number;
 };
 
-const WIDE_FRAME: ChartFrame = {
+const wideFrame: ChartFrame = {
   width: 1100,
   height: 280,
   plotLeft: 40,
@@ -67,7 +67,7 @@ const WIDE_FRAME: ChartFrame = {
   plotBottom: 30,
 };
 
-const NARROW_FRAME: ChartFrame = {
+const narrowFrame: ChartFrame = {
   width: 320,
   height: 200,
   plotLeft: 28,
@@ -250,7 +250,7 @@ type LineChartProps = {
 function LineChart({ step, buckets, lines, isNarrow }: LineChartProps) {
   const [hovered, setHovered] = useState<{ step: ChartStep; bucket: CalendarDay } | null>(null);
   const chartRef = useRef<HTMLDivElement>(null);
-  const frame = isNarrow ? NARROW_FRAME : WIDE_FRAME;
+  const frame = isNarrow ? narrowFrame : wideFrame;
   const {
     width: chartWidth,
     height: chartHeight,

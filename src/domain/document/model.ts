@@ -30,6 +30,9 @@ export type DocumentType = (typeof documentTypes)[number];
 export const documentLanguages = ["en", "de", "ru"] as const;
 export type DocumentLanguage = (typeof documentLanguages)[number];
 
+export const MAX_DOCUMENT_TITLE_LENGTH = 200;
+export const MAX_VERSION_LABEL_LENGTH = 100;
+
 /** One file of a document. Never changes once stored; a revision is a new version. */
 export type DocumentVersion = {
   id: string;

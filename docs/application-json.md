@@ -29,12 +29,12 @@ saves.
 | `positionTitle`  | string | The job title as advertised, up to 200 characters. Required to save, but may be added by hand.                                  |
 | `seniority`      | string | `"junior"`, `"mid"`, `"senior"`, `"lead"`                                                                                       |
 | `status`         | string | `"draft"` (not applied yet), `"applied"`, `"screening"`, `"assignment"` (a take-home task), `"interview"`, `"offer"`, `"rejected"`, `"withdrawn"`. Without it, the form starts at `"draft"`. |
-| `appliedAt`      | string | The day the application was sent, as `"YYYY-MM-DD"`, e.g. `"2026-09-01"`. Leave out if not applied yet.                         |
+| `appliedAt`      | string | The day the application was sent, as `"YYYY-MM-DD"`, e.g. `"2026-09-01"`. Leave out if not applied yet. Required to save unless the status is `"draft"` or `"withdrawn"`, but may be added by hand. |
 | `city`           | string | Any city name, e.g. `"Munich"`.                                                                                                 |
 | `country`        | string | Any country name, e.g. `"Germany"`.                                                                                             |
 | `workMode`       | string | `"on_site"`, `"hybrid"`, `"remote"`                                                                                             |
 | `channel`        | string | How the application is sent: `"direct"` (to the employer), `"agency"` (through a recruitment agency), `"referral"`. Without it, the form starts at `"direct"`. |
-| `source`         | string | Where the vacancy was found, e.g. `"LinkedIn"`, `"StepStone"`, `"Company website"`.                                             |
+| `source`         | string | Where the vacancy was found, e.g. `"LinkedIn"`, `"StepStone"`, `"Company careers page"`.                                             |
 | `sourceUrl`      | string | The vacancy's web address, starting with `http://` or `https://`.                                                               |
 | `applicationUrl` | string | Where to apply, starting with `http://` or `https://`.                                                                          |
 | `notes`          | string | Free text. Do not put the cover letter here unless asked.                                                                       |

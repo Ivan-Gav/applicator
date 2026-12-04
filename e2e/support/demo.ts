@@ -3,7 +3,7 @@ import { createServiceRoleClient } from "@/adapters/supabase/service-role.client
 import { readDemoAccount } from "@/app/auth/_utils/demo-account";
 
 // Large enough for every account the local stack holds.
-const usersPerPage = 1000;
+const USERS_PER_PAGE = 1000;
 
 /**
  * Makes the account the app enters as the demo exist, read-only, with the
@@ -32,7 +32,7 @@ export async function ensureDemoAccount(): Promise<void> {
   if (created.error.code !== supabaseErrorCode.emailExists) {
     throw created.error;
   }
-  const { data, error } = await auth.admin.listUsers({ perPage: usersPerPage });
+  const { data, error } = await auth.admin.listUsers({ perPage: USERS_PER_PAGE });
   if (error) {
     throw error;
   }

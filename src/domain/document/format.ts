@@ -124,8 +124,8 @@ export function findFormatByMediaType(mediaType: string): DocumentFormat | null 
 }
 
 export type FileCheck =
-  | { ok: true; format: DocumentFormat }
-  | { ok: false; failure: DocumentUploadFailure };
+  | { isOk: true; format: DocumentFormat }
+  | { isOk: false; failure: DocumentUploadFailure };
 
 /**
  * What can be told from a file's name and size alone. The browser checks this
@@ -133,18 +133,18 @@ export type FileCheck =
  */
 export function checkFileNameAndSize(fileName: string, sizeBytes: number): FileCheck {
   if (fileName.length === 0 || fileName.length > MAX_FILE_NAME_LENGTH) {
-    return { ok: false, failure: DocumentUploadFailure.Invalid };
+    return { isOk: false, failure: DocumentUploadFailure.Invalid };
   }
   if (sizeBytes === 0) {
-    return { ok: false, failure: DocumentUploadFailure.Empty };
+    return { isOk: false, failure: DocumentUploadFailure.Empty };
   }
   if (sizeBytes > MAX_DOCUMENT_FILE_BYTES) {
-    return { ok: false, failure: DocumentUploadFailure.TooLarge };
+    return { isOk: false, failure: DocumentUploadFailure.TooLarge };
   }
   const format = findFormatByName(fileName);
   return format === null
-    ? { ok: false, failure: DocumentUploadFailure.UnsupportedType }
-    : { ok: true, format };
+    ? { isOk: false, failure: DocumentUploadFailure.UnsupportedType }
+    : { isOk: true, format };
 }
 
 /**
@@ -158,7 +158,7 @@ export function checkFileContent(
   leadingBytes: Uint8Array,
 ): FileCheck {
   const check = checkFileNameAndSize(fileName, sizeBytes);
-  if (!check.ok) {
+  if (!check.isOk) {
     return check;
   }
   const { signature } = formatDetails[check.format];
@@ -170,5 +170,5 @@ export function checkFileContent(
         );
   return isSignatureMatching
     ? check
-    : { ok: false, failure: DocumentUploadFailure.ContentMismatch };
+    : { isOk: false, failure: DocumentUploadFailure.ContentMismatch };
 }

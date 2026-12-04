@@ -46,6 +46,13 @@ describe("ApplicationFacts", () => {
     });
   });
 
+  it("shows days since contact instead of waiting for an archived application", () => {
+    const facts = showFacts(buildApplication({ status: "rejected", archivedAt: now }));
+
+    expect(facts).toHaveProperty([t.page.sinceContact]);
+    expect(facts).not.toHaveProperty([t.page.waiting]);
+  });
+
   it("adds the day an archived application was archived", () => {
     const archivedAt = new Date("2026-09-10T10:00:00.000Z");
 

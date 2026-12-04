@@ -19,7 +19,6 @@ class Redirected extends Error {}
 const sessionUser = {
   id: "00000000-0000-4000-8000-00000000000a",
   email: "ivan@example.test",
-  createdAt: new Date("2026-09-01T00:00:00.000Z"),
   isReadOnly: false,
   timeZone: null,
 };
@@ -37,7 +36,10 @@ describe("decideConsent", () => {
   it.each([ConsentDecision.Allow, ConsentDecision.Deny])(
     "records %s and sends the browser back to the program",
     async (decision) => {
-      vi.mocked(decideAuthorization).mockResolvedValue({ ok: true, redirectUrl: CLIENT_REDIRECT });
+      vi.mocked(decideAuthorization).mockResolvedValue({
+        isOk: true,
+        redirectUrl: CLIENT_REDIRECT,
+      });
 
       await expect(decideConsent("auth-123", decision)).rejects.toBeInstanceOf(Redirected);
       expect(decideAuthorization).toHaveBeenCalledWith("auth-123", decision);
@@ -47,7 +49,7 @@ describe("decideConsent", () => {
 
   it("says why when the decision was not recorded", async () => {
     vi.mocked(decideAuthorization).mockResolvedValue({
-      ok: false,
+      isOk: false,
       reason: ConsentFailure.Unavailable,
     });
 

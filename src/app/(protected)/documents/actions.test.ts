@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDocumentRepositoryForRequest } from "@/adapters/supabase/document.repository";
 import { createDocumentStorageForRequest } from "@/adapters/supabase/document.storage";
-import { isReadOnlyAccount, ReadOnlyAccountError } from "@/app/auth/_utils/read-only-account-error";
+import { ReadOnlyAccountError } from "@/app/auth/_utils/read-only-account-error";
 import { requireUser } from "@/app/auth/_utils/require-user";
 import { routes, buildSignInPath } from "@/app/routes";
 import { MAX_DOCUMENT_FILE_BYTES } from "@/domain/document/format";
@@ -29,7 +29,6 @@ class Redirected extends Error {}
 const sessionUser = {
   id: "00000000-0000-4000-8000-00000000000a",
   email: "ivan@example.test",
-  createdAt: new Date("2026-09-01T00:00:00.000Z"),
   isReadOnly: false,
   timeZone: null,
 };
@@ -393,7 +392,6 @@ describe("a read-only user", () => {
     const refusal = write(document.id);
 
     await expect(refusal).rejects.toBeInstanceOf(ReadOnlyAccountError);
-    await expect(refusal).rejects.toSatisfy(isReadOnlyAccount);
     expect(createDocumentRepositoryForRequest).not.toHaveBeenCalled();
     expect(createDocumentStorageForRequest).not.toHaveBeenCalled();
     expect(revalidatePath).not.toHaveBeenCalled();

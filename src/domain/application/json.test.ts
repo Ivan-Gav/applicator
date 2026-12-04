@@ -11,7 +11,7 @@ import {
 
 function readObject(object: unknown): ApplicationJsonReading {
   const outcome = readApplicationJson(JSON.stringify(object));
-  if (!outcome.ok) {
+  if (!outcome.isOk) {
     throw new Error(`expected an object, got ${outcome.failure}`);
   }
   return outcome.reading;
@@ -243,7 +243,7 @@ describe("readApplicationJson", () => {
     ["a single value", '"Acme"', JsonReadFailure.NotAnObject],
     ["null", "null", JsonReadFailure.NotAnObject],
   ])("refuses %s", (_, text, failure) => {
-    expect(readApplicationJson(text)).toEqual({ ok: false, failure });
+    expect(readApplicationJson(text)).toEqual({ isOk: false, failure });
   });
 });
 
@@ -267,8 +267,8 @@ describe("the format document", () => {
   it.each(examples)("has an example that is read whole: %s", (json) => {
     const outcome = readApplicationJson(json);
 
-    expect(outcome).toMatchObject({ ok: true, reading: { rejected: [], unknownKeys: [] } });
-    expect(outcome.ok && outcome.reading.values).toEqual(JSON.parse(json));
+    expect(outcome).toMatchObject({ isOk: true, reading: { rejected: [], unknownKeys: [] } });
+    expect(outcome.isOk && outcome.reading.values).toEqual(JSON.parse(json));
   });
 });
 

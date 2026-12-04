@@ -1,18 +1,14 @@
 import type { APIRequestContext } from "@playwright/test";
 import { toRow } from "@/adapters/supabase/application.mapper";
 import { createServiceRoleClient } from "@/adapters/supabase/service-role.client";
-import { routes } from "@/app/routes";
 import type { ApplicationStatus } from "@/domain/application/model";
 import { type CreateApplicationInput, createApplicationSchema } from "@/domain/application/schema";
+import { readSessionUserId } from "./session";
 
-/** The id of the user whose session `request` carries. */
+/** The id of the user whose session `request` carries, read from its session cookie. */
 export async function fetchSignedInUserId(request: APIRequestContext): Promise<string> {
-  const response = await request.get(routes.apiMe, { maxRedirects: 0 });
-  if (!response.ok()) {
-    throw new Error(`${routes.apiMe} answered ${response.status()}; is the session stored?`);
-  }
-  const { id } = (await response.json()) as { id: string };
-  return id;
+  const { cookies } = await request.storageState();
+  return readSessionUserId(cookies);
 }
 
 /** Deletes every application of the user whose session `request` carries. */

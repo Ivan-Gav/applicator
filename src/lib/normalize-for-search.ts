@@ -26,3 +26,8 @@ export function normalizeForSearch(text: string): string {
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 }
+
+/** Whether `text` contains `search`, both as normalizeForSearch() leaves them; a blank search is in every text. */
+export function includesNormalized(text: string, search: string): boolean {
+  return normalizeForSearch(text).includes(normalizeForSearch(search));
+}

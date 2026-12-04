@@ -42,7 +42,7 @@ const Mode = {
   RemoveUnreferencedFiles: "remove-unreferenced-files",
 } as const;
 
-const usage = `Usage:
+const USAGE = `Usage:
   npm run maintenance -- ${Mode.DeleteUser} <email>
   npm run maintenance -- ${Mode.SeedDemo}
   npm run maintenance -- ${Mode.RemoveUnreferencedFiles}`;
@@ -150,6 +150,6 @@ if (mode === Mode.DeleteUser && argument) {
 } else if (mode === Mode.RemoveUnreferencedFiles) {
   await removeUnreferencedFiles();
 } else {
-  console.error(usage);
+  console.error(USAGE);
   process.exitCode = 1;
 }

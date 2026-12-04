@@ -9,7 +9,7 @@ Where this guide and the rest of the project meet, these decisions apply:
   Next.js folder syntax is exempt: route groups `(protected)`, dynamic segments
   `[versionId]`, private folders `_utils`, and `.well-known`.
 - **Constants.** A module-level primitive that never changes is
-  `UPPER_SNAKE_CASE` (`AUTH_COOKIE_PREFIX`). An `as const` object of values
+  `UPPER_SNAKE_CASE` (`AUTH_COOKIE_PREFIX`); an object or an array never is. An `as const` object of values
   with meaning keeps its PascalCase name and a same-named type
   (`SignInFailureReason`), as "No magic strings" in CLAUDE.md requires.
 - **Tests.** Vitest files end in `.test.ts(x)` and use `it` with present-tense

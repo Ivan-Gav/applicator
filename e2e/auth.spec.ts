@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { afterSignInRoute, routes, buildSignInPath } from "@/app/routes";
+import { AFTER_SIGN_IN_ROUTE, routes, buildSignInPath } from "@/app/routes";
 import { SignInFailureReason } from "@/domain/user/model";
 import { messages } from "@/ui/messages";
 import {
@@ -10,7 +10,7 @@ import {
   signInWithMagicLink,
   signOutUser,
 } from "./support/auth";
-import { getForgedSessionCookieName, plantForgedSession } from "./support/session";
+import { getSessionCookieName, plantForgedSession } from "./support/session";
 import { isAt } from "./support/urls";
 
 const t = messages.signIn;
@@ -35,7 +35,7 @@ test.describe("with a stored session", () => {
   test("sends the sign-in page on to the applications page", async ({ page }) => {
     await page.goto(buildSignInPath());
 
-    await expect(page).toHaveURL(isAt(afterSignInRoute));
+    await expect(page).toHaveURL(isAt(AFTER_SIGN_IN_ROUTE));
     await expect(
       page.getByRole("heading", { level: 1, name: messages.applications.title }),
     ).toBeVisible();
@@ -62,7 +62,7 @@ test.describe("without a session", () => {
 
     await page.goto(await fetchMagicLinkCallbackUrl(formUser.email));
 
-    await expect(page).toHaveURL(isAt(afterSignInRoute));
+    await expect(page).toHaveURL(isAt(AFTER_SIGN_IN_ROUTE));
     await expect(
       page.getByRole("heading", { level: 1, name: messages.applications.title }),
     ).toBeVisible();
@@ -78,6 +78,18 @@ test.describe("without a session", () => {
     await expect(page).toHaveURL(isAt(buildSignInPath()));
 
     await page.goto(routes.applications);
+    await expect(page).toHaveURL(isAt(buildSignInPath({ redirectTo: routes.applications })));
+    await expect(page.getByRole("heading", { level: 1, name: t.title })).toBeVisible();
+  });
+});
+
+// The proxy never verifies a token, so a forged one that has not expired reaches the page.
+test.describe("with a forged session", () => {
+  test("sends the applications page to sign-in", async ({ page, context, baseURL }) => {
+    await plantForgedSession(context, baseURL, 3600);
+
+    await page.goto(routes.applications);
+
     await expect(page).toHaveURL(isAt(buildSignInPath({ redirectTo: routes.applications })));
     await expect(page.getByRole("heading", { level: 1, name: t.title })).toBeVisible();
   });
@@ -108,7 +120,7 @@ test.describe("with an expired session", () => {
     // set a cookie, Next.js repeats that cookie on the redirect without its
     // Max-Age, so the browser keeps an empty one behind.
     const sessionCookie = (await context.cookies()).find(
-      (cookie) => cookie.name === getForgedSessionCookieName(),
+      (cookie) => cookie.name === getSessionCookieName(),
     );
     expect(sessionCookie?.value ?? "").toBe("");
   });

@@ -56,6 +56,11 @@
     smallest leaf that needs state, effects, or browser APIs.
 23. Fetch data in Server Components (async components are fine) and pass
     plain data down as props.
+    *Exception: `DashboardScreen.tsx` is a client component kept in
+    `src/app/(protected)/dashboard/_utils/`, not in `src/ui/`. It builds links in
+    the browser, so it needs the functions in `src/app/routes.ts`. `src/ui/` may
+    not import `src/app/` (ESLint), and a Server Component cannot pass a function
+    to a Client Component as a prop. Everything it renders is in `src/ui/dashboard/`.*
 24. Mutations go through Server Actions. Pass ids as normal props; use hidden
     form fields only when nothing else works; avoid `.bind()` tricks. Always re-check permissions inside
     the action — never trust ids coming from the client.

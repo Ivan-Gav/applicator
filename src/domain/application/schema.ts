@@ -4,11 +4,17 @@ import { blankToNull } from "@/lib/blank-to-null";
 import {
   applicationStatuses,
   channels,
-  defaultSalaryPeriod,
+  DEFAULT_CHANNEL,
+  DEFAULT_CURRENCY,
+  DEFAULT_SALARY_PERIOD,
+  DEFAULT_STATUS,
+  MAX_NAME_LENGTH,
+  MAX_SALARY_AMOUNT,
   salaryPeriods,
   seniorities,
   workModes,
 } from "./model";
+import { isAppliedDateRequired } from "./rules";
 
 const optionalText = z.preprocess(blankToNull, z.string().trim().min(1).nullable());
 const optionalUrl = z.preprocess(blankToNull, z.url({ protocol: /^https?$/ }).nullable());
@@ -19,7 +25,7 @@ const optionalSource = z.preprocess(blankToNull, z.string().transform(cleanSourc
 // knows the user's time zone.
 const optionalInstant = z.date().nullable();
 
-const amount = z.int32().nonnegative().nullable().default(null);
+const amount = z.int().nonnegative().max(MAX_SALARY_AMOUNT).nullable().default(null);
 
 export const salaryRangeSchema = z
   .object({ min: amount, max: amount })
@@ -39,9 +45,9 @@ export const salarySchema = z.object({
       .regex(/^[A-Za-z]{3}$/)
       .toUpperCase()
       .nullable()
-      .default("EUR"),
+      .default(DEFAULT_CURRENCY),
   ),
-  period: z.enum(salaryPeriods).default(defaultSalaryPeriod),
+  period: z.enum(salaryPeriods).default(DEFAULT_SALARY_PERIOD),
 });
 
 export const contactSchema = z.object({
@@ -57,8 +63,8 @@ export const applicationStatusSchema = z.enum(applicationStatuses);
 // Once created, status, appliedAt and lastContactAt change only through the
 // transition rules.
 const editableFields = {
-  companyName: z.string().trim().min(1).max(200),
-  positionTitle: z.string().trim().min(1).max(200),
+  companyName: z.string().trim().min(1).max(MAX_NAME_LENGTH),
+  positionTitle: z.string().trim().min(1).max(MAX_NAME_LENGTH),
   seniority: z.enum(seniorities).nullable(),
   city: optionalText,
   country: optionalText,
@@ -72,17 +78,18 @@ const editableFields = {
   notes: optionalText,
 };
 
-export const createApplicationSchema = z.object({
+/** Every field of the form, checked one by one; see {@link createApplicationSchema}. */
+export const applicationFieldsSchema = z.object({
   companyName: editableFields.companyName,
   positionTitle: editableFields.positionTitle,
   // Any status may start a record, as any status may follow any other.
-  status: applicationStatusSchema.default("draft"),
+  status: applicationStatusSchema.default(DEFAULT_STATUS),
   appliedAt: optionalInstant.default(null),
   seniority: editableFields.seniority.default(null),
   city: editableFields.city.default(null),
   country: editableFields.country.default(null),
   workMode: editableFields.workMode.default(null),
-  channel: editableFields.channel.default("direct"),
+  channel: editableFields.channel.default(DEFAULT_CHANNEL),
   source: editableFields.source.default(null),
   sourceUrl: editableFields.sourceUrl.default(null),
   applicationUrl: editableFields.applicationUrl.default(null),
@@ -90,8 +97,8 @@ export const createApplicationSchema = z.object({
     advertised: { min: null, max: null },
     estimated: { min: null, max: null },
     asked: { min: null, max: null },
-    currency: "EUR",
-    period: defaultSalaryPeriod,
+    currency: DEFAULT_CURRENCY,
+    period: DEFAULT_SALARY_PERIOD,
   }),
   contact: editableFields.contact.default({
     name: null,
@@ -103,7 +110,19 @@ export const createApplicationSchema = z.object({
   notes: editableFields.notes.default(null),
 });
 
-// Must not derive from createApplicationSchema: its defaults would fill absent
+const appliedDateFields = applicationFieldsSchema.pick({ status: true, appliedAt: true });
+
+/** A new application, its applied date given where isAppliedDateRequired() says so. */
+export const createApplicationSchema = applicationFieldsSchema.refine(
+  ({ status, appliedAt }) => appliedAt !== null || !isAppliedDateRequired(status),
+  {
+    path: ["appliedAt"],
+    // Also when other fields are invalid, so that every problem is reported at once.
+    when: ({ value }) => appliedDateFields.safeParse(value).success,
+  },
+);
+
+// Must not derive from applicationFieldsSchema: its defaults would fill absent
 // keys and reset every field the patch leaves out.
 export const updateApplicationSchema = z
   .object(editableFields)
@@ -125,7 +144,6 @@ export const statusChangeSchema = z.object({
 
 export type CreateApplicationInput = z.input<typeof createApplicationSchema>;
 export type CreateApplication = z.output<typeof createApplicationSchema>;
-export type UpdateApplicationInput = z.input<typeof updateApplicationSchema>;
 export type UpdateApplication = z.output<typeof updateApplicationSchema>;
 export type StatusChange = z.output<typeof statusChangeSchema>;
 
@@ -144,7 +162,7 @@ export type ApplicationField =
 /** Returned by the create and update actions when the input is rejected. */
 export type ApplicationRejection = { invalidFields: ApplicationField[] };
 
-const topLevelFields = new Set<PropertyKey>(Object.keys(createApplicationSchema.shape));
+const topLevelFields = new Set<PropertyKey>(Object.keys(applicationFieldsSchema.shape));
 const salaryParts = new Set<PropertyKey>(Object.keys(salarySchema.shape));
 
 function toApplicationField([top, part]: readonly PropertyKey[]): ApplicationField | null {

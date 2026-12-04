@@ -18,7 +18,7 @@ import { SignInFailureReason } from "@/domain/user/model";
 import {
   ApplicationsView,
   buildAfterSignInPath,
-  afterSignInRoute,
+  AFTER_SIGN_IN_ROUTE,
   buildApplicationPath,
   parseApplicationsListState,
   APPLICATIONS_PAGE_SIZE,
@@ -94,7 +94,7 @@ describe("buildAfterSignInPath", () => {
   it.each([null, undefined, "", "//evil.com", "https://evil.com"])(
     "falls back to the default for %j",
     (value) => {
-      expect(buildAfterSignInPath(value)).toBe(afterSignInRoute);
+      expect(buildAfterSignInPath(value)).toBe(AFTER_SIGN_IN_ROUTE);
     },
   );
 });
@@ -239,7 +239,7 @@ describe("parseApplicationsListState", () => {
   });
 });
 
-describe("documentFilePath and documentFileOpenPath", () => {
+describe("buildDocumentFilePath and buildDocumentFileOpenPath", () => {
   it("save and show the same version's file", () => {
     expect(buildDocumentFilePath("v1")).toBe(`${routes.apiDocumentFiles}/v1`);
     expect(toUrl(buildDocumentFileOpenPath("v1")).searchParams.has(DOCUMENT_FILE_OPEN_PARAM)).toBe(
@@ -291,7 +291,7 @@ describe("parseDocumentsListState", () => {
   });
 });
 
-describe("dashboardPath and dashboardQueryOf", () => {
+describe("buildDashboardPath and parseDashboardQuery", () => {
   function parseQuery(path: string) {
     return parseDashboardQuery(toPageSearchParams(toUrl(path).searchParams));
   }

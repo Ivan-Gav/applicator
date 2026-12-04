@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { countListedDays } from "@/domain/application/list";
 import type { Application } from "@/domain/application/model";
-import { countDaysWithoutResponse, isClosedStatus } from "@/domain/application/rules";
+import { isClosedStatus } from "@/domain/application/rules";
 import { cn } from "@/lib/utils";
 import { FormattedDay } from "@/ui/FormattedDay";
 import { TableCell, TableRow } from "@/ui/kit/table";
@@ -71,7 +72,10 @@ export function ApplicationRow({ application, href, timeZone, now, actions }: Ap
           getWaitingEmphasisClass(application, now),
         )}
       >
-        <WaitingDays days={countDaysWithoutResponse(application, now)} />
+        <WaitingDays
+          days={countListedDays(application, now)}
+          noneSpoken={archivedAt === null ? undefined : t.waiting.noContactSpoken}
+        />
       </TableCell>
       <TableCell>
         <div className={ABOVE_ROW_LINK_CLASS}>

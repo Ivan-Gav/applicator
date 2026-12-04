@@ -20,7 +20,7 @@ import {
   buildApplicationSortOptions,
 } from "./list-controls";
 
-const view = ApplicationsView.Active;
+const VIEW = ApplicationsView.Active;
 
 function buildView(overrides: Partial<ApplicationListView> = {}): ApplicationListView {
   return {
@@ -48,7 +48,7 @@ function parseStateAt(href: string) {
 }
 
 function buildControlsFor(query: ApplicationListQuery, list = buildView()) {
-  const controls = buildApplicationListControls({ view, query }, list);
+  const controls = buildApplicationListControls({ view: VIEW, query }, list);
   if (!controls) {
     throw new Error("expected controls");
   }
@@ -58,7 +58,10 @@ function buildControlsFor(query: ApplicationListQuery, list = buildView()) {
 describe("buildApplicationListControls", () => {
   it("offers nothing to search or filter in an empty view", () => {
     expect(
-      buildApplicationListControls({ view, query: defaultListQuery }, buildView({ total: 0 })),
+      buildApplicationListControls(
+        { view: VIEW, query: defaultListQuery },
+        buildView({ total: 0 }),
+      ),
     ).toBeNull();
   });
 
@@ -187,7 +190,7 @@ describe("buildApplicationListControls", () => {
 
 describe("buildApplicationSortLinks", () => {
   it("marks the ordered column and reverses it on a click", () => {
-    const links = buildApplicationSortLinks({ view, query: defaultListQuery });
+    const links = buildApplicationSortLinks({ view: VIEW, query: defaultListQuery });
 
     expect(links[ApplicationSort.AppliedAt].direction).toBe(SortDirection.Descending);
     expect(parseStateAt(links[ApplicationSort.AppliedAt].href).query).toMatchObject({
@@ -202,7 +205,7 @@ describe("buildApplicationSortLinks", () => {
     [ApplicationSort.Status, SortDirection.Ascending],
     [ApplicationSort.Waiting, SortDirection.Descending],
   ])("orders by %s, %s first, from another column", (sort, direction) => {
-    const link = buildApplicationSortLinks({ view, query: defaultListQuery })[sort];
+    const link = buildApplicationSortLinks({ view: VIEW, query: defaultListQuery })[sort];
 
     expect(link.direction).toBeNull();
     expect(parseStateAt(link.href).query).toMatchObject({ sort, direction });
@@ -211,7 +214,7 @@ describe("buildApplicationSortLinks", () => {
   it("keeps search and filters when the order changes", () => {
     const query = { ...defaultListQuery, search: "acme", statuses: ["offer"] as const };
 
-    const link = buildApplicationSortLinks({ view, query })[ApplicationSort.Company];
+    const link = buildApplicationSortLinks({ view: VIEW, query })[ApplicationSort.Company];
 
     expect(parseStateAt(link.href).query).toMatchObject({ search: "acme", statuses: ["offer"] });
   });
@@ -222,7 +225,7 @@ describe("buildApplicationSortOptions", () => {
     direction === SortDirection.Ascending ? SortDirection.Descending : SortDirection.Ascending;
 
   it("offers the narrow orders in their order, the list's own selected", () => {
-    const options = buildApplicationSortOptions({ view, query: defaultListQuery });
+    const options = buildApplicationSortOptions({ view: VIEW, query: defaultListQuery });
 
     expect(options.map(({ sort, direction }) => [sort, direction])).toEqual([
       [ApplicationSort.AppliedAt, SortDirection.Descending],
@@ -244,10 +247,9 @@ describe("buildApplicationSortOptions", () => {
   // One contract, two controls: from the same list, an option and the column
   // header that leads to the same order lead to the same URL.
   it.each(
-    buildApplicationSortOptions({ view, query: defaultListQuery }).map(({ sort, direction }) => [
-      sort,
-      direction,
-    ]),
+    buildApplicationSortOptions({ view: VIEW, query: defaultListQuery }).map(
+      ({ sort, direction }) => [sort, direction],
+    ),
   )("leads to %s, %s exactly where the column header does", (sort, direction) => {
     const query: ApplicationListQuery = {
       ...defaultListQuery,
@@ -260,8 +262,8 @@ describe("buildApplicationSortOptions", () => {
       direction: reverse(direction),
     };
 
-    const header = buildApplicationSortLinks({ view, query })[sort];
-    const option = buildApplicationSortOptions({ view, query }).find(
+    const header = buildApplicationSortLinks({ view: VIEW, query })[sort];
+    const option = buildApplicationSortOptions({ view: VIEW, query }).find(
       (candidate) => candidate.sort === sort && candidate.direction === direction,
     );
 
@@ -276,7 +278,7 @@ describe("buildApplicationSortOptions", () => {
       direction: SortDirection.Ascending,
     };
 
-    const options = buildApplicationSortOptions({ view, query });
+    const options = buildApplicationSortOptions({ view: VIEW, query });
 
     expect(options).toHaveLength(8);
     expect(options.at(-1)).toMatchObject({

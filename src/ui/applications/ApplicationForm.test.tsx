@@ -21,7 +21,7 @@ import {
   type CreateApplicationAction,
   type UpdateApplicationAction,
 } from "./ApplicationForm";
-import { applicationFormFields, createOnlyFormFields } from "./application-form-fields";
+import { applicationFormFields } from "./application-form-fields";
 
 const t = messages.applications.form;
 const citySearch = { action: "/api/cities", name: "q" };
@@ -174,6 +174,24 @@ describe("ApplicationForm", () => {
       source: null,
       notes: null,
     });
+  });
+
+  it("asks for the applied date of a sent application, until it is a draft again", async () => {
+    const { mockCreate, user } = renderForm();
+    const status = screen.getByRole("combobox", { name: t.labels.status });
+
+    await fillRequired(user);
+    await user.selectOptions(status, messages.applications.status.applied);
+    await user.click(getSubmitButton());
+
+    expect(await screen.findByText(t.errors.appliedAt)).toBeVisible();
+    expect(mockCreate).not.toHaveBeenCalled();
+
+    await user.selectOptions(status, messages.applications.status.draft);
+    await vi.waitFor(() => expect(screen.queryByText(t.errors.appliedAt)).not.toBeInTheDocument());
+    await user.click(getSubmitButton());
+
+    await vi.waitFor(() => expect(mockCreate).toHaveBeenCalledOnce());
   });
 
   it("sends a source outside the suggestions as typed, its spaces cleaned", async () => {
@@ -563,7 +581,7 @@ describe("ApplicationForm editing an application", () => {
   it("offers no status or applied date, which change only through transitions", () => {
     renderEdit();
 
-    for (const field of createOnlyFormFields) {
+    for (const field of ["status", "appliedAt"] as const) {
       expect(screen.queryByLabelText(t.labels[field])).not.toBeInTheDocument();
     }
   });
@@ -588,6 +606,18 @@ describe("ApplicationForm editing an application", () => {
       salary: { advertised: { min: 60_000, max: 70_000 }, period: "year" },
       contact: { name: "Jane Doe", email: null },
     });
+  });
+
+  it("still saves a stored application that has no applied date", async () => {
+    const { mockUpdate, user } = renderForm(
+      undefined,
+      buildApplication({ status: "applied", appliedAt: null }),
+    );
+
+    await user.type(getTextbox(t.labels.companyName), " GmbH");
+    await user.click(getSaveChangesButton());
+
+    await vi.waitFor(() => expect(mockUpdate).toHaveBeenCalledOnce());
   });
 
   it("does not claim a save the server rejected", async () => {

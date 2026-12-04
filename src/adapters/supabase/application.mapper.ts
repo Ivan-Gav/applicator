@@ -13,6 +13,7 @@ import {
 import type { DistinctValueField } from "@/domain/application/repository";
 import type { CreateApplication, UpdateApplication } from "@/domain/application/schema";
 import type { Tables, TablesInsert, TablesUpdate } from "./database.types";
+import { toOneOf } from "./to-one-of";
 
 export type ApplicationRow = Tables<"application">;
 export type ApplicationInsertRow = TablesInsert<"application">;
@@ -21,20 +22,8 @@ export type StatusEventRow = Tables<"status_event">;
 
 /** The column holding each field listDistinctValues() reads. */
 export const distinctValueColumns = {
-  companyName: "company_name",
   source: "source",
 } as const satisfies Record<DistinctValueField, keyof ApplicationRow>;
-
-// The CHECK constraints keep these columns in range; a value outside it means
-// the schema and the domain have drifted apart. `column` is table-qualified
-// unless it is on application.
-function toOneOf<T extends string>(allowed: readonly T[], value: string, column: string): T {
-  if (!(allowed as readonly string[]).includes(value)) {
-    const qualified = column.includes(".") ? column : `application.${column}`;
-    throw new Error(`${qualified} holds unknown value "${value}"`);
-  }
-  return value as T;
-}
 
 function toOneOfOrNull<T extends string>(
   allowed: readonly T[],
@@ -53,15 +42,15 @@ export function toDomain(row: ApplicationRow): Application {
     id: row.id,
     companyName: row.company_name,
     positionTitle: row.position_title,
-    seniority: toOneOfOrNull(seniorities, row.seniority, "seniority"),
+    seniority: toOneOfOrNull(seniorities, row.seniority, "application.seniority"),
     city: row.city,
     country: row.country,
-    workMode: toOneOfOrNull(workModes, row.work_mode, "work_mode"),
-    channel: toOneOf(channels, row.channel, "channel"),
+    workMode: toOneOfOrNull(workModes, row.work_mode, "application.work_mode"),
+    channel: toOneOf(channels, row.channel, "application.channel"),
     source: row.source,
     sourceUrl: row.source_url,
     applicationUrl: row.application_url,
-    status: toOneOf(applicationStatuses, row.status, "status"),
+    status: toOneOf(applicationStatuses, row.status, "application.status"),
     statusChangedAt: new Date(row.status_changed_at),
     appliedAt: toDateOrNull(row.applied_at),
     lastContactAt: toDateOrNull(row.last_contact_at),
@@ -70,7 +59,7 @@ export function toDomain(row: ApplicationRow): Application {
       estimated: { min: row.salary_estimated_min, max: row.salary_estimated_max },
       asked: { min: row.salary_asked_min, max: row.salary_asked_max },
       currency: row.salary_currency,
-      period: toOneOf(salaryPeriods, row.salary_period, "salary_period"),
+      period: toOneOf(salaryPeriods, row.salary_period, "application.salary_period"),
     },
     contact: {
       name: row.contact_name,

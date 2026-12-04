@@ -2,22 +2,29 @@
 export type CalendarDay = string;
 
 const dayPattern = /^(\d{4})-(\d{2})-(\d{2})$/;
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
+export const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/** The day with these numbers, the month counted from 1, or null when there is no such day. */
+export function buildCalendarDay(year: number, month: number, day: number): CalendarDay | null {
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const isRealDay =
+    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  return isRealDay ? toCalendarDay(date) : null;
+}
+
+/** The year, month (from 1) and day of a real day written as YYYY-MM-DD, or null for anything else. */
+export function parseCalendarDay(text: string): [year: number, month: number, day: number] | null {
+  const match = dayPattern.exec(text);
+  if (!match) {
+    return null;
+  }
+  const [year, month, day] = match.slice(1).map(Number) as [number, number, number];
+  return buildCalendarDay(year, month, day) === null ? null : [year, month, day];
+}
 
 /** Whether `value` is a real day written as YYYY-MM-DD. */
 export function isCalendarDay(value: unknown): value is CalendarDay {
-  if (typeof value !== "string") {
-    return false;
-  }
-  const match = dayPattern.exec(value);
-  if (!match) {
-    return false;
-  }
-  const [year, month, day] = match.slice(1).map(Number) as [number, number, number];
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return (
-    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
-  );
+  return typeof value === "string" && parseCalendarDay(value) !== null;
 }
 
 /** Midnight UTC of the day: an instant to format with `timeZone: "UTC"`, which shows that day. */

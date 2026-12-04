@@ -2,7 +2,7 @@ import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApplicationRepositoryForRequest } from "@/adapters/supabase/application.repository";
-import { isReadOnlyAccount, ReadOnlyAccountError } from "@/app/auth/_utils/read-only-account-error";
+import { ReadOnlyAccountError } from "@/app/auth/_utils/read-only-account-error";
 import { requireUser } from "@/app/auth/_utils/require-user";
 import { routes, buildSignInPath } from "@/app/routes";
 import { type Application, StatusChangeFailure } from "@/domain/application/model";
@@ -37,7 +37,6 @@ class NotFound extends Error {}
 const sessionUser = {
   id: "00000000-0000-4000-8000-00000000000a",
   email: "ivan@example.test",
-  createdAt: new Date("2026-09-01T00:00:00.000Z"),
   isReadOnly: false,
   timeZone: null,
 };
@@ -46,7 +45,12 @@ const MISSING_ID = "00000000-0000-4000-8000-0000000000ff";
 const createdAt = new Date("2026-09-01T10:00:00.000Z");
 const friday = new Date("2026-09-04T22:00:00.000Z");
 
-const valid = { companyName: "Acme", positionTitle: "Engineer", status: "applied" };
+const valid = {
+  companyName: "Acme",
+  positionTitle: "Engineer",
+  status: "applied",
+  appliedAt: createdAt,
+};
 
 // Document versions by id: the user's CV in two versions and letter, and the intruder's CV.
 const CV_ORIGINAL = "00000000-0000-4000-8000-0000000000e1";
@@ -117,6 +121,14 @@ describe("createApplication", () => {
     expect(repository.listAllStored()).toEqual([]);
     expect(revalidatePath).not.toHaveBeenCalled();
     expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("refuses a status other than draft without the applied date", async () => {
+    await expect(createApplication({ ...valid, appliedAt: null })).resolves.toEqual({
+      invalidFields: ["appliedAt"],
+    });
+
+    expect(repository.listAllStored()).toEqual([]);
   });
 
   it("takes the owner from the session, never from the submitted data", async () => {
@@ -514,7 +526,6 @@ describe("a read-only user", () => {
     const refusal = write(created.id);
 
     await expect(refusal).rejects.toBeInstanceOf(ReadOnlyAccountError);
-    await expect(refusal).rejects.toSatisfy(isReadOnlyAccount);
     expect(createApplicationRepositoryForRequest).not.toHaveBeenCalled();
     expect(revalidatePath).not.toHaveBeenCalled();
     await expect(repository.listActive(sessionUser.id)).resolves.toEqual([created]);

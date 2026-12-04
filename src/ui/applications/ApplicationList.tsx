@@ -134,7 +134,9 @@ export function ApplicationList({
         </Button>
       </div>
 
-      {controls !== null && <ListToolbar {...controls} sortOptions={sortOptions} />}
+      {controls !== null && (
+        <ListToolbar {...controls} sortOptions={sortOptions} isArchived={isArchived} />
+      )}
 
       {applications.length === 0 ? (
         <section aria-labelledby="applications-empty-title" className="flex flex-col gap-3">
@@ -174,9 +176,15 @@ export function ApplicationList({
                     className="w-35"
                   />
                   <SortableHead
-                    label={t.columns.waiting}
+                    label={isArchived ? t.columns.sinceContact : t.columns.waiting}
                     link={sorting[ApplicationSort.Waiting]}
-                    className="w-25 text-right"
+                    isRightAligned
+                    // The archived label takes two lines, so the column is as wide as on the active list.
+                    className={cn(
+                      "w-25",
+                      isArchived &&
+                        "leading-tight whitespace-normal [&_a]:w-[min-content] [&_a]:text-left",
+                    )}
                   />
                   <TableHead scope="col" className="w-22">
                     <span className="sr-only">{t.columns.actions}</span>
@@ -206,7 +214,14 @@ export function ApplicationList({
 
 type ListToolbarProps = ApplicationListControls & {
   sortOptions: readonly SortOption<ApplicationSort>[];
+  isArchived: boolean;
 };
+
+function getSortText({ sort, direction }: SortOption<ApplicationSort>, isArchived: boolean) {
+  return isArchived && sort === ApplicationSort.Waiting
+    ? t.sort.sinceContact[direction]
+    : t.sort.option[sort][direction];
+}
 
 // Narrow: search, then the count and the sort select on one row, then the chips.
 function ListToolbar({
@@ -216,6 +231,7 @@ function ListToolbar({
   matching,
   isFiltered,
   sortOptions,
+  isArchived,
 }: ListToolbarProps) {
   return (
     <div className="flex flex-col gap-4 medium:gap-3">
@@ -233,7 +249,7 @@ function ListToolbar({
               label={t.sort.label}
               options={sortOptions.map((option) => ({
                 ...option,
-                label: t.sort.option[option.sort][option.direction],
+                label: getSortText(option, isArchived),
               }))}
             />
           </div>

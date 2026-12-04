@@ -75,7 +75,6 @@ describe("authenticate", () => {
       user: {
         id: supabaseUser.id,
         email: supabaseUser.email,
-        createdAt: new Date(supabaseUser.created_at),
         isReadOnly: false,
         timeZone: null,
       },
@@ -207,7 +206,6 @@ describe("the consent request", () => {
       request: {
         id: authorizationId,
         clientName: "Claude",
-        clientUri: null,
         redirectUri: clientRedirect,
       },
     });
@@ -271,7 +269,10 @@ describe("the consent request", () => {
     );
     mockCookiesOf(buildRequestWithSession(3600));
 
-    expect(await decideAuthorization(authorizationId, decision)).toEqual({ ok: true, redirectUrl });
+    expect(await decideAuthorization(authorizationId, decision)).toEqual({
+      isOk: true,
+      redirectUrl,
+    });
     expect(sent).toEqual({ action });
   });
 
@@ -284,7 +285,7 @@ describe("the consent request", () => {
     mockCookiesOf(buildRequestWithSession(3600));
 
     expect(await decideAuthorization(authorizationId, ConsentDecision.Allow)).toEqual({
-      ok: false,
+      isOk: false,
       reason: ConsentFailure.Unknown,
     });
   });
@@ -294,7 +295,7 @@ describe("the consent request", () => {
     mockCookiesOf(buildRequestWithSession(3600));
 
     expect(await decideAuthorization(authorizationId, ConsentDecision.Deny)).toEqual({
-      ok: false,
+      isOk: false,
       reason: ConsentFailure.Unavailable,
     });
   });

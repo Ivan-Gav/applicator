@@ -10,6 +10,7 @@ export const applicationStatuses = [
   "withdrawn",
 ] as const;
 export type ApplicationStatus = (typeof applicationStatuses)[number];
+export const DEFAULT_STATUS: ApplicationStatus = "draft";
 
 export const seniorities = ["junior", "mid", "senior", "lead"] as const;
 export type Seniority = (typeof seniorities)[number];
@@ -19,10 +20,18 @@ export type WorkMode = (typeof workModes)[number];
 
 export const channels = ["direct", "agency", "referral"] as const;
 export type Channel = (typeof channels)[number];
+export const DEFAULT_CHANNEL: Channel = "direct";
 
 export const salaryPeriods = ["year", "month", "day", "hour"] as const;
 export type SalaryPeriod = (typeof salaryPeriods)[number];
-export const defaultSalaryPeriod: SalaryPeriod = "year";
+export const DEFAULT_CURRENCY = "EUR";
+export const DEFAULT_SALARY_PERIOD: SalaryPeriod = "year";
+
+/** The largest salary amount the database column holds. */
+export const MAX_SALARY_AMOUNT = 2 ** 31 - 1;
+
+/** The longest company name or position title. */
+export const MAX_NAME_LENGTH = 200;
 
 /**
  * Encoding convention, so that no extra flags are needed:

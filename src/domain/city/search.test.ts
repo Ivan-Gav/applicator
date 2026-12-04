@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { City } from "./model";
 import type { CityMatch } from "./model";
-import { findAlternateNameMatches, buildCityIndex, describePlace, searchCities } from "./search";
+import { matchesAlternateName, buildCityIndex, describePlace, searchCities } from "./search";
 
 function buildCity(overrides: Partial<City> & Pick<City, "id" | "name">): City {
   return {
@@ -183,27 +183,27 @@ describe("searchCities", () => {
   });
 });
 
-describe("findAlternateNameMatches", () => {
+describe("matchesAlternateName", () => {
   it("finds a city stored by its canonical name by another of its names, from a word's start", () => {
-    expect(findAlternateNameMatches(index, "Munich", "Germany", "мюнх")).toBe(true);
-    expect(findAlternateNameMatches(index, "munich", "DE", "baviera")).toBe(true);
+    expect(matchesAlternateName(index, "Munich", "Germany", "мюнх")).toBe(true);
+    expect(matchesAlternateName(index, "munich", "DE", "baviera")).toBe(true);
   });
 
   it("does not match inside a word", () => {
-    expect(findAlternateNameMatches(index, "Munich", "Germany", "nchen")).toBe(false);
+    expect(matchesAlternateName(index, "Munich", "Germany", "nchen")).toBe(false);
   });
 
   it("needs a country the list knows", () => {
-    expect(findAlternateNameMatches(index, "Munich", null, "München")).toBe(false);
-    expect(findAlternateNameMatches(index, "Munich", "Deutschland", "München")).toBe(false);
+    expect(matchesAlternateName(index, "Munich", null, "München")).toBe(false);
+    expect(matchesAlternateName(index, "Munich", "Deutschland", "München")).toBe(false);
   });
 
   it("needs the city in that country", () => {
-    expect(findAlternateNameMatches(index, "Munich", "France", "München")).toBe(false);
+    expect(matchesAlternateName(index, "Munich", "France", "München")).toBe(false);
   });
 
   it("needs the city stored by its canonical name", () => {
-    expect(findAlternateNameMatches(index, "München", "Germany", "Monaco")).toBe(false);
+    expect(matchesAlternateName(index, "München", "Germany", "Monaco")).toBe(false);
   });
 
   it("gives no other names to a name that several cities of the country share", () => {
@@ -212,7 +212,7 @@ describe("findAlternateNameMatches", () => {
       buildCity({ id: 21, name: "Altdorf", region: "Bavaria", alternateNames: ["Old"] }),
     ]);
 
-    expect(findAlternateNameMatches(twins, "Altdorf", "Germany", "Old")).toBe(false);
+    expect(matchesAlternateName(twins, "Altdorf", "Germany", "Old")).toBe(false);
   });
 });
 

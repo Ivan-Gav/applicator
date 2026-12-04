@@ -25,13 +25,32 @@ export async function plantForgedSession(
 
   await context.addCookies([
     {
-      name: getForgedSessionCookieName(),
+      name: getSessionCookieName(),
       value: `${SESSION_COOKIE_ENCODING_PREFIX}${base64url(JSON.stringify(session))}`,
       url: baseURL ?? "http://localhost:3000",
     },
   ]);
 }
 
-export function getForgedSessionCookieName(): string {
+/**
+ * The id of the user a session cookie holds. A cookie too long for the browser
+ * arrives in numbered parts ("….0", "….1").
+ */
+export function readSessionUserId(cookies: readonly { name: string; value: string }[]): string {
+  const cookieName = getSessionCookieName();
+  const value = cookies
+    .filter(({ name }) => name === cookieName || name.startsWith(`${cookieName}.`))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+    .map((cookie) => cookie.value)
+    .join("");
+  if (!value.startsWith(SESSION_COOKIE_ENCODING_PREFIX)) {
+    throw new Error("There is no session cookie; is the session stored?");
+  }
+  const json = Buffer.from(value.slice(SESSION_COOKIE_ENCODING_PREFIX.length), "base64url");
+  const session = JSON.parse(json.toString("utf8")) as { user: { id: string } };
+  return session.user.id;
+}
+
+export function getSessionCookieName(): string {
   return buildSessionCookieName(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
 }

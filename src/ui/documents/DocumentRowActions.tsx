@@ -1,7 +1,11 @@
 "use client";
 
 import { type FormEvent, useId, useState, useTransition } from "react";
-import { DocumentDeleteFailure, type DocumentUploadOutcome } from "@/domain/document/model";
+import {
+  DocumentDeleteFailure,
+  type DocumentUploadOutcome,
+  MAX_DOCUMENT_TITLE_LENGTH,
+} from "@/domain/document/model";
 import { documentFormField, documentTitleSchema } from "@/domain/document/schema";
 import { DESTRUCTIVE_ICON_BUTTON_CLASS, ICON_BUTTON_CLASS } from "@/ui/icon-button";
 import { IconTooltip } from "@/ui/IconTooltip";
@@ -172,7 +176,7 @@ function RenameDialog({ documentId, title, rename }: RenameDialogProps) {
               id={`${id}-title`}
               name={documentFormField.title}
               defaultValue={title}
-              maxLength={200}
+              maxLength={MAX_DOCUMENT_TITLE_LENGTH}
               className="max-wide:h-11"
               aria-invalid={isRejected}
               aria-describedby={isRejected ? `${id}-error` : undefined}

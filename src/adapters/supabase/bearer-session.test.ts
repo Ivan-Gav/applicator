@@ -12,7 +12,7 @@ import {
 } from "./proxy-session.fixtures";
 
 const TOKEN = "oauth-access-token";
-const applicationsEndpoint = `${FAKE_SUPABASE_URL}/rest/v1/application`;
+const APPLICATIONS_ENDPOINT = `${FAKE_SUPABASE_URL}/rest/v1/application`;
 
 const server = setupServer();
 
@@ -53,7 +53,7 @@ describe("resolveBearerSession", () => {
     server.use(http.get(USER_ENDPOINT, () => HttpResponse.json(supabaseUser)));
     let queriedWith: string | null = null;
     server.use(
-      http.get(applicationsEndpoint, ({ request }) => {
+      http.get(APPLICATIONS_ENDPOINT, ({ request }) => {
         queriedWith = request.headers.get("authorization");
         return HttpResponse.json([]);
       }),

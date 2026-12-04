@@ -22,11 +22,13 @@ import {
   workModes,
 } from "@/domain/application/model";
 import {
+  applicationFieldsSchema,
   type ApplicationRejection,
   type CreateApplication,
   type CreateApplicationInput,
   createApplicationSchema,
 } from "@/domain/application/schema";
+import { blankToNull } from "@/lib/blank-to-null";
 import { toLocalDay, getStartOfLocalDay } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import type { UploadDocument } from "@/ui/documents/upload-document";
@@ -74,11 +76,6 @@ const MONO_CLASS = "font-mono text-[13px] md:text-[13px]";
 const ACTION_BUTTON_CLASS = "rounded-[3px] px-3.5 font-semibold max-wide:h-11 max-medium:w-full";
 
 const noAttachments: readonly AttachedVersion[] = [];
-
-// An unselected option submits "", which the enum fields do not accept.
-function blankToNull(value: unknown) {
-  return value === "" ? null : value;
-}
 
 // The picked day starts in the browser's time zone. What is not a real day
 // stays a string, for the schema to reject.
@@ -181,7 +178,8 @@ export function ApplicationForm({
     subscribe,
     formState: { errors, isSubmitting, isDirty, isSubmitted },
   } = useForm<CreateApplicationInput, unknown, CreateApplication>({
-    resolver: zodResolver(createApplicationSchema),
+    // An edit neither shows nor saves status and applied date, so it does not check them together.
+    resolver: zodResolver(isEditing ? applicationFieldsSchema : createApplicationSchema),
     defaultValues: toApplicationFormValues(application),
   });
   const [isSalaryOpen, setIsSalaryOpen] = useState(
@@ -438,7 +436,7 @@ export function ApplicationForm({
               id="status"
               className="w-full"
               {...getAriaProps("status")}
-              {...register("status")}
+              {...register("status", { deps: "appliedAt" })}
             >
               {applicationStatuses.map((status) => (
                 <NativeSelectOption key={status} value={status}>

@@ -1,7 +1,12 @@
-import { calendarDayToUtc, getDayInZone, isCalendarDay } from "./calendar-day";
+import {
+  buildCalendarDay,
+  calendarDayToUtc,
+  getDayInZone,
+  isCalendarDay,
+  MS_PER_DAY,
+  parseCalendarDay,
+} from "./calendar-day";
 import { normalizeForSearch } from "./normalize-for-search";
-
-const dayPattern = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /**
  * The start of a YYYY-MM-DD day in this runtime's time zone, or null for
@@ -9,12 +14,13 @@ const dayPattern = /^(\d{4})-(\d{2})-(\d{2})$/;
  * is the user's: in the browser.
  */
 export function getStartOfLocalDay(day: string): Date | null {
-  const match = dayPattern.exec(day);
-  if (!match) {
+  const parts = parseCalendarDay(day);
+  if (parts === null) {
     return null;
   }
-  const [year, month, date] = match.slice(1).map(Number) as [number, number, number];
+  const [year, month, date] = parts;
   const start = new Date(year, month - 1, date);
+  // A zone may skip a whole day.
   const isSameDay =
     start.getFullYear() === year && start.getMonth() === month - 1 && start.getDate() === date;
   return isSameDay ? start : null;
@@ -87,8 +93,6 @@ export function toIsoDay(instant: Date, timeZone: string): string {
   return getDayInZone(timeZone)(instant);
 }
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
-
 /** Whole days elapsed from `from` to `to`, rounded down; negative when `to` is earlier. */
 export function countWholeDaysBetween(from: Date, to: Date): number {
   return Math.floor((to.getTime() - from.getTime()) / MS_PER_DAY);
@@ -123,13 +127,6 @@ const yearLast = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/;
 const dayThenMonthName = /^(\d{1,2}) ([a-z]+) (\d{4})$/;
 const monthNameThenDay = /^([a-z]+) (\d{1,2}) (\d{4})$/;
 
-function toDay(year: number, month: number, day: number): string | null {
-  const date = new Date(Date.UTC(year, month - 1, day));
-  const isRealDay =
-    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-  return isRealDay ? date.toISOString().slice(0, 10) : null;
-}
-
 // The three numbers a numeric pattern captured, in the order written.
 function readNumbers(match: RegExpExecArray): [number, number, number] {
   return [Number(match[1]), Number(match[2]), Number(match[3])];
@@ -137,7 +134,7 @@ function readNumbers(match: RegExpExecArray): [number, number, number] {
 
 function buildDayWithMonthName(name: string, day: string, year: string): string | null {
   const month = monthNames.findIndex((names) => names.includes(name)) + 1;
-  return month === 0 ? null : toDay(Number(year), month, Number(day));
+  return month === 0 ? null : buildCalendarDay(Number(year), month, Number(day));
 }
 
 /**
@@ -154,18 +151,18 @@ export function parseDay(text: string): string | null {
   const isoLike = yearFirst.exec(trimmed);
   if (isoLike) {
     const [year, month, day] = readNumbers(isoLike);
-    return toDay(year, month, day);
+    return buildCalendarDay(year, month, day);
   }
   const dotted = dayFirstWithDots.exec(trimmed);
   if (dotted) {
     const [day, month, year] = readNumbers(dotted);
-    return toDay(year, month, day);
+    return buildCalendarDay(year, month, day);
   }
   const slashed = yearLast.exec(trimmed);
   if (slashed) {
     const [first, second, year] = readNumbers(slashed);
-    const dayFirst = toDay(year, second, first);
-    const monthFirst = toDay(year, first, second);
+    const dayFirst = buildCalendarDay(year, second, first);
+    const monthFirst = buildCalendarDay(year, first, second);
     if (dayFirst === null || monthFirst === null || dayFirst === monthFirst) {
       return dayFirst ?? monthFirst;
     }

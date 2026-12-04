@@ -2,6 +2,7 @@ import {
   type ApplicationStatus,
   type Channel,
   type ContactPart,
+  MAX_NAME_LENGTH,
   type SalaryAmount,
   type SalaryPeriod,
   type SalaryRangeKind,
@@ -18,6 +19,7 @@ import {
   type DocumentLanguage,
   type DocumentType,
   DocumentUploadFailure,
+  MAX_DOCUMENT_TITLE_LENGTH,
 } from "@/domain/document/model";
 import { ConsentFailure, DemoEntryFailure, SignInFailureReason } from "@/domain/user/model";
 import type { ApplicationFormField } from "./applications/application-form-fields";
@@ -57,7 +59,7 @@ export const messages = {
       dashboard: {
         eyebrow: "03 · The dashboard",
         title: "Know your hunting grounds",
-        text: "See your response rate, which job boards work best and where applications stall.",
+        text: "See your response rate, where you send your applications and which of them stall.",
       },
     },
     // Text inside the illustrations, which are pictures: hidden from assistive technology.
@@ -66,9 +68,7 @@ export const messages = {
       waiting: (days: number) => `Waiting ${days} d`,
       documentsSent: "Documents sent",
       singleFile: "single file",
-      responseRate: "Response rate",
-      answered: (answered: number, sent: number) => `${answered} of ${sent} got an answer`,
-      stalled: (days: number) => `stalled over ${days} days`,
+      stalled: (days: number) => `stalled ${days}+ days`,
     },
   },
 
@@ -152,6 +152,8 @@ export const messages = {
       city: "City",
       status: "Status",
       waiting: "Waiting",
+      // In place of "Waiting" on the archived list.
+      sinceContact: "Since contact",
       actions: "Actions",
     },
     notApplied: "Not recorded",
@@ -161,6 +163,7 @@ export const messages = {
       daysSpoken: (days: number) => (days === 1 ? "1 day" : `${days} days`),
       none: "—",
       noneSpoken: "Not waiting",
+      noContactSpoken: "No contact yet",
     },
     views: {
       label: "Applications shown",
@@ -197,6 +200,11 @@ export const messages = {
           [SortDirection.Ascending]: "Waiting, shortest first",
         },
       } satisfies Record<ApplicationSort, Record<SortDirection, string>>,
+      // The order by days on the archived list.
+      sinceContact: {
+        [SortDirection.Descending]: "Since contact, longest first",
+        [SortDirection.Ascending]: "Since contact, shortest first",
+      } satisfies Record<SortDirection, string>,
     },
     // A card's second line, and the second line of a row where the City column is not shown.
     positionAndCity: (positionTitle: string, city: string | null) =>
@@ -256,6 +264,8 @@ export const messages = {
       noContact: "None yet",
       archivedAt: "Archived",
       waiting: "Waiting",
+      // In place of "Waiting" on an archived application.
+      sinceContact: "Since contact",
       details: "Details",
       history: "Status history",
     },
@@ -397,10 +407,11 @@ export const messages = {
         place: (parts: readonly string[]) => parts.join(", "),
       },
       errors: {
-        companyName: "Enter the company name, up to 200 characters.",
-        positionTitle: "Enter the position title, up to 200 characters.",
+        companyName: `Enter the company name, up to ${MAX_NAME_LENGTH} characters.`,
+        positionTitle: `Enter the position title, up to ${MAX_NAME_LENGTH} characters.`,
         status: "Choose a status from the list.",
-        appliedAt: "Enter a valid date.",
+        appliedAt:
+          "Enter the date you applied. Only a draft or a withdrawn application can go without one.",
         seniority: "Choose a seniority from the list.",
         city: "Enter a city or leave the field empty.",
         country: "Enter a country or leave the field empty.",
@@ -554,7 +565,7 @@ export const messages = {
     },
     // Between the file summary and the day uploaded on a card: "PDF, 240.5 kB · 2 Oct".
     summarySeparator: " · ",
-    // The narrow list's sort select, in place of the column headers.
+    // The sort select below wide, in place of the column headers.
     sort: {
       label: "Sort",
       option: {
@@ -628,7 +639,7 @@ export const messages = {
       labelHint: "Optional. What sets this file apart, such as “backend-heavy” or “short”.",
       errors: {
         fileMissing: "Choose a file.",
-        title: "Enter a title, up to 200 characters.",
+        title: `Enter a title, up to ${MAX_DOCUMENT_TITLE_LENGTH} characters.`,
       },
       cancel: "Cancel",
       submit: "Upload",
@@ -661,7 +672,7 @@ export const messages = {
       submit: "Save",
       saving: "Saving…",
       cancel: "Cancel",
-      rejected: "Enter a title, up to 200 characters.",
+      rejected: `Enter a title, up to ${MAX_DOCUMENT_TITLE_LENGTH} characters.`,
     },
     // Shown instead of the delete confirmation while applications hold the document.
     inUseDialog: {
@@ -726,6 +737,10 @@ export const messages = {
       answers: (count: number) => (count === 1 ? "from 1 answer" : `from ${count} answers`),
       none: "No answers yet",
     },
+    responseRate: {
+      title: "Response rate",
+      answered: (answered: number, sent: number) => `${answered} of ${sent} got an answer`,
+    },
     overTime: {
       title: "Over time",
       steps: {
@@ -734,8 +749,8 @@ export const messages = {
         [ChartStep.Week]: "Week",
         [ChartStep.Month]: "Month",
       },
-      // Why a step is not offered: the whole period is one of its buckets.
       tooManyPoints: "Too many points for a narrow screen",
+      // Why a step is not offered: the whole period is one of its buckets.
       stepTooLong: {
         [ChartStep.Day]: "The period fits in one day: pick a shorter step",
         [ChartStep.Week]: "The period fits in one week: pick a shorter step",
@@ -771,7 +786,7 @@ export const messages = {
         desc: "Sorted by date applied, newest first. Reverse",
       } satisfies Record<SortDirection, string>,
       open: "open",
-      long: (days: number) => `over ${days} days`,
+      long: (days: number) => `${days}+ days`,
       rowLabel: ({ companyName, positionTitle }: { companyName: string; positionTitle: string }) =>
         `Open ${positionTitle} at ${companyName}`,
       all: (count: number) => `All ${count} on the applications list`,
@@ -796,7 +811,7 @@ export const messages = {
   signIn: {
     title: "Sign in",
     description:
-      "Enter your email address and we will send you a one-time sign-in link. No password needed; a new address creates your account.",
+      "Enter the email address of your account and we will send you a one-time sign-in link. No password needed. There is no public registration.",
     emailLabel: "Email address",
     submit: "Send sign-in link",
     sending: "Sending…",

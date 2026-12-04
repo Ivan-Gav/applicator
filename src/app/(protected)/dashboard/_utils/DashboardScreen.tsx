@@ -7,18 +7,15 @@ import {
   buildApplicationsPath,
   buildDashboardPath,
 } from "@/app/routes";
-import {
-  type DashboardApplication,
-  type DashboardQuery,
-  openStatuses,
-} from "@/domain/application/dashboard";
+import type { DashboardApplication, DashboardQuery } from "@/domain/application/dashboard";
 import { defaultListQuery } from "@/domain/application/list";
+import { waitingStatuses } from "@/domain/application/rules";
 import { DashboardView } from "@/ui/dashboard/DashboardView";
 
 // The list showing what Waiting now counts.
 const waitingListHref = buildApplicationsPath(ApplicationsView.Active, {
   ...defaultListQuery,
-  statuses: openStatuses,
+  statuses: waitingStatuses,
 });
 
 export type DashboardScreenProps = {

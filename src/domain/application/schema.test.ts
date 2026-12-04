@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { applicationStatuses } from "./model";
+import { isAppliedDateRequired } from "./rules";
 import {
   applicationIdSchema,
   applicationStatusSchema,
@@ -311,7 +313,37 @@ describe("createApplicationSchema", () => {
     "rejected",
     "withdrawn",
   ] as const)("accepts %s as the starting status", (status) => {
-    expect(createApplicationSchema.parse({ ...required, status }).status).toBe(status);
+    const appliedAt = new Date("2026-08-31T22:00:00.000Z");
+
+    expect(createApplicationSchema.parse({ ...required, status, appliedAt }).status).toBe(status);
+  });
+
+  it.each(applicationStatuses)(
+    "requires the applied date with %s unless it is draft or withdrawn",
+    (status) => {
+      const expectedPaths = isAppliedDateRequired(status) ? ["appliedAt"] : [];
+
+      expect(listIssuePaths(createApplicationSchema.safeParse({ ...required, status }))).toEqual(
+        expectedPaths,
+      );
+      expect(
+        listIssuePaths(createApplicationSchema.safeParse({ ...required, status, appliedAt: null })),
+      ).toEqual(expectedPaths);
+    },
+  );
+
+  it("reports a missing applied date together with other problems", () => {
+    expect(
+      listIssuePaths(createApplicationSchema.safeParse({ companyName: "Acme", status: "applied" })),
+    ).toEqual(["positionTitle", "appliedAt"]);
+  });
+
+  it("reports an applied date that is not an instant once", () => {
+    expect(
+      listIssuePaths(
+        createApplicationSchema.safeParse({ ...required, status: "applied", appliedAt: "soon" }),
+      ),
+    ).toEqual(["appliedAt"]);
   });
 
   it("rejects a starting status outside the allowed set", () => {
@@ -326,7 +358,7 @@ describe("createApplicationSchema", () => {
     expect(createApplicationSchema.parse({ ...required, appliedAt }).appliedAt).toEqual(appliedAt);
   });
 
-  it("treats a missing applied date as unknown", () => {
+  it("treats a missing applied date of a draft as unknown", () => {
     expect(createApplicationSchema.parse({ ...required, appliedAt: null }).appliedAt).toBeNull();
     expect(createApplicationSchema.parse(required).appliedAt).toBeNull();
   });

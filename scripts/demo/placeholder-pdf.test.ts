@@ -11,7 +11,7 @@ describe("placeholderPdf", () => {
     const file = placeholderPdf(["CV, English", "Version 1"]);
     const leading = (await readBytes(file)).slice(0, FILE_CONTENT_CHECK_BYTES);
 
-    expect(checkFileContent("cv.pdf", file.size, leading)).toEqual({ ok: true, format: "pdf" });
+    expect(checkFileContent("cv.pdf", file.size, leading)).toEqual({ isOk: true, format: "pdf" });
   });
 
   it("points each cross-reference entry at the start of its object", async () => {

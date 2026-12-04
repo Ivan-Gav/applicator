@@ -15,7 +15,7 @@ export function FirstResponseCard({ firstResponse, span }: FirstResponseCardProp
   const { median, answers } = firstResponse;
 
   return (
-    <DashboardCard title={t.title} isRoomy aside={<PeriodSpan span={span} />}>
+    <DashboardCard title={t.title} isRoomy className="grow" aside={<PeriodSpan span={span} />}>
       <div className="mt-auto flex flex-col gap-1.5">
         <span className={HINT_CLASS}>{t.median}</span>
         {median === null ? (

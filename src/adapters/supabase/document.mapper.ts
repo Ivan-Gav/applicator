@@ -8,21 +8,12 @@ import {
   type NewDocumentVersion,
 } from "@/domain/document/model";
 import type { Tables, TablesInsert } from "./database.types";
+import { toOneOf } from "./to-one-of";
 
 export type DocumentRow = Tables<"document">;
 export type DocumentVersionRow = Tables<"document_version">;
 export type DocumentVersionInsertRow = TablesInsert<"document_version">;
 export type DocumentWithVersionsRow = DocumentRow & { versions: DocumentVersionRow[] };
-
-// The CHECK constraints keep type and media_type in range; a value outside it
-// means the schema and the domain have drifted apart. language takes any code,
-// so one outside the domain's list means a language was added to the database only.
-function toOneOf<T extends string>(allowed: readonly T[], value: string, column: string): T {
-  if (!(allowed as readonly string[]).includes(value)) {
-    throw new Error(`${column} holds unknown value "${value}"`);
-  }
-  return value as T;
-}
 
 export function versionToDomain(row: DocumentVersionRow): DocumentVersion {
   const format = findFormatByMediaType(row.media_type);
@@ -49,6 +40,7 @@ export function toDomain(row: DocumentWithVersionsRow): Document {
     id: row.id,
     type: toOneOf(documentTypes, row.type, "document.type"),
     title: row.title,
+    // The column takes any code: one outside the list was added to the database only.
     language:
       row.language === null ? null : toOneOf(documentLanguages, row.language, "document.language"),
     versions: row.versions.map(versionToDomain).sort(compareNewestFirst),

@@ -11,6 +11,7 @@ import type {
   DatasetDocument,
 } from "@/domain/dataset/model";
 import type { DocumentDetails } from "@/domain/document/model";
+import { MS_PER_DAY } from "@/lib/calendar-day";
 import { placeholderPdf } from "./placeholder-pdf";
 
 type Fields = DatasetApplication["fields"];
@@ -739,13 +740,11 @@ const applications: readonly ApplicationEntry[] = [
   },
 ];
 
-const dayMs = 24 * 60 * 60 * 1000;
-
 /** The demo account's content, dated back from `now`. */
 export function demoDataset(now: Date): Dataset {
   // A working hour on the day `days` before now, varied so that not every event looks alike.
   const getDateDaysAgo = (days: number) => {
-    const day = new Date(now.getTime() - days * dayMs);
+    const day = new Date(now.getTime() - days * MS_PER_DAY);
     day.setUTCHours(7 + (days % 9), (days * 17) % 60, 0, 0);
     return day;
   };

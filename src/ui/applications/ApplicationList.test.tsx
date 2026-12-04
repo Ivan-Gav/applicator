@@ -273,6 +273,29 @@ describe("ApplicationList", () => {
     ).toHaveAttribute("aria-current", "page");
   });
 
+  it("counts days since contact instead of waiting on the archived list", () => {
+    renderList(
+      [
+        buildApplication({
+          status: "rejected",
+          lastContactAt: getDaysBeforeNow(60),
+          archivedAt: appliedAt,
+        }),
+      ],
+      { isArchived: true },
+    );
+    const table = getTable(t.views.archived);
+
+    expect(within(table).getByRole("columnheader", { name: t.columns.sinceContact })).toBeVisible();
+    expect(
+      within(table).queryByRole("columnheader", { name: t.columns.waiting }),
+    ).not.toBeInTheDocument();
+    const [row] = getRows(table);
+    const cell = within(row!).getAllByRole("cell")[4];
+    expect(cell).toHaveTextContent(t.waiting.days(60));
+    expect(cell).not.toHaveClass("font-semibold");
+  });
+
   it("says so when nothing is archived", () => {
     renderList([], { isArchived: true });
 

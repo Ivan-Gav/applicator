@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { blankToNull } from "@/lib/blank-to-null";
-import { documentLanguages, documentTypes } from "./model";
+import {
+  documentLanguages,
+  documentTypes,
+  MAX_DOCUMENT_TITLE_LENGTH,
+  MAX_VERSION_LABEL_LENGTH,
+} from "./model";
 
 /** The names of the upload form's fields, as the upload actions read them. */
 export const documentFormField = {
@@ -11,11 +16,11 @@ export const documentFormField = {
   label: "label",
 } as const;
 
-export const documentTitleSchema = z.string().trim().min(1).max(200);
+export const documentTitleSchema = z.string().trim().min(1).max(MAX_DOCUMENT_TITLE_LENGTH);
 
 export const versionLabelSchema = z.preprocess(
   blankToNull,
-  z.string().trim().min(1).max(100).nullable(),
+  z.string().trim().min(1).max(MAX_VERSION_LABEL_LENGTH).nullable(),
 );
 
 export const documentDetailsSchema = z.object({

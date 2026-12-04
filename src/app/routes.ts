@@ -30,7 +30,6 @@ export const routes = {
   newApplication: "/applications/new",
   documents: "/documents",
   dashboard: "/dashboard",
-  apiMe: "/api/me",
   apiCities: "/api/cities",
   apiSources: "/api/sources",
   apiDocumentFiles: "/api/document-files",
@@ -146,7 +145,7 @@ export const SOURCE_SEARCH_PARAM = "q";
 /** The source search, as the source field asks it. */
 export const sourceSearch = { action: routes.apiSources, name: SOURCE_SEARCH_PARAM } as const;
 
-export const afterSignInRoute = routes.applications;
+export const AFTER_SIGN_IN_ROUTE = routes.applications;
 
 /** The page of one application. */
 export function buildApplicationPath(id: string): string {
@@ -403,7 +402,7 @@ export function buildMagicLinkCallbackPath(redirectTo?: string | null): string {
 
 /** The destination after sign-in: `redirectTo` if it stays on this site, the default otherwise. */
 export function buildAfterSignInPath(redirectTo: unknown): string {
-  return toSameSitePath(redirectTo) ?? afterSignInRoute;
+  return toSameSitePath(redirectTo) ?? AFTER_SIGN_IN_ROUTE;
 }
 
 /** The `redirectTo` a path carries in its query, if any; not yet validated. */

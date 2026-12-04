@@ -16,7 +16,8 @@ import {
   sortApplications,
   waitsLong,
 } from "./list";
-import type { Application } from "./model";
+import { type Application, applicationStatuses } from "./model";
+import { waitingStatuses } from "./rules";
 
 const now = new Date("2026-10-06T12:00:00.000Z");
 const getDaysAgo = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
@@ -56,6 +57,18 @@ describe("matchesSearch", () => {
     expect(matchesSearch(application, "Munich", cities)).toBe(false);
   });
 
+  it("finds company and position without their accents, and the other way round", () => {
+    const accented = buildApplication({
+      companyName: "Lindgrün Health",
+      positionTitle: "Geschäftsführer",
+      city: null,
+    });
+
+    expect(matchesSearch(accented, "lindgrun", cities)).toBe(true);
+    expect(matchesSearch(accented, "geschaftsfuhrer", cities)).toBe(true);
+    expect(matchesSearch(application, "glöbex", cities)).toBe(true);
+  });
+
   it("finds the city as stored, ignoring accents", () => {
     expect(matchesSearch(buildApplication({ city: "Zürich" }), "zurich", cities)).toBe(true);
   });
@@ -83,9 +96,28 @@ describe("waitsLong", () => {
     );
   });
 
-  it("never counts a closed application", () => {
+  it.each(applicationStatuses)(
+    `counts %s at ${LONG_WAIT_DAYS} days only while it waits`,
+    (status) => {
+      const isWaiting = waitingStatuses.includes(status);
+      const atLimit = buildApplication({ status, appliedAt: getDaysAgo(LONG_WAIT_DAYS) });
+      const contactedAtLimit = buildApplication({
+        status,
+        lastContactAt: getDaysAgo(LONG_WAIT_DAYS),
+      });
+      const belowLimit = buildApplication({ status, appliedAt: getDaysAgo(LONG_WAIT_DAYS - 1) });
+
+      expect(waitsLong(atLimit, now)).toBe(isWaiting);
+      expect(waitsLong(contactedAtLimit, now)).toBe(isWaiting);
+      expect(waitsLong(belowLimit, now)).toBe(false);
+    },
+  );
+});
+
+describe("waitsLong of an archived application", () => {
+  it("is false however long ago the contact was", () => {
     expect(
-      waitsLong(buildApplication({ status: "rejected", appliedAt: getDaysAgo(90) }), now),
+      waitsLong(buildApplication({ appliedAt: getDaysAgo(90), archivedAt: getDaysAgo(1) }), now),
     ).toBe(false);
   });
 });
@@ -254,6 +286,26 @@ describe("sortApplications", () => {
     ]);
   });
 
+  it("orders archived applications by days since contact, closed ones included", () => {
+    const archivedAt = now;
+    const applications = [
+      buildApplication({ companyName: "Recent", archivedAt, appliedAt: getDaysAgo(3) }),
+      buildApplication({
+        companyName: "Closed",
+        status: "rejected",
+        archivedAt,
+        appliedAt: getDaysAgo(90),
+      }),
+      buildApplication({ companyName: "Unsent", status: "draft", archivedAt, appliedAt: null }),
+    ];
+
+    expect(sortBy(applications, ApplicationSort.Waiting, SortDirection.Descending)).toEqual([
+      "Closed",
+      "Recent",
+      "Unsent",
+    ]);
+  });
+
   it("keeps the incoming order between equals, and leaves the input alone", () => {
     const applications = ["First", "Second", "Third"].map((companyName) =>
       buildApplication({ companyName, status: "applied" }),
@@ -334,6 +386,13 @@ describe("buildApplicationListView", () => {
 
 describe("matchesCompanyOrPosition", () => {
   const application = { companyName: "Kestrel Robotics", positionTitle: "Frontend Engineer" };
+
+  it("ignores accents", () => {
+    const accented = { companyName: "Lindgrün Health", positionTitle: "Geschäftsführer" };
+
+    expect(matchesCompanyOrPosition(accented, "lindgrun")).toBe(true);
+    expect(matchesCompanyOrPosition(accented, "geschaftsfuhrer")).toBe(true);
+  });
 
   it("finds the text in company or position, ignoring case", () => {
     expect(matchesCompanyOrPosition(application, "KESTREL")).toBe(true);

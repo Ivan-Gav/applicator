@@ -2,7 +2,10 @@ import type { ApplicationJsonReading } from "@/domain/application/json";
 import {
   type Application,
   type Contact,
-  defaultSalaryPeriod,
+  DEFAULT_CHANNEL,
+  DEFAULT_CURRENCY,
+  DEFAULT_SALARY_PERIOD,
+  DEFAULT_STATUS,
   type SalaryRange,
 } from "@/domain/application/model";
 import type { CreateApplicationInput } from "@/domain/application/schema";
@@ -30,12 +33,12 @@ export function toApplicationFormValues(application?: Application): CreateApplic
       companyName: "",
       positionTitle: "",
       seniority: null,
-      status: "draft",
+      status: DEFAULT_STATUS,
       appliedAt: null,
       city: "",
       country: "",
       workMode: null,
-      channel: "direct",
+      channel: DEFAULT_CHANNEL,
       source: "",
       sourceUrl: "",
       applicationUrl: "",
@@ -44,8 +47,8 @@ export function toApplicationFormValues(application?: Application): CreateApplic
         advertised: unknownRange,
         estimated: unknownRange,
         asked: unknownRange,
-        currency: "EUR",
-        period: defaultSalaryPeriod,
+        currency: DEFAULT_CURRENCY,
+        period: DEFAULT_SALARY_PERIOD,
       },
       contact: toContactValues(null),
     };
@@ -89,7 +92,7 @@ export function hasSalary({
 }: Application["salary"]): boolean {
   return (
     [advertised, estimated, asked].some(({ min, max }) => min !== null || max !== null) ||
-    period !== defaultSalaryPeriod
+    period !== DEFAULT_SALARY_PERIOD
   );
 }
 

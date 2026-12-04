@@ -240,6 +240,7 @@ test("a click outside the status menu or the delete dialog only closes it", asyn
     companyName: "Soylent",
     positionTitle: "Chef",
     status: "applied",
+    appliedAt: firstOfSeptember,
   });
   await page.goto(routes.applications);
   const rowLink = getRow(page, "Soylent").getByRole("link");

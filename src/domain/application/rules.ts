@@ -39,6 +39,14 @@ export function findApplicationsToCompany<T extends Pick<Application, "companyNa
 // The application is over, for now: nothing is awaited from either side.
 const closedStatuses: readonly ApplicationStatus[] = ["rejected", "withdrawn"];
 
+/** Statuses in which an answer from the employer is awaited. */
+export const waitingStatuses: readonly ApplicationStatus[] = [
+  "applied",
+  "screening",
+  "assignment",
+  "interview",
+];
+
 export function isLikelyTransition(from: ApplicationStatus, to: ApplicationStatus): boolean {
   return likelyTransitions[from].includes(to);
 }
@@ -57,11 +65,29 @@ export function isClosedStatus(status: ApplicationStatus): boolean {
   return closedStatuses.includes(status);
 }
 
+export function isWaitingStatus(status: ApplicationStatus): boolean {
+  return waitingStatuses.includes(status);
+}
+
+/** Whether an answer is awaited: the status waits, and the application is not archived. */
+export function isWaiting(application: Pick<Application, "status" | "archivedAt">): boolean {
+  return application.archivedAt === null && isWaitingStatus(application.status);
+}
+
+/**
+ * Whether an application in `status` must have an applied date. A draft was
+ * not sent, and a draft may be withdrawn without ever being sent.
+ */
+export function isAppliedDateRequired(status: ApplicationStatus): boolean {
+  return status !== "draft" && status !== "withdrawn";
+}
+
 /**
  * Moves an application to `to`, whatever its status. `at` is when the new
  * status was entered. A status change also counts as a contact, so
- * `lastContactAt` becomes `at` as well. The first move to `applied` dates
- * the application; a later one, such as undoing a mis-click, keeps that date.
+ * `lastContactAt` becomes `at` as well. A move to a status that requires an
+ * applied date (see {@link isAppliedDateRequired}) sets a missing one to `at`;
+ * a date already there stays.
  */
 export function buildStatusTransition(
   application: Application,
@@ -72,20 +98,27 @@ export function buildStatusTransition(
     ...application,
     status: to,
     statusChangedAt: at,
-    appliedAt: to === "applied" && application.appliedAt === null ? at : application.appliedAt,
+    appliedAt: application.appliedAt ?? (isAppliedDateRequired(to) ? at : null),
     lastContactAt: at,
   };
 }
 
 /** The fields {@link countDaysWithoutResponse} reads. */
-export type WaitingFields = Pick<Application, "status" | "appliedAt" | "lastContactAt">;
+export type WaitingFields = Pick<
+  Application,
+  "status" | "appliedAt" | "lastContactAt" | "archivedAt"
+>;
 
-/** `null` for an application never sent and for a closed one. */
+/** `null` for an application that does not wait, and for one with neither a last contact nor an applied day. */
 export function countDaysWithoutResponse(application: WaitingFields, now: Date): number | null {
-  if (isClosedStatus(application.status)) {
-    return null;
-  }
+  return isWaiting(application) ? countDaysSinceContact(application, now) : null;
+}
 
+/** Days since the last contact, or since applying without one; `null` with neither. Any status. */
+export function countDaysSinceContact(
+  application: Pick<Application, "appliedAt" | "lastContactAt">,
+  now: Date,
+): number | null {
   const since = application.lastContactAt ?? application.appliedAt;
   if (since === null) {
     return null;

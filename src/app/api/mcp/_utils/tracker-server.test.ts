@@ -1,6 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
+import { applicationStatuses } from "@/domain/application/model";
 import { buildStatusTransition } from "@/domain/application/rules";
 import { type CreateApplicationInput, createApplicationSchema } from "@/domain/application/schema";
 import type { NewDocumentVersion } from "@/domain/document/model";
@@ -362,6 +363,26 @@ describe("the create tool", () => {
 
     expect(isError).toBe(false);
   });
+
+  it.each(applicationStatuses)(
+    "requires the applied date with %s unless it is draft or withdrawn",
+    async (status) => {
+      const tracker = await connectTracker();
+
+      const { isError, value } = await tracker.call(ToolName.CreateApplication, {
+        application: { companyName: "Initech", positionTitle: "Engineer", status },
+      });
+
+      const isRefused = status !== "draft" && status !== "withdrawn";
+      expect(isError).toBe(isRefused);
+      expect(value).toMatchObject(
+        isRefused
+          ? { refusal: CreateRefusal.Invalid, invalidFields: ["appliedAt"] }
+          : { application: { status } },
+      );
+      expect(await tracker.applications.listActive(OWNER)).toHaveLength(isRefused ? 0 : 1);
+    },
+  );
 
   it("refuses what the form would refuse, naming every problem", async () => {
     const tracker = await connectTracker();

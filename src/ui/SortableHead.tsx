@@ -18,18 +18,25 @@ const ariaSortByDirection = {
 export type SortableHeadProps = {
   label: string;
   link: SortLink;
+  /** Over right-aligned values: the label ends where they do, and the arrow stands before it. */
+  isRightAligned?: boolean;
   className?: string;
 };
 
 /** A table column header that orders the list by its column. */
-export function SortableHead({ label, link, className }: SortableHeadProps) {
+export function SortableHead({
+  label,
+  link,
+  isRightAligned = false,
+  className,
+}: SortableHeadProps) {
   const { href, direction } = link;
 
   return (
     <TableHead
       scope="col"
       aria-sort={direction === null ? undefined : ariaSortByDirection[direction]}
-      className={className}
+      className={cn(isRightAligned && "text-right", className)}
     >
       {/* A click on the ordered column reverses it; on another, orders by that one. */}
       <Link
@@ -37,6 +44,7 @@ export function SortableHead({ label, link, className }: SortableHeadProps) {
         scroll={false}
         className={cn(
           "inline-flex h-10 items-center gap-1.5 rounded-xs px-2 text-[13px] font-medium hover:text-foreground hover:no-underline",
+          isRightAligned && "flex-row-reverse",
           direction === null ? "text-muted-foreground" : "text-foreground",
         )}
       >

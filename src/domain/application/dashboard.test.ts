@@ -27,6 +27,7 @@ import {
   calculateShare,
   isStepOffered,
   buildSummary,
+  calculateResponseRate,
   findWaitingNow,
 } from "./dashboard";
 import type { ApplicationStatus, StatusEvent } from "./model";
@@ -240,6 +241,64 @@ describe("summarizeFirstResponses", () => {
   });
 });
 
+describe("calculateResponseRate", () => {
+  const buildAnswered = (status: ApplicationStatus) =>
+    buildSentApplication("2026-09-01", {
+      status,
+      history: [event("applied", "2026-09-01"), event(status, "2026-09-05")],
+    });
+
+  it.each(["screening", "assignment", "interview", "offer", "rejected"] as const)(
+    "counts a move to %s as an answer",
+    (status) => {
+      expect(calculateResponseRate([buildAnswered(status)])).toEqual({
+        answered: 1,
+        sent: 1,
+        share: null,
+      });
+    },
+  );
+
+  it("counts neither silence nor withdrawing", () => {
+    expect(
+      calculateResponseRate([buildSentApplication("2026-09-01"), buildAnswered("withdrawn")]),
+    ).toEqual({ answered: 0, sent: 2, share: null });
+  });
+
+  it("counts an application once, however many answers it had, and still after withdrawing", () => {
+    const answeredTwice = buildSentApplication("2026-09-01", {
+      status: "withdrawn",
+      history: [
+        event("applied", "2026-09-01"),
+        event("screening", "2026-09-03"),
+        event("interview", "2026-09-05"),
+        event("withdrawn", "2026-09-09"),
+      ],
+    });
+
+    expect(calculateResponseRate([answeredTwice]).answered).toBe(1);
+  });
+
+  it(`gives a percentage from ${MIN_SENT_FOR_SHARES} sent, and the counts alone below`, () => {
+    const buildSent = (count: number) => [
+      ...Array.from({ length: 5 }, () => buildAnswered("interview")),
+      ...Array.from({ length: count - 5 }, () => buildSentApplication("2026-09-01")),
+    ];
+
+    expect(calculateResponseRate(buildSent(MIN_SENT_FOR_SHARES))).toEqual({
+      answered: 5,
+      sent: 20,
+      share: 25,
+    });
+    expect(calculateResponseRate(buildSent(MIN_SENT_FOR_SHARES - 1))).toEqual({
+      answered: 5,
+      sent: 19,
+      share: null,
+    });
+    expect(calculateResponseRate([])).toEqual({ answered: 0, sent: 0, share: null });
+  });
+});
+
 describe("waiting days", () => {
   it("are the list's own count: days since the last contact", () => {
     const application = buildSentApplication("2026-09-01", {
@@ -256,7 +315,7 @@ describe("waiting days", () => {
 });
 
 describe("findWaitingNow", () => {
-  it("lists active applications in an open status, oldest sent first", () => {
+  it("lists active applications in a waiting status, oldest sent first", () => {
     const newer = buildSentApplication("2026-11-01", { status: "interview" });
     const older = buildSentApplication("2026-10-01", { status: "assignment" });
     const screening = buildSentApplication("2026-10-15", { status: "screening" });
@@ -859,6 +918,7 @@ describe("buildDashboard", () => {
     expect(view.period).toEqual({ from: "2026-10-12", to: "2026-11-10" });
     expect(view.summary).toMatchObject({ total: 3, sent: 2, drafts: 1 });
     expect(view.firstResponse).toEqual({ median: 2, answers: 1 });
+    expect(view.responseRate).toEqual({ answered: 1, sent: 2, share: null });
     expect(view.bySource.rows).toEqual([{ label: "LinkedIn", count: 1, share: null }]);
     expect(view.bySource.notSpecified?.count).toBe(1);
     expect(view.shouldShowShares).toBe(false);

@@ -26,7 +26,7 @@ function rateMatch(key: string, query: string): MatchQuality | null {
   return key.includes(query) ? MatchQuality.Contains : null;
 }
 
-type Candidate = { source: string; key: string; own: boolean };
+type Candidate = { source: string; key: string; isOwn: boolean };
 
 /**
  * Sources containing the search, case and whitespace ignored: exact ones
@@ -49,7 +49,7 @@ export function suggestSources(
   const offer = (source: string, isOwn: boolean) => {
     const key = toSourceKey(source);
     if (!candidates.has(key)) {
-      candidates.set(key, { source, key, own: isOwn });
+      candidates.set(key, { source, key, isOwn: isOwn });
     }
   };
   for (const source of used) {
@@ -67,7 +67,7 @@ export function suggestSources(
     .sort(
       (a, b) =>
         a.quality - b.quality ||
-        Number(b.own) - Number(a.own) ||
+        Number(b.isOwn) - Number(a.isOwn) ||
         a.source.localeCompare(b.source, undefined, { sensitivity: "base" }),
     )
     .slice(0, limit)

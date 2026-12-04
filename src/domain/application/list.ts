@@ -1,8 +1,8 @@
-import { findAlternateNameMatches, type CityIndex } from "@/domain/city/search";
-import { normalizeForSearch } from "@/lib/normalize-for-search";
+import { matchesAlternateName, type CityIndex } from "@/domain/city/search";
+import { includesNormalized, normalizeForSearch } from "@/lib/normalize-for-search";
 import { SortDirection } from "@/lib/sort-direction";
 import { type Application, type ApplicationStatus, applicationStatuses } from "./model";
-import { countDaysWithoutResponse, type WaitingFields } from "./rules";
+import { countDaysSinceContact, countDaysWithoutResponse, type WaitingFields } from "./rules";
 
 // What the list can be ordered by.
 export const ApplicationSort = {
@@ -52,7 +52,7 @@ export function getFirstDirection(sort: ApplicationSort): SortDirection {
 /** Whether the query narrows the view at all; the order does not count. */
 export function isFiltered(query: ApplicationListQuery): boolean {
   return (
-    normalizeSearch(query.search) !== "" ||
+    normalizeForSearch(query.search) !== "" ||
     query.cities.length > 0 ||
     query.statuses.length > 0 ||
     query.isWaitingLongOnly
@@ -64,36 +64,30 @@ export function waitsLong(application: WaitingFields, now: Date): boolean {
   return days !== null && days >= LONG_WAIT_DAYS;
 }
 
+/** What the list's days column counts: the wait, or for an archived application the days since contact. */
+export function countListedDays(application: WaitingFields, now: Date): number | null {
+  return application.archivedAt === null
+    ? countDaysWithoutResponse(application, now)
+    : countDaysSinceContact(application, now);
+}
+
 /**
- * In company or position, ignoring case; in the city, ignoring case and
- * accents; or in another name the reference list knows the city by, from the
- * start of a word.
+ * In company, position or city, ignoring case, accents and punctuation; or in
+ * another name the reference list knows the city by, from the start of a word.
  */
 export function matchesSearch(
   application: Application,
   search: string,
   cities: CityIndex,
 ): boolean {
-  const lowercaseSearch = normalizeSearch(search);
-  if (lowercaseSearch === "") {
-    return true;
-  }
-  if (
-    [application.companyName, application.positionTitle].some((field) =>
-      field.toLocaleLowerCase().includes(lowercaseSearch),
-    )
-  ) {
+  if (matchesCompanyOrPosition(application, search)) {
     return true;
   }
   const { city, country } = application;
   if (city === null) {
     return false;
   }
-  const citySearch = normalizeForSearch(search);
-  return (
-    (citySearch !== "" && normalizeForSearch(city).includes(citySearch)) ||
-    findAlternateNameMatches(cities, city, country, search)
-  );
+  return includesNormalized(city, search) || matchesAlternateName(cities, city, country, search);
 }
 
 /** In the company name, ignoring case, accents and punctuation; blank text matches everything. */
@@ -101,17 +95,16 @@ export function matchesCompany(
   application: Pick<Application, "companyName">,
   text: string,
 ): boolean {
-  return normalizeForSearch(application.companyName).includes(normalizeForSearch(text));
+  return includesNormalized(application.companyName, text);
 }
 
-/** In company or position, ignoring case; blank text matches everything. */
+/** In company or position, ignoring case, accents and punctuation; blank text matches everything. */
 export function matchesCompanyOrPosition(
   application: Pick<Application, "companyName" | "positionTitle">,
   text: string,
 ): boolean {
-  const wanted = text.trim().toLocaleLowerCase();
   return [application.companyName, application.positionTitle].some((field) =>
-    field.toLocaleLowerCase().includes(wanted),
+    includesNormalized(field, text),
   );
 }
 
@@ -221,10 +214,6 @@ function countCities(applications: readonly Application[]): CityCount[] {
   return [...counts.values()].sort((a, b) => compare(a.city, b.city));
 }
 
-function normalizeSearch(search: string): string {
-  return search.trim().toLocaleLowerCase();
-}
-
 type SortValue = number | string;
 
 function getSortKey(
@@ -241,7 +230,7 @@ function getSortKey(
     case ApplicationSort.Status:
       return (application) => applicationStatuses.indexOf(application.status);
     case ApplicationSort.Waiting:
-      return (application) => countDaysWithoutResponse(application, now);
+      return (application) => countListedDays(application, now);
   }
 }
 

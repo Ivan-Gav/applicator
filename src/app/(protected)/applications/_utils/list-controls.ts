@@ -15,6 +15,7 @@ import {
 } from "@/domain/application/list";
 import { type ApplicationStatus, applicationStatuses } from "@/domain/application/model";
 import { normalizeForSearch } from "@/lib/normalize-for-search";
+import { reverseDirection } from "@/lib/sort-direction";
 import type { ApplicationListControls } from "@/ui/applications/ApplicationList";
 import type { SortLink } from "@/ui/SortableHead";
 import type { SortOption } from "@/ui/SortSelect";
@@ -176,8 +177,4 @@ function toggleValue(
   return applicationStatuses.filter((candidate) =>
     candidate === status ? !statuses.includes(status) : statuses.includes(candidate),
   );
-}
-
-function reverseDirection(direction: SortDirection): SortDirection {
-  return direction === SortDirection.Ascending ? SortDirection.Descending : SortDirection.Ascending;
 }

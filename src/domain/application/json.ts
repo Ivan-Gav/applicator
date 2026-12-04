@@ -7,6 +7,7 @@ import {
   type Channel,
   type ContactPart,
   contactParts,
+  MAX_SALARY_AMOUNT,
   type Salary,
   type SalaryAmount,
   type SalaryPeriod,
@@ -16,9 +17,9 @@ import {
   type WorkMode,
 } from "./model";
 import {
+  applicationFieldsSchema,
   type CreateApplicationInput,
   contactSchema,
-  createApplicationSchema,
   salaryRangeSchema,
   salarySchema,
 } from "./schema";
@@ -82,8 +83,8 @@ export const JsonReadFailure = {
 export type JsonReadFailure = (typeof JsonReadFailure)[keyof typeof JsonReadFailure];
 
 export type JsonReadOutcome =
-  | { ok: true; reading: ApplicationJsonReading }
-  | { ok: false; failure: JsonReadFailure };
+  | { isOk: true; reading: ApplicationJsonReading }
+  | { isOk: false; failure: JsonReadFailure };
 
 type JsonObject = Record<string, unknown>;
 
@@ -97,18 +98,18 @@ export function readApplicationJson(text: string): JsonReadOutcome {
   try {
     parsed = JSON.parse(text);
   } catch {
-    return { ok: false, failure: JsonReadFailure.Malformed };
+    return { isOk: false, failure: JsonReadFailure.Malformed };
   }
   if (Array.isArray(parsed)) {
-    return { ok: false, failure: JsonReadFailure.List };
+    return { isOk: false, failure: JsonReadFailure.List };
   }
   if (!isJsonObject(parsed)) {
-    return { ok: false, failure: JsonReadFailure.NotAnObject };
+    return { isOk: false, failure: JsonReadFailure.NotAnObject };
   }
-  return { ok: true, reading: readApplicationObject(parsed) };
+  return { isOk: true, reading: readApplicationObject(parsed) };
 }
 
-// What a writer may say for a value with a fixed set, compared by matchKey().
+// What a writer may say for a value with a fixed set, compared by toMatchKey().
 // The value's own name always matches and need not be listed.
 const statusVariants: Record<ApplicationStatus, readonly string[]> = {
   draft: [],
@@ -185,7 +186,6 @@ function acceptText(schema: z.ZodType<unknown>, value: string): string | undefin
   return parsed.success && typeof parsed.data === "string" ? parsed.data : undefined;
 }
 
-const maxAmount = 2 ** 31 - 1;
 const groupedDigits = /^\d{1,3}(?:[ ,.'’  ]\d{3})+$/;
 const thousands = /^(\d+)\s?k$/i;
 
@@ -204,7 +204,10 @@ function readAmount(value: unknown): number | undefined {
       amount = Number(inThousands[1]) * 1000;
     }
   }
-  return amount !== undefined && Number.isInteger(amount) && amount >= 0 && amount <= maxAmount
+  return amount !== undefined &&
+    Number.isInteger(amount) &&
+    amount >= 0 &&
+    amount <= MAX_SALARY_AMOUNT
     ? amount
     : undefined;
 }
@@ -354,7 +357,7 @@ function readContact(findings: Findings, value: unknown): ApplicationJson["conta
   return Object.keys(contact).length > 0 ? contact : undefined;
 }
 
-const knownKeys = [...Object.keys(createApplicationSchema.shape)];
+const knownKeys = [...Object.keys(applicationFieldsSchema.shape)];
 
 /**
  * Reads one application from a parsed JSON object, field by field: a value
@@ -375,7 +378,7 @@ export function readApplicationObject(object: JsonObject): ApplicationJsonReadin
     }
     const accepted =
       typeof given === "string"
-        ? acceptText(createApplicationSchema.shape[field], given)
+        ? acceptText(applicationFieldsSchema.shape[field], given)
         : undefined;
     if (accepted === undefined) {
       reject(findings, field, given);

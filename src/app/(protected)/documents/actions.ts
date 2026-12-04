@@ -35,17 +35,17 @@ function toRefusal(failure: DocumentUploadFailure): { failure: DocumentUploadFai
 }
 
 type CheckedFile =
-  | { ok: true; file: File; format: DocumentFormat }
-  | { ok: false; failure: DocumentUploadFailure };
+  | { isOk: true; file: File; format: DocumentFormat }
+  | { isOk: false; failure: DocumentUploadFailure };
 
 /** The file of an upload form, if it passes the checks, or why it does not. */
 async function checkUploadedFile(entry: FormDataEntryValue | null): Promise<CheckedFile> {
   if (!(entry instanceof File)) {
-    return { ok: false, failure: DocumentUploadFailure.Invalid };
+    return { isOk: false, failure: DocumentUploadFailure.Invalid };
   }
   const leadingBytes = new Uint8Array(await entry.slice(0, FILE_CONTENT_CHECK_BYTES).arrayBuffer());
   const check = checkFileContent(entry.name, entry.size, leadingBytes);
-  return check.ok ? { ok: true, file: entry, format: check.format } : check;
+  return check.isOk ? { isOk: true, file: entry, format: check.format } : check;
 }
 
 /**
@@ -110,7 +110,7 @@ export async function uploadDocument(form: FormData): Promise<NewDocumentOutcome
     return toRefusal(DocumentUploadFailure.Invalid);
   }
   const upload = await checkUploadedFile(form.get(formField.file));
-  if (!upload.ok) {
+  if (!upload.isOk) {
     return toRefusal(upload.failure);
   }
 
@@ -143,7 +143,7 @@ export async function addDocumentVersion(
     return toRefusal(DocumentUploadFailure.Invalid);
   }
   const upload = await checkUploadedFile(form.get(documentFormField.file));
-  if (!upload.ok) {
+  if (!upload.isOk) {
     return toRefusal(upload.failure);
   }
 

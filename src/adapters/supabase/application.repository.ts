@@ -23,14 +23,11 @@ import {
 } from "./application.mapper";
 import { createSupabaseServerClient } from "./client";
 import type { Database } from "./database.types";
+import { toStorageError } from "./to-storage-error";
 
 // SQLSTATEs replace_application_documents raises for what it refuses.
 const FOREIGN_KEY_VIOLATION = "23503";
 const UNIQUE_VIOLATION = "23505";
-
-function toStorageError(operation: string, error: { message: string; code?: string }): Error {
-  return new Error(`Supabase ${operation} failed: ${error.message}`, { cause: error });
-}
 
 /**
  * Queries run with the client's token, so RLS scopes them too; the explicit
@@ -229,7 +226,7 @@ export class SupabaseApplicationRepository implements ApplicationRepository {
   async listDistinctValues(userId: string, field: DistinctValueField): Promise<string[]> {
     const { data, error } = await this.client
       .from("application")
-      .select("company_name, source")
+      .select("source")
       .eq("user_id", userId);
     if (error) {
       throw toStorageError("distinct values", error);

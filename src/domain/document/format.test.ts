@@ -87,7 +87,7 @@ describe("acceptedFormats", () => {
 describe("checkFileNameAndSize", () => {
   it("accepts an allowed file up to the limit", () => {
     expect(checkFileNameAndSize("cv.pdf", MAX_DOCUMENT_FILE_BYTES)).toEqual({
-      ok: true,
+      isOk: true,
       format: "pdf",
     });
   });
@@ -109,14 +109,14 @@ describe("checkFileNameAndSize", () => {
       DocumentUploadFailure.Invalid,
     ],
   ])("refuses %s", (_, name, size, failure) => {
-    expect(checkFileNameAndSize(name, size)).toEqual({ ok: false, failure });
+    expect(checkFileNameAndSize(name, size)).toEqual({ isOk: false, failure });
   });
 });
 
 describe("checkFileContent", () => {
   it.each(documentFormats)("accepts a %s file that starts as its format does", (format) => {
     const name = `file${formatDetails[format].extensions[0]}`;
-    expect(checkFileContent(name, 100, leadingBytesOf[format])).toEqual({ ok: true, format });
+    expect(checkFileContent(name, 100, leadingBytesOf[format])).toEqual({ isOk: true, format });
   });
 
   it.each([
@@ -127,14 +127,14 @@ describe("checkFileContent", () => {
     ["a file shorter than its signature", "cv.pdf", bytes("%P")],
   ])("refuses %s", (_, name, leadingBytes) => {
     expect(checkFileContent(name, 100, leadingBytes)).toEqual({
-      ok: false,
+      isOk: false,
       failure: DocumentUploadFailure.ContentMismatch,
     });
   });
 
   it("refuses by name and size before reading the content", () => {
     expect(checkFileContent("cv.exe", 100, leadingBytesOf.pdf)).toEqual({
-      ok: false,
+      isOk: false,
       failure: DocumentUploadFailure.UnsupportedType,
     });
   });

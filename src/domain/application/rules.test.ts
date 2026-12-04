@@ -3,8 +3,11 @@ import { buildApplication } from "@/test/application.fixture";
 import { applicationStatuses, SalaryRangeKind } from "./model";
 import {
   findApplicationsToCompany,
+  countDaysSinceContact,
   countDaysWithoutResponse,
+  isAppliedDateRequired,
   isClosedStatus,
+  isWaitingStatus,
   isLikelyTransition,
   getLikelyNextStatuses,
   getOtherNextStatuses,
@@ -69,6 +72,27 @@ describe("isClosedStatus", () => {
   });
 });
 
+describe("isWaitingStatus", () => {
+  it.each([
+    ["draft", false],
+    ["applied", true],
+    ["screening", true],
+    ["assignment", true],
+    ["interview", true],
+    ["offer", false],
+    ["rejected", false],
+    ["withdrawn", false],
+  ] as const)("answers for %s: %s", (status, isExpected) => {
+    expect(isWaitingStatus(status)).toBe(isExpected);
+  });
+});
+
+describe("isAppliedDateRequired", () => {
+  it.each(applicationStatuses)("requires the date for %s unless draft or withdrawn", (status) => {
+    expect(isAppliedDateRequired(status)).toBe(status !== "draft" && status !== "withdrawn");
+  });
+});
+
 describe("buildStatusTransition", () => {
   const at = new Date("2026-03-10T12:00:00Z");
 
@@ -108,6 +132,35 @@ describe("buildStatusTransition", () => {
     const draft = buildApplication({ status: "draft", appliedAt: null });
 
     expect(buildStatusTransition(draft, "applied", at).appliedAt).toEqual(at);
+  });
+
+  it.each(applicationStatuses.filter(isAppliedDateRequired))(
+    "stamps a missing appliedAt on a move to %s",
+    (status) => {
+      const draft = buildApplication({ status: "draft", appliedAt: null });
+
+      expect(buildStatusTransition(draft, status, at).appliedAt).toEqual(at);
+    },
+  );
+
+  it("leaves a draft withdrawn before it was sent without appliedAt", () => {
+    const draft = buildApplication({ status: "draft", appliedAt: null });
+
+    expect(buildStatusTransition(draft, "withdrawn", at).appliedAt).toBeNull();
+  });
+
+  it("keeps appliedAt when a sent application is withdrawn", () => {
+    const appliedAt = new Date("2026-03-01T09:00:00Z");
+
+    expect(
+      buildStatusTransition(buildApplication({ appliedAt }), "withdrawn", at).appliedAt,
+    ).toEqual(appliedAt);
+  });
+
+  it("leaves appliedAt missing on a move to draft", () => {
+    const undated = buildApplication({ status: "applied", appliedAt: null });
+
+    expect(buildStatusTransition(undated, "draft", at).appliedAt).toBeNull();
   });
 
   it("keeps the date it was sent when it moves back to applied, as after a mis-click", () => {
@@ -183,7 +236,19 @@ describe("countDaysWithoutResponse", () => {
     expect(countDaysWithoutResponse(draft, now)).toBeNull();
   });
 
-  it.each(["rejected", "withdrawn"] as const)("returns null once the status is %s", (status) => {
+  it.each(["applied", "screening", "assignment", "interview"] as const)(
+    "counts while the status is %s",
+    (status) => {
+      const application = buildApplication({
+        status,
+        appliedAt: new Date("2026-03-01T12:00:00Z"),
+      });
+
+      expect(countDaysWithoutResponse(application, now)).toBe(14);
+    },
+  );
+
+  it.each(["draft", "offer", "rejected", "withdrawn"] as const)("returns null at %s", (status) => {
     const application = buildApplication({
       status,
       appliedAt: new Date("2026-03-01T12:00:00Z"),
@@ -191,6 +256,28 @@ describe("countDaysWithoutResponse", () => {
     });
 
     expect(countDaysWithoutResponse(application, now)).toBeNull();
+  });
+});
+
+describe("an archived application", () => {
+  const now = new Date("2026-03-15T12:00:00Z");
+
+  it.each(applicationStatuses)("does not wait at %s, but counts days since contact", (status) => {
+    const archived = buildApplication({
+      status,
+      lastContactAt: new Date("2026-03-10T12:00:00Z"),
+      archivedAt: now,
+    });
+
+    expect(countDaysWithoutResponse(archived, now)).toBeNull();
+    expect(countDaysSinceContact(archived, now)).toBe(5);
+  });
+
+  it("counts from applying without a contact, and nothing with neither", () => {
+    const appliedAt = new Date("2026-03-01T12:00:00Z");
+
+    expect(countDaysSinceContact({ appliedAt, lastContactAt: null }, now)).toBe(14);
+    expect(countDaysSinceContact({ appliedAt: null, lastContactAt: null }, now)).toBeNull();
   });
 });
 

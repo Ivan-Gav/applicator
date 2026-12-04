@@ -10,16 +10,13 @@ import type { StorageKey } from "@/domain/document/storage";
 import { createSupabaseServerClient } from "./client";
 import type { Database } from "./database.types";
 import { toCreateArgs, toDomain, toVersionRow, versionToDomain } from "./document.mapper";
+import { toStorageError } from "./to-storage-error";
 
 // SQLSTATE foreign_key_violation: on adding a version, the user has no
 // document with that id; on deleting, an application has a version attached.
 const FOREIGN_KEY_VIOLATION = "23503";
 
 const DOCUMENT_WITH_VERSIONS_COLUMNS = "*, versions:document_version(*)";
-
-function toStorageError(operation: string, error: { message: string; code?: string }): Error {
-  return new Error(`Supabase ${operation} failed: ${error.message}`, { cause: error });
-}
 
 /**
  * Queries run with the client's token, so RLS scopes them too; the explicit

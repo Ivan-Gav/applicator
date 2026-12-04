@@ -8,7 +8,7 @@ import {
   isDocumentListFiltered,
 } from "@/domain/document/list";
 import { documentLanguages, documentTypes } from "@/domain/document/model";
-import { SortDirection } from "@/lib/sort-direction";
+import { reverseDirection, SortDirection } from "@/lib/sort-direction";
 import type { DocumentListControls } from "@/ui/documents/DocumentList";
 import type { SortLink } from "@/ui/SortableHead";
 import type { SortOption } from "@/ui/SortSelect";
@@ -70,7 +70,7 @@ export function buildDocumentListControls(
 
 /**
  * The list in an order, keeping its search and filters. The one path both the
- * column headers and the narrow sort select lead to.
+ * column headers and the sort select lead to.
  */
 function buildSortedPath(query: DocumentListQuery, sort: DocumentSort, direction: SortDirection) {
   return buildDocumentsPath({ ...query, sort, direction });
@@ -96,7 +96,7 @@ export function buildDocumentSortLinks(query: DocumentListQuery): Record<Documen
   };
 }
 
-/** The orders the narrow sort select offers, in its order. */
+/** The orders the sort select offers, in its order. */
 const selectableOrders: readonly (readonly [DocumentSort, SortDirection])[] = [
   [DocumentSort.Uploaded, SortDirection.Descending],
   [DocumentSort.Uploaded, SortDirection.Ascending],
@@ -107,7 +107,7 @@ const selectableOrders: readonly (readonly [DocumentSort, SortDirection])[] = [
 ];
 
 /**
- * The narrow sort select's options. An order it does not offer, reached from a
+ * The sort select's options. An order it does not offer, reached from a
  * column header on a wider screen, is added last, so the select can show it.
  */
 export function buildDocumentSortOptions(query: DocumentListQuery): SortOption<DocumentSort>[] {
@@ -129,8 +129,4 @@ function toggleValue<T extends string>(all: readonly T[], chosen: readonly T[], 
   return all.filter((candidate) =>
     candidate === value ? !chosen.includes(value) : chosen.includes(candidate),
   );
-}
-
-function reverseDirection(direction: SortDirection): SortDirection {
-  return direction === SortDirection.Ascending ? SortDirection.Descending : SortDirection.Ascending;
 }

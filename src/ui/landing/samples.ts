@@ -139,7 +139,7 @@ export const sampleDashboard = {
   bySource: [
     { source: "LinkedIn", count: 34 },
     { source: "StepStone", count: 22 },
-    { source: "Company website", count: 18 },
+    { source: "Company careers page", count: 18 },
     { source: "Indeed", count: 11 },
   ],
 } as const;

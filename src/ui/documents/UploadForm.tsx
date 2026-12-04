@@ -10,6 +10,8 @@ import {
   type DocumentUploadOutcome,
   documentLanguages,
   documentTypes,
+  MAX_DOCUMENT_TITLE_LENGTH,
+  MAX_VERSION_LABEL_LENGTH,
 } from "@/domain/document/model";
 import { documentFormField, documentTitleSchema } from "@/domain/document/schema";
 import { formatFileSize } from "@/lib/file-size";
@@ -27,12 +29,12 @@ const t = documentsText.form;
 // What the browser can tell before uploading; the server checks again.
 function findFileProblem(file: File): string | null {
   const check = checkFileNameAndSize(file.name, file.size);
-  return check.ok ? null : t.failure[check.failure];
+  return check.isOk ? null : t.failure[check.failure];
 }
 
 // The file's name without its extension, as long as a title may be.
 function toTitle(fileName: string): string {
-  return fileName.replace(/\.[^.]*$/, "").slice(0, 200);
+  return fileName.replace(/\.[^.]*$/, "").slice(0, MAX_DOCUMENT_TITLE_LENGTH);
 }
 
 export type UploadFormProps<TOutcome extends DocumentUploadOutcome> = {
@@ -179,7 +181,7 @@ export function UploadForm<TOutcome extends DocumentUploadOutcome>({
               ref={titleInputRef}
               id={fieldIds.title}
               name={documentFormField.title}
-              maxLength={200}
+              maxLength={MAX_DOCUMENT_TITLE_LENGTH}
               aria-invalid={titleError !== null}
               aria-describedby={titleError === null ? undefined : fieldIds.titleError}
             />
@@ -204,7 +206,7 @@ export function UploadForm<TOutcome extends DocumentUploadOutcome>({
         <Input
           id={fieldIds.label}
           name={documentFormField.label}
-          maxLength={100}
+          maxLength={MAX_VERSION_LABEL_LENGTH}
           aria-describedby={fieldIds.labelHint}
         />
         <FieldDescription id={fieldIds.labelHint}>{t.labelHint}</FieldDescription>

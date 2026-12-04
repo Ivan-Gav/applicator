@@ -141,7 +141,6 @@ describe("leaveDemo", () => {
       user: {
         id: "demo-id",
         email: "demo@example.test",
-        createdAt: new Date(),
         isReadOnly: true,
         timeZone: null,
       },

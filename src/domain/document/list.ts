@@ -1,4 +1,4 @@
-import { normalizeForSearch } from "@/lib/normalize-for-search";
+import { includesNormalized, normalizeForSearch } from "@/lib/normalize-for-search";
 import { SortDirection } from "@/lib/sort-direction";
 import {
   type Document,
@@ -55,15 +55,11 @@ export function isDocumentListFiltered(query: DocumentListQuery): boolean {
  * accents and punctuation: "frontend dev" finds "FrontEnd-Dev.pdf".
  */
 export function matchesDocumentSearch(document: Document, search: string): boolean {
-  const wanted = normalizeForSearch(search);
-  if (wanted === "") {
-    return true;
-  }
   const searchedTexts = [
     document.title,
     ...document.versions.flatMap((version) => [version.fileName, version.label ?? ""]),
   ];
-  return searchedTexts.some((text) => normalizeForSearch(text).includes(wanted));
+  return searchedTexts.some((text) => includesNormalized(text, search));
 }
 
 function passesFilters(document: Document, query: DocumentListQuery): boolean {
@@ -165,15 +161,13 @@ export function buildDocumentListView(
 
 /**
  * Whether a document is offered for attaching: of `type`, unless that is
- * null, with `text` in its title, ignoring case; blank text matches every title.
+ * null, with `text` in its title, ignoring case, accents and punctuation; blank
+ * text matches every title.
  */
 export function isOfferedForAttaching(
   document: Pick<Document, "type" | "title">,
   type: DocumentType | null,
   text: string,
 ): boolean {
-  const wanted = text.trim().toLocaleLowerCase();
-  return (
-    (type === null || document.type === type) && document.title.toLocaleLowerCase().includes(wanted)
-  );
+  return (type === null || document.type === type) && includesNormalized(document.title, text);
 }

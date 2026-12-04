@@ -18,6 +18,7 @@ function buildInput(overrides: Partial<CreateApplicationInput> = {}): CreateAppl
   return createApplicationSchema.parse({
     companyName: "Acme",
     positionTitle: "Engineer",
+    appliedAt: createdAt,
     ...overrides,
   });
 }
@@ -99,7 +100,6 @@ describe("InMemoryApplicationRepository", () => {
       "LinkedIn",
       "Xing",
     ]);
-    await expect(contract.listDistinctValues(ALICE, "companyName")).resolves.toEqual(["Acme"]);
   });
 });
 

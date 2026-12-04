@@ -2,7 +2,7 @@
  * SERVICE ROLE: BYPASSES ROW LEVEL SECURITY AND THE STORAGE POLICIES.
  * For scripts/maintenance.mts only (enforced by ESLint); never part of a request.
  */
-import { buildStatusTransition } from "@/domain/application/rules";
+import { buildStatusTransition, isAppliedDateRequired } from "@/domain/application/rules";
 import { createApplicationSchema } from "@/domain/application/schema";
 import type { Dataset, DatasetAttachment } from "@/domain/dataset/model";
 import { assertValidDataset } from "@/domain/dataset/rules";
@@ -20,6 +20,7 @@ import { SupabaseDocumentStorage } from "./document.storage";
 import { getSupabaseUrl } from "./env";
 import { createServiceRoleClient } from "./service-role.client";
 import { toUser } from "./user.mapper";
+import { toStorageError } from "./to-storage-error";
 
 // The most rows or users one call returns.
 const PAGE_SIZE = 1000;
@@ -32,10 +33,6 @@ export function getMaintenanceTarget(): string {
 /** Document storage that reaches every user's files. */
 export function createStorageOfAllUsers(): DocumentStorage {
   return new SupabaseDocumentStorage(createServiceRoleClient());
-}
-
-function toStorageError(operation: string, error: { message: string }): Error {
-  return new Error(`Supabase ${operation} failed: ${error.message}`, { cause: error });
 }
 
 /** The user with this email address, or null when there is none. */
@@ -204,7 +201,7 @@ export async function importDataset(userId: string, dataset: Dataset): Promise<v
     const application = createApplicationSchema.parse({
       ...fields,
       status: recorded.status,
-      appliedAt: recorded.status === "applied" ? recorded.at : null,
+      appliedAt: isAppliedDateRequired(recorded.status) ? recorded.at : null,
     });
     const { data: row, error } = await client
       .from("application")

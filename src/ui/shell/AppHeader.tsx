@@ -6,7 +6,7 @@ import { ExitIcon } from "@/ui/icons/ExitIcon";
 import { Button } from "@/ui/kit/button";
 import { messages } from "@/ui/messages";
 import { ThemeSwitch } from "@/ui/theme/ThemeSwitch";
-import { Brand, BrandSize } from "./Brand";
+import { Brand } from "./Brand";
 import { MainNav, type MainNavLink } from "./MainNav";
 import { NavDrawer } from "./NavDrawer";
 
@@ -38,10 +38,10 @@ export function AppHeader({ homeHref, navLinks, account, band }: AppHeaderProps)
       <div className="flex h-14 items-center justify-between gap-3 pr-2 pl-4 medium:h-15 medium:gap-5 medium:px-6">
         <div className="flex items-center gap-9">
           {homeHref === undefined ? (
-            <Brand size={BrandSize.Header} />
+            <Brand />
           ) : (
             <Link href={homeHref} className="flex">
-              <Brand size={BrandSize.Header} />
+              <Brand />
             </Link>
           )}
           {hasNav && (
