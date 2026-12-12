@@ -85,11 +85,12 @@ user's browser last saved on the account; UTC until it has.
 
 To connect one (clients are registered by hand):
 
-1. In the Supabase dashboard, under **Authentication → OAuth Server**, enable
-   the server and set the authorization path to `/oauth/consent`; the Site
-   URL must be the deployed app's address. Locally `supabase/config.toml`
-   does this.
-2. Under **Authentication → OAuth Apps**, add a client with the assistant's
+1. Enable the server with the authorization path `/oauth/consent` and dynamic
+   registration off. `[auth.oauth_server]` in `supabase/config.toml` does this
+   locally and, by `config push`, on a hosted project (see
+   [Setting up a Supabase project](#setting-up-a-supabase-project)); the Site
+   URL must be the deployed app's address.
+2. In the Supabase dashboard, under **Authentication → OAuth Apps**, add a client with the assistant's
    redirect URI (claude.ai: `https://claude.ai/api/mcp/auth_callback`). Note
    the client id and secret, shown once.
 3. In the assistant, add a custom connector with the URL
@@ -99,44 +100,88 @@ To connect one (clients are registered by hand):
 
 `supabase/migrations/` creates everything inside the database: tables,
 policies, functions, grants and the `documents` bucket with its storage
-policies. Apply it with `npx supabase link --project-ref <ref>` and
-`npx supabase db push`. What follows is project configuration that no
-migration carries. `supabase/config.toml` sets some of it for the local stack
-only; a hosted project ignores that file, so set each item in the dashboard.
+policies. Apply it with:
+
+```bash
+npx supabase link <ref>
+npx supabase db push --remote
+```
+
+Without `--remote`, `db push` applies to the local stack. Every command that
+changes a hosted project asks first and defaults to no; an unattended run
+needs `--yes`.
+
+The rest is project configuration that no migration carries. Part of it is
+pushed from `supabase/config.toml`, part is set by hand.
+
+### Pushed from `config.toml`
+
+`npx supabase config push` sends `[api]`, `[auth]` (with
+`[auth.oauth_server]` and email templates) and `[storage]` to the linked
+project; settings the file does not declare keep their hosted values. The top
+level of the file holds the local stack's values, so the hosted project's own
+go in a `[remotes.<name>]` block matched by its ref, which overrides them for
+that project only:
+
+```toml
+[remotes.production]
+project_id = "<ref>"
+
+[remotes.production.auth]
+site_url = "https://<app>"
+additional_redirect_urls = ["https://<app>/auth/callback?**"]
+enable_signup = false
+```
+
+```bash
+npx supabase config validate
+npx supabase config diff --remote
+npx supabase config push --remote
+```
+
+Read the diff before pushing: every value it lists replaces the hosted one, and
+a local value that should not reach the hosted project goes into the block.
+
+1. **Site URL** (`site_url`): the deployed app's address. Auth sends a link
+   there when its redirect is not allowed, and the OAuth server builds the
+   consent page's address from it.
+2. **Redirect URLs** (`additional_redirect_urls`):
+   `https://<app>/auth/callback?**`. The callback carries `redirectTo` in its
+   query, and the `?**` is needed to match it; a link to an address not on the
+   list silently goes to the Site URL instead. Add a preview deployment's
+   address the same way if previews should sign in.
+3. **New user sign-ups** (`enable_signup`). Requesting a magic link creates an
+   account for an address that has none, so with sign-ups on, anyone who
+   opens `/sign-in` gets an account. The top level turns them on for the local
+   stack; a block without the key turns them on in the hosted project as well.
+   With them off, create the owner's account first (Users → Add user); an
+   address without an account is then refused, and the sign-in page reports it
+   as the service being unavailable.
+4. **OAuth server** (`[auth.oauth_server]`): enabled, authorization path
+   `/oauth/consent`, dynamic client registration off. The top level already
+   holds these values.
+5. **Email templates.** The file declares none, so the hosted defaults stay.
+   The default Magic Link and Confirm sign up templates work: their
+   `{{ .ConfirmationURL }}` returns to the callback with a code. A changed
+   template must keep that link.
+
+### Set by hand
 
 1. **Data API.** Leave it enabled when creating the project. The migration
    grants the API roles explicitly, so the "expose new tables" choice does not
    matter.
-2. **Site URL** (Authentication → URL Configuration): the deployed app's
-   address. Auth sends a link there when its redirect is not allowed, and the
-   OAuth server builds the consent page's address from it.
-3. **Redirect URLs** (same page): `https://<app>/auth/callback?**`. The
-   callback carries `redirectTo` in its query, and the `?**` is needed to match
-   it; a link to an address not on the list silently goes to the Site URL
-   instead. Add a preview deployment's address the same way if previews should
-   sign in.
-4. **New user sign-ups** (Authentication → Sign In / Providers, "Allow new
-   users to sign up"). Requesting a magic link creates an account for an
-   address that has none, so with sign-ups on, anyone who opens `/sign-in`
-   gets an account. With them off, create the owner's account first (Users →
-   Add user); an address without an account is then refused, and the
-   sign-in page reports it as the service being unavailable.
-5. **Email sending** (Authentication → Emails → SMTP Settings). Supabase's
+2. **Email sending** (Authentication → Emails → SMTP Settings). Supabase's
    own sender delivers only to addresses of the organization's team members
    and only a few mails an hour. The owner's address must be a team member's,
    or set up a custom SMTP server.
-6. **Email templates.** The default Magic Link and Confirm sign up templates
-   work: their `{{ .ConfirmationURL }}` returns to the callback with a code. A
-   changed template must keep that link.
-7. **OAuth server and the assistant's client.** Steps 1 and 2 under
-   [MCP server for an assistant](#mcp-server-for-an-assistant): enable the
-   server, set the authorization path to `/oauth/consent`, keep dynamic client
-   registration off, and register the client. A new project issues a new
-   client id and secret, so update the assistant's connector with them.
-8. **The deployment's environment.** `NEXT_PUBLIC_SUPABASE_URL` and
+3. **The assistant's client.** Step 2 under
+   [MCP server for an assistant](#mcp-server-for-an-assistant): no
+   configuration file registers one. A new project issues a new client id and
+   secret, so update the assistant's connector with them.
+4. **The deployment's environment.** `NEXT_PUBLIC_SUPABASE_URL` and
    `NEXT_PUBLIC_SUPABASE_ANON_KEY` from the project's API settings, and
    `DEMO_ACCOUNT_*`.
-9. **The demo account.** Run `seed-demo` against the project, as described in
+5. **The demo account.** Run `seed-demo` against the project, as described in
    [Read-only accounts and the demo](#read-only-accounts-and-the-demo).
 
 ## Signing in locally
