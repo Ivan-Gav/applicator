@@ -39,6 +39,7 @@ export const supabaseErrorCode = {
   refreshTokenNotFound: "refresh_token_not_found",
   badJwt: "bad_jwt",
   emailExists: "email_exists",
+  signupDisabled: "signup_disabled",
   invalidCredentials: "invalid_credentials",
 } as const;
 

@@ -47,16 +47,19 @@ export type Authentication =
   | { status: typeof AuthenticationStatus.Unavailable };
 
 export const MagicLinkRequestStatus = {
-  Sent: "sent",
+  // A link goes out if the address has an account, or if sign-ups are open.
+  // An address refused because sign-ups are closed is Accepted too, so the
+  // outcome never tells which addresses have accounts.
+  Accepted: "accepted",
   InvalidEmail: "invalid_email",
   RateLimited: "rate_limited",
   Unavailable: "unavailable",
 } as const;
 
 export type MagicLinkRequestOutcome =
-  | { status: typeof MagicLinkRequestStatus.Sent }
+  | { status: typeof MagicLinkRequestStatus.Accepted }
   | { status: typeof MagicLinkRequestStatus.InvalidEmail }
-  | { status: typeof MagicLinkRequestStatus.RateLimited; retryAfterSeconds: number | null }
+  | { status: typeof MagicLinkRequestStatus.RateLimited }
   | { status: typeof MagicLinkRequestStatus.Unavailable };
 
 export const PasswordSignInStatus = {

@@ -11,9 +11,10 @@ import { SignInForm } from "./SignInForm";
 
 const t = messages.signIn;
 const REDIRECT_TO = "/applications";
+const REPOSITORY_HREF = "https://github.com/example/applicator";
 
 function renderForm(
-  outcome: MagicLinkRequestOutcome = { status: MagicLinkRequestStatus.Sent },
+  outcome: MagicLinkRequestOutcome = { status: MagicLinkRequestStatus.Accepted },
   failureMessage: string | null = null,
 ) {
   const mockRequestMagicLink = vi.fn<
@@ -24,6 +25,7 @@ function renderForm(
       redirectTo={REDIRECT_TO}
       requestMagicLink={mockRequestMagicLink}
       failureMessage={failureMessage}
+      repositoryHref={REPOSITORY_HREF}
     />,
   );
   return { mockRequestMagicLink, user: userEvent.setup() };
@@ -48,7 +50,7 @@ describe("SignInForm", () => {
 
   it("shows the callback failure message when given one", () => {
     const message = t.failure[SignInFailureReason.VerifierMissing];
-    renderForm({ status: MagicLinkRequestStatus.Sent }, message);
+    renderForm({ status: MagicLinkRequestStatus.Accepted }, message);
 
     expect(screen.getByRole("alert", { name: t.failureTitle })).toHaveTextContent(message);
   });
@@ -74,6 +76,26 @@ describe("SignInForm", () => {
     expect(screen.getByText("ivan@example.com")).toBeVisible();
     expect(mockRequestMagicLink).toHaveBeenCalledWith(REDIRECT_TO, { email: "ivan@example.com" });
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("says a link is on its way only if an account exists, and that it creates none", async () => {
+    const { user } = renderForm({ status: MagicLinkRequestStatus.Accepted });
+
+    await user.type(getEmailField(), "stranger@example.com");
+    await user.click(getSubmitButton());
+
+    expect(
+      await screen.findByText(
+        (_content, element) =>
+          element?.textContent ===
+          `${t.inbox.sentToBefore} stranger@example.com${t.inbox.sentToAfter} ${t.inbox.hint}`,
+      ),
+    ).toBeVisible();
+    expect(screen.getByText(t.inbox.noAccounts, { exact: false })).toBeVisible();
+    expect(screen.getByRole("link", { name: t.inbox.viewOnGithub })).toHaveAttribute(
+      "href",
+      REPOSITORY_HREF,
+    );
   });
 
   it("sends again to the same address from the inbox state", async () => {
@@ -103,20 +125,17 @@ describe("SignInForm", () => {
     expect(screen.getByRole("heading", { level: 1, name: t.title })).toBeVisible();
   });
 
-  it("surfaces the wait when the address is rate limited", async () => {
-    const { user } = renderForm({
-      status: MagicLinkRequestStatus.RateLimited,
-      retryAfterSeconds: 30,
-    });
+  it("surfaces the wait when the network is rate limited", async () => {
+    const { user } = renderForm({ status: MagicLinkRequestStatus.RateLimited });
 
     await user.type(getEmailField(), "ivan@example.com");
     await user.click(getSubmitButton());
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(t.rateLimited(30));
+    expect(await screen.findByRole("alert")).toHaveTextContent(t.rateLimited);
     expect(getSubmitButton()).toBeEnabled();
   });
 
-  it("tells the user when sign-in is unavailable", async () => {
+  it("reports an unavailable sign-in as a failure, not as a link on its way", async () => {
     const { user } = renderForm({ status: MagicLinkRequestStatus.Unavailable });
 
     await user.type(getEmailField(), "ivan@example.com");
@@ -125,5 +144,8 @@ describe("SignInForm", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       t.failure[SignInFailureReason.Unavailable],
     );
+    expect(screen.queryByText(t.inbox.sentToAfter, { exact: false })).not.toBeInTheDocument();
+    expect(screen.queryByText(t.inbox.noAccounts, { exact: false })).not.toBeInTheDocument();
+    expect(getEmailField()).toBeVisible();
   });
 });

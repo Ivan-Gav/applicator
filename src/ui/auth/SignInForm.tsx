@@ -26,11 +26,17 @@ export type SignInFormProps = {
   // Why the previous attempt failed, already turned into a sentence; null on a
   // plain visit.
   failureMessage: string | null;
+  repositoryHref: string;
 };
 
 type View = { kind: "form" } | { kind: "sent"; email: string; wasResent: boolean };
 
-export function SignInForm({ redirectTo, requestMagicLink, failureMessage }: SignInFormProps) {
+export function SignInForm({
+  redirectTo,
+  requestMagicLink,
+  failureMessage,
+  repositoryHref,
+}: SignInFormProps) {
   const [view, setView] = useState<View>({ kind: "form" });
   const [notice, setNotice] = useState<string | null>(null);
   const [isResending, setIsResending] = useState(false);
@@ -48,7 +54,7 @@ export function SignInForm({ redirectTo, requestMagicLink, failureMessage }: Sig
   async function sendLink(email: string): Promise<boolean> {
     setNotice(null);
     const outcome = await requestMagicLink(redirectTo, { email });
-    if (outcome.status === MagicLinkRequestStatus.Sent) {
+    if (outcome.status === MagicLinkRequestStatus.Accepted) {
       return true;
     }
     setNotice(getMagicLinkOutcomeMessage(outcome));
@@ -86,6 +92,7 @@ export function SignInForm({ redirectTo, requestMagicLink, failureMessage }: Sig
         wasResent={wasResent}
         isResending={isResending}
         notice={notice}
+        repositoryHref={repositoryHref}
         onResend={() => void handleResend(email)}
         onUseDifferentAddress={() => handleUseDifferentAddress(email)}
       />
@@ -146,6 +153,7 @@ type MagicLinkSentCardProps = {
   wasResent: boolean;
   isResending: boolean;
   notice: string | null;
+  repositoryHref: string;
   onResend: () => void;
   onUseDifferentAddress: () => void;
 };
@@ -155,6 +163,7 @@ function MagicLinkSentCard({
   wasResent,
   isResending,
   notice,
+  repositoryHref,
   onResend,
   onUseDifferentAddress,
 }: MagicLinkSentCardProps) {
@@ -170,6 +179,12 @@ function MagicLinkSentCard({
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
+        <p className="text-sm text-muted-foreground">
+          {t.inbox.noAccounts}{" "}
+          <a href={repositoryHref} className="text-foreground underline underline-offset-4">
+            {t.inbox.viewOnGithub}
+          </a>
+        </p>
         {wasResent && <p role="status">{t.inbox.resent}</p>}
         {notice !== null && <FailureAlert>{notice}</FailureAlert>}
         <div className="flex flex-wrap gap-2">

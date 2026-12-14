@@ -32,22 +32,11 @@ describe("getSignInFailureMessage", () => {
 });
 
 describe("getMagicLinkOutcomeMessage", () => {
-  it("names the wait when Supabase reports it", () => {
-    expect(
-      getMagicLinkOutcomeMessage({
-        status: MagicLinkRequestStatus.RateLimited,
-        retryAfterSeconds: 42,
-      }),
-    ).toMatch(/42 seconds/);
-  });
+  it("asks to wait without naming the address", () => {
+    const message = getMagicLinkOutcomeMessage({ status: MagicLinkRequestStatus.RateLimited });
 
-  it("still gives a wait when Supabase does not say how long", () => {
-    expect(
-      getMagicLinkOutcomeMessage({
-        status: MagicLinkRequestStatus.RateLimited,
-        retryAfterSeconds: null,
-      }),
-    ).toMatch(/wait a minute/i);
+    expect(message).toMatch(/wait a few minutes/i);
+    expect(message).not.toMatch(/address/i);
   });
 
   it("asks for a valid address", () => {

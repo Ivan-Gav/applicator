@@ -816,10 +816,9 @@ export const messages = {
     submit: "Send sign-in link",
     sending: "Sending…",
     invalidEmail: "Enter a valid email address.",
-    rateLimited: (retryAfterSeconds: number | null) =>
-      retryAfterSeconds === null
-        ? "Too many sign-in links were requested for this address. Wait a minute, then try again."
-        : `Too many sign-in links were requested for this address. Wait ${retryAfterSeconds} seconds, then try again.`,
+    // Supabase counts requests per network, not per email address.
+    rateLimited:
+      "Too many sign-in requests came from your network. Wait a few minutes, then try again.",
 
     failureTitle: "Sign-in did not complete",
     failure: {
@@ -835,11 +834,16 @@ export const messages = {
 
     inbox: {
       title: "Check your inbox",
+      // True whether or not the address has an account, and says neither.
       // Split around the address, which is rendered in bold between the two.
-      sentToBefore: "We sent a sign-in link to",
-      sentToAfter: ".",
+      sentToBefore: "If an account exists for",
+      sentToAfter: ", a sign-in link is on its way.",
       hint: "Open it in this browser to finish signing in. The link works once and expires after an hour.",
-      resent: "A new link is on its way.",
+      noAccounts:
+        "This application does not create accounts. To run your own tracker, set it up from the repository.",
+      viewOnGithub: "View on GitHub",
+      // A repeat within a minute sends nothing; the link already sent still works.
+      resent: "Requested again. If an account exists, a sign-in link is on its way.",
       sendAgain: "Send again",
       useDifferentAddress: "Use a different address",
     },

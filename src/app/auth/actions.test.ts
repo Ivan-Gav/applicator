@@ -41,7 +41,7 @@ function readSentCallbackUrl(): URL {
 
 beforeEach(() => {
   vi.mocked(headers).mockResolvedValue(new Headers({ origin: ORIGIN }));
-  vi.mocked(sendMagicLink).mockResolvedValue({ status: MagicLinkRequestStatus.Sent });
+  vi.mocked(sendMagicLink).mockResolvedValue({ status: MagicLinkRequestStatus.Accepted });
 });
 
 afterEach(() => {
@@ -52,7 +52,7 @@ afterEach(() => {
 describe("requestMagicLink", () => {
   it("sends a link to the callback on the requesting origin", async () => {
     await expect(requestMagicLink(null, { email: EMAIL })).resolves.toEqual({
-      status: MagicLinkRequestStatus.Sent,
+      status: MagicLinkRequestStatus.Accepted,
     });
 
     expect(sendMagicLink).toHaveBeenCalledWith(EMAIL, `${ORIGIN}${routes.authCallback}`);

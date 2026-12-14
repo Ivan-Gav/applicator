@@ -12,13 +12,13 @@ export function getSignInFailureMessage(reason: SignInFailureReason): string {
 }
 
 export function getMagicLinkOutcomeMessage(
-  outcome: Exclude<MagicLinkRequestOutcome, { status: typeof MagicLinkRequestStatus.Sent }>,
+  outcome: Exclude<MagicLinkRequestOutcome, { status: typeof MagicLinkRequestStatus.Accepted }>,
 ): string {
   switch (outcome.status) {
     case MagicLinkRequestStatus.InvalidEmail:
       return t.invalidEmail;
     case MagicLinkRequestStatus.RateLimited:
-      return t.rateLimited(outcome.retryAfterSeconds);
+      return t.rateLimited;
     case MagicLinkRequestStatus.Unavailable:
       return t.failure[SignInFailureReason.Unavailable];
   }

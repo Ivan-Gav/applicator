@@ -37,17 +37,14 @@ function toFailedCompletion(reason: SignInFailureReason): SignInCompletion {
   return { isOk: false, reason };
 }
 
-// Supabase's message: "For security purposes, you can only request this after 42 seconds."
-const retryAfterPattern = /after (\d+) seconds?/;
+// over_email_send_rate_limit has two causes, told apart only by the message.
+// A wait for one address: "For security purposes, you can only request this
+// after 42 seconds." The project's hourly email quota: "Email rate limit exceeded".
+const addressWaitPattern = /only request this after \d+ seconds?/;
 
 // Supabase issues auth codes as UUIDs. Anything else is refused before it
 // costs a round trip.
 const authCodePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function readRetryAfterSeconds(message: string): number | null {
-  const match = retryAfterPattern.exec(message);
-  return match?.[1] === undefined ? null : Number(match[1]);
-}
 
 export async function sendMagicLink(
   email: string,
@@ -60,24 +57,36 @@ export async function sendMagicLink(
       email,
       options: { emailRedirectTo: callbackUrl },
     }));
-  } catch {
+  } catch (thrown) {
+    console.error("Requesting a sign-in link failed:", thrown);
     return { status: MagicLinkRequestStatus.Unavailable };
   }
 
   if (!error) {
-    return { status: MagicLinkRequestStatus.Sent };
+    return { status: MagicLinkRequestStatus.Accepted };
   }
   switch (error.code) {
+    // No account for the address, and sign-ups are closed.
+    case supabaseErrorCode.signupDisabled:
+      return { status: MagicLinkRequestStatus.Accepted };
+    // Only an address with an account is ever sent mail, so only it can hit
+    // either limit; reporting them would tell that the account exists.
     case supabaseErrorCode.overEmailSendRateLimit:
+      if (!addressWaitPattern.test(error.message)) {
+        console.error(`Supabase sends no more email for now: ${error.message}`);
+      }
+      return { status: MagicLinkRequestStatus.Accepted };
+    // Counts requests from one IP address, whatever the email address.
     case supabaseErrorCode.overRequestRateLimit:
-      return {
-        status: MagicLinkRequestStatus.RateLimited,
-        retryAfterSeconds: readRetryAfterSeconds(error.message),
-      };
+      return { status: MagicLinkRequestStatus.RateLimited };
     case supabaseErrorCode.emailAddressInvalid:
     case supabaseErrorCode.validationFailed:
       return { status: MagicLinkRequestStatus.InvalidEmail };
     default:
+      // Without the address: the log must not tell which addresses were tried.
+      console.error(
+        `Supabase refused a sign-in link: ${error.status ?? "no status"} ${error.code ?? "no code"}: ${error.message}`,
+      );
       return { status: MagicLinkRequestStatus.Unavailable };
   }
 }

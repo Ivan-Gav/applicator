@@ -179,9 +179,16 @@ a local value that should not reach the hosted project goes into the block.
    account for an address that has none, so with sign-ups on, anyone who
    opens `/sign-in` gets an account. The top level turns them on for the local
    stack; a block without the key turns them on in the hosted project as well.
-   With them off, create the owner's account first (Users → Add user); an
-   address without an account is then refused, and the sign-in page reports it
-   as the service being unavailable.
+   With them off, create the owner's account first (Users → Add user). Supabase
+   then refuses an address without an account (`signup_disabled`), and the
+   sign-in page answers exactly as for one with an account: if an account
+   exists, a link is on its way. A real failure is still reported on the page
+   as sign-in being unavailable, and logged (`Supabase refused a sign-in
+   link: …`) in the function logs, without the address. A per-address wait
+   between links is answered the same way too, since only an address with an
+   account can reach it. When the project's hourly email quota is spent, the
+   page still says a link is on its way, and the log says `Supabase sends no
+   more email for now`.
 4. **OAuth server** (`[auth.oauth_server]`): enabled, authorization path
    `/oauth/consent`, dynamic client registration off. The top level already
    holds these values.

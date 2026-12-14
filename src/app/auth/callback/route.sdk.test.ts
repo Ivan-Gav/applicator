@@ -69,7 +69,7 @@ async function requestLinkCookies(): Promise<string> {
     new URL(routes.authCallback, ORIGIN).href,
   );
 
-  expect(outcome).toEqual({ status: MagicLinkRequestStatus.Sent });
+  expect(outcome).toEqual({ status: MagicLinkRequestStatus.Accepted });
   return signIn.cookies.toString();
 }
 

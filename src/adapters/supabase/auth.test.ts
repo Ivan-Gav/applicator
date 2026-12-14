@@ -8,6 +8,7 @@ import {
   AuthorizationLookupStatus,
   ConsentDecision,
   ConsentFailure,
+  MagicLinkRequestStatus,
   PasswordSignInStatus,
 } from "@/domain/user/model";
 import {
@@ -16,10 +17,12 @@ import {
   decideAuthorization,
   lookUpAuthorization,
   saveUserTimeZone,
+  sendMagicLink,
   signInWithPassword,
 } from "./auth";
 import {
   AUTH_BASE_PATH,
+  AUTH_OTP_PATH,
   OAUTH_AUTHORIZATION_ID_PARAM,
   supabaseErrorCode,
   userMetadataKey,
@@ -56,6 +59,7 @@ beforeEach(() => {
 afterEach(() => {
   server.resetHandlers();
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 afterAll(() => server.close());
 
@@ -298,5 +302,93 @@ describe("the consent request", () => {
       isOk: false,
       reason: ConsentFailure.Unavailable,
     });
+  });
+});
+
+describe("sendMagicLink", () => {
+  const otpEndpoint = new URL(AUTH_OTP_PATH, FAKE_SUPABASE_URL).href;
+  const email = "stranger@example.test";
+  const callbackUrl = "http://localhost:3000/auth/callback";
+
+  function answerOtp(status: number, errorCode: string, message = `Supabase says ${errorCode}`) {
+    server.use(
+      http.post(otpEndpoint, () =>
+        HttpResponse.json({ code: status, error_code: errorCode, msg: message }, { status }),
+      ),
+    );
+  }
+
+  it("accepts an address that has no account while sign-ups are closed, logging nothing", async () => {
+    answerOtp(422, supabaseErrorCode.signupDisabled);
+    mockCookiesOf(buildRequest());
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(await sendMagicLink(email, callbackUrl)).toEqual({
+      status: MagicLinkRequestStatus.Accepted,
+    });
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+  });
+
+  it("accepts an address made to wait between links, logging nothing", async () => {
+    answerOtp(
+      429,
+      supabaseErrorCode.overEmailSendRateLimit,
+      "For security purposes, you can only request this after 42 seconds.",
+    );
+    mockCookiesOf(buildRequest());
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(await sendMagicLink(email, callbackUrl)).toEqual({
+      status: MagicLinkRequestStatus.Accepted,
+    });
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+  });
+
+  it("accepts the request but logs when the project's email quota is spent", async () => {
+    answerOtp(429, supabaseErrorCode.overEmailSendRateLimit, "Email rate limit exceeded");
+    mockCookiesOf(buildRequest());
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(await sendMagicLink(email, callbackUrl)).toEqual({
+      status: MagicLinkRequestStatus.Accepted,
+    });
+    expect(consoleErrorSpy).toHaveBeenCalledOnce();
+    expect(String(consoleErrorSpy.mock.calls[0]?.[0])).toContain("Email rate limit exceeded");
+  });
+
+  it("reports a rate limit on the network", async () => {
+    answerOtp(429, supabaseErrorCode.overRequestRateLimit);
+    mockCookiesOf(buildRequest());
+
+    expect(await sendMagicLink(email, callbackUrl)).toEqual({
+      status: MagicLinkRequestStatus.RateLimited,
+    });
+  });
+
+  it("reports unavailable and logs Supabase's error, without the address, on a failure", async () => {
+    // What Supabase answers when its mail service fails.
+    answerOtp(500, "unexpected_failure");
+    mockCookiesOf(buildRequest());
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(await sendMagicLink(email, callbackUrl)).toEqual({
+      status: MagicLinkRequestStatus.Unavailable,
+    });
+    expect(consoleErrorSpy).toHaveBeenCalledOnce();
+    const logged = String(consoleErrorSpy.mock.calls[0]?.[0]);
+    expect(logged).toContain("500");
+    expect(logged).toContain("Supabase says unexpected_failure");
+    expect(logged).not.toContain(email);
+  });
+
+  it("reports unavailable and logs when Supabase cannot be reached", async () => {
+    server.use(http.post(otpEndpoint, () => HttpResponse.error()));
+    mockCookiesOf(buildRequest());
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(await sendMagicLink(email, callbackUrl)).toEqual({
+      status: MagicLinkRequestStatus.Unavailable,
+    });
+    expect(consoleErrorSpy).toHaveBeenCalledOnce();
   });
 });

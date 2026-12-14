@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { requestMagicLink } from "@/app/auth/actions";
-import { signInSearchParam } from "@/app/routes";
+import { SOURCE_REPOSITORY_URL, signInSearchParam } from "@/app/routes";
 import { isSignInFailureReason } from "@/domain/user/model";
 import { toSameSitePath } from "@/lib/same-site-path";
 import { SignInForm } from "@/ui/auth/SignInForm";
@@ -23,6 +23,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
         redirectTo={redirectTo}
         requestMagicLink={requestMagicLink}
         failureMessage={failureMessage}
+        repositoryHref={SOURCE_REPOSITORY_URL}
       />
     </main>
   );
