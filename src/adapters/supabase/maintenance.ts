@@ -2,6 +2,7 @@
  * SERVICE ROLE: BYPASSES ROW LEVEL SECURITY AND THE STORAGE POLICIES.
  * For scripts/maintenance.mts only (enforced by ESLint); never part of a request.
  */
+import type { ApplicationRepository } from "@/domain/application/repository";
 import { buildStatusTransition, isAppliedDateRequired } from "@/domain/application/rules";
 import { createApplicationSchema } from "@/domain/application/schema";
 import type { Dataset, DatasetAttachment } from "@/domain/dataset/model";
@@ -14,6 +15,7 @@ import {
   toRow,
   toStatusTransitionRow,
 } from "./application.mapper";
+import { SupabaseApplicationRepository } from "./application.repository";
 import { appMetadataKey } from "./auth.constants";
 import { toVersionRow } from "./document.mapper";
 import { SupabaseDocumentStorage } from "./document.storage";
@@ -104,6 +106,41 @@ export async function setUpReadOnlyAccount(email: string, password: string): Pro
     throw toStorageError("read-only account set-up", error);
   }
   return data.user.id;
+}
+
+/**
+ * The account with this address, created, already confirmed and without a
+ * password, when there is none: it signs in by magic link.
+ */
+export async function findOrCreateUser(email: string): Promise<User> {
+  const existing = await findUser(email);
+  if (existing) {
+    return existing;
+  }
+  const { data, error } = await createServiceRoleClient().auth.admin.createUser({
+    email,
+    email_confirm: true,
+  });
+  if (error) {
+    throw toStorageError("account creation", error);
+  }
+  return toUser(data.user);
+}
+
+/** Reads every user's applications. */
+export function createApplicationRepositoryOfAllUsers(): ApplicationRepository {
+  return new SupabaseApplicationRepository(createServiceRoleClient());
+}
+
+/** Deletes every application of the user, with its history and attachments. Documents stay. */
+export async function deleteApplications(userId: string): Promise<void> {
+  const { error } = await createServiceRoleClient()
+    .from("application")
+    .delete()
+    .eq("user_id", userId);
+  if (error) {
+    throw toStorageError("application deletion", error);
+  }
 }
 
 /** Deletes every application and document of the user, then their files. The user stays. */

@@ -16,14 +16,27 @@
  *     deletion left behind. Files younger than an hour are left alone: their
  *     upload may not have stored its row yet.
  *
+ *   npm run maintenance -- import-applications <email> <file>
+ *     Replaces every application of the account with those in the file: an
+ *     array of applications in the JSON format (docs/application-json.md),
+ *     each with a statusHistory array of { status, at }, oldest first. Creates the
+ *     account when there is none; refuses a read-only one. Reports every
+ *     refused record before writing anything, then what the account holds.
+ *     DELETES THE ACCOUNT'S APPLICATIONS, their status history and
+ *     attachments: safe only while the tracker is not yet in real use.
+ *
  * Each mode lists what it would remove and removes nothing until "yes" is typed.
  */
+import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 // CommonJS: no named exports under ESM.
 import nextEnv from "@next/env";
 import {
   clearAccount,
+  createApplicationRepositoryOfAllUsers,
+  deleteApplications,
   deleteUser,
+  findOrCreateUser,
   findUser,
   importDataset,
   getMaintenanceTarget,
@@ -32,20 +45,32 @@ import {
   createStorageOfAllUsers,
 } from "@/adapters/supabase/maintenance";
 import { readDemoAccount } from "@/app/auth/_utils/demo-account";
+import { applicationStatuses } from "@/domain/application/model";
+import {
+  type ImportProblem,
+  ImportProblemKind,
+  readImportedApplication,
+  summarizeImport,
+  UNDATED_STATUS_DAYS_AFTER_FIRST_STEP,
+} from "@/domain/dataset/import";
 import { UNREFERENCED_FILE_GRACE_PERIOD_MS, findUnreferencedFiles } from "@/domain/document/rules";
 import type { StoredFile } from "@/domain/document/storage";
+import { toIsoDay } from "@/lib/date";
 import { demoDataset } from "./demo/dataset";
 
 const Mode = {
   DeleteUser: "delete-user",
   SeedDemo: "seed-demo",
   RemoveUnreferencedFiles: "remove-unreferenced-files",
+  ImportApplications: "import-applications",
 } as const;
 
 const USAGE = `Usage:
   npm run maintenance -- ${Mode.DeleteUser} <email>
   npm run maintenance -- ${Mode.SeedDemo}
-  npm run maintenance -- ${Mode.RemoveUnreferencedFiles}`;
+  npm run maintenance -- ${Mode.RemoveUnreferencedFiles}
+  npm run maintenance -- ${Mode.ImportApplications} <email> <file>
+    Replaces ALL the account's applications: safe only before real use.`;
 
 function printFiles(files: readonly StoredFile[]) {
   for (const file of files) {
@@ -139,8 +164,102 @@ async function removeUnreferencedFiles(): Promise<void> {
   console.log(`Removed ${removable.length} file(s).`);
 }
 
+function formatProblem(problem: ImportProblem): string {
+  switch (problem.kind) {
+    case ImportProblemKind.NotAnObject:
+      return "not an object";
+    case ImportProblemKind.RejectedValue:
+      return `${problem.field}: does not fit, got ${JSON.stringify(problem.value)}`;
+    case ImportProblemKind.UnknownKey:
+      return `${problem.key}: unknown field`;
+    case ImportProblemKind.InvalidField:
+      return `${problem.field}: refused by the application schema`;
+    case ImportProblemKind.HistoryNotOldestFirst:
+      return "statusHistory: not oldest first";
+  }
+}
+
+function describeRecord(record: unknown): string {
+  if (typeof record !== "object" || record === null) {
+    return "";
+  }
+  const { companyName, positionTitle } = record as Record<string, unknown>;
+  return ` (${String(companyName)} / ${String(positionTitle)})`;
+}
+
+async function importApplications(email: string, path: string): Promise<void> {
+  const records: unknown = JSON.parse(await readFile(path, "utf8"));
+  if (!Array.isArray(records)) {
+    console.error(`${path} does not hold an array of applications. Nothing changed.`);
+    process.exitCode = 1;
+    return;
+  }
+  const now = new Date();
+  const readings = records.map((record: unknown) => readImportedApplication(record, now));
+  const accepted = readings.flatMap((reading) => (reading.isOk ? [reading] : []));
+  console.log(`${path} holds ${records.length} record(s); ${accepted.length} can be imported.`);
+  readings.forEach((reading, index) => {
+    if (!reading.isOk) {
+      console.log(`  Record ${index + 1}${describeRecord(records[index])} is refused:`);
+      for (const problem of reading.problems) {
+        console.log(`    ${formatProblem(problem)}`);
+      }
+    }
+  });
+  const undatedCount = accepted.filter((reading) => reading.isCurrentStatusUndated).length;
+  if (undatedCount > 0) {
+    console.log(
+      `${undatedCount} record(s) end in a status their history does not date; it is dated ${UNDATED_STATUS_DAYS_AFTER_FIRST_STEP} days after their first step.`,
+    );
+  }
+  if (accepted.length === 0) {
+    console.log("Nothing to import. Nothing changed.");
+    return;
+  }
+
+  const existing = await findUser(email);
+  if (existing?.isReadOnly) {
+    console.error(`${email} is a read-only account. Nothing changed.`);
+    process.exitCode = 1;
+    return;
+  }
+  const applications = createApplicationRepositoryOfAllUsers();
+  if (existing) {
+    const held = await applications.listWithStatusHistory(existing.id);
+    console.log(
+      `${email} (${existing.id}) holds ${held.length} application(s); ALL of them will be deleted and replaced.`,
+    );
+  } else {
+    console.log(`There is no account ${email}; it will be created, signing in by magic link.`);
+  }
+  if (!(await askConfirmation(`Import ${accepted.length} application(s)?`))) {
+    console.log("Nothing changed.");
+    return;
+  }
+  const user = existing ?? (await findOrCreateUser(email));
+  await deleteApplications(user.id);
+  await importDataset(user.id, {
+    documents: [],
+    applications: accepted.map((reading) => reading.application),
+  });
+
+  const landed = await applications.listWithStatusHistory(user.id);
+  const { countByStatus, appliedRange, movedPastAppliedCount } = summarizeImport(landed);
+  const timeZone = user.timeZone ?? "UTC";
+  console.log(`${email} (${user.id}) now holds ${landed.length} application(s):`);
+  for (const status of applicationStatuses) {
+    console.log(`  ${status.padEnd(11)} ${countByStatus[status]}`);
+  }
+  console.log(
+    appliedRange === null
+      ? "  No applied dates."
+      : `  Applied from ${toIsoDay(appliedRange.first, timeZone)} to ${toIsoDay(appliedRange.last, timeZone)} (${timeZone}).`,
+  );
+  console.log(`  ${movedPastAppliedCount} reached a status beyond applied.`);
+}
+
 nextEnv.loadEnvConfig(process.cwd());
-const [mode, argument] = process.argv.slice(2);
+const [mode, argument, secondArgument] = process.argv.slice(2);
 console.log(`Target: ${getMaintenanceTarget()}`);
 
 if (mode === Mode.DeleteUser && argument) {
@@ -149,6 +268,8 @@ if (mode === Mode.DeleteUser && argument) {
   await seedDemo();
 } else if (mode === Mode.RemoveUnreferencedFiles) {
   await removeUnreferencedFiles();
+} else if (mode === Mode.ImportApplications && argument && secondArgument) {
+  await importApplications(argument, secondArgument);
 } else {
   console.error(USAGE);
   process.exitCode = 1;

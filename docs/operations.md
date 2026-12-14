@@ -66,6 +66,31 @@ The Playwright setup creates the demo account (read-only, without data) from
 the same `DEMO_ACCOUNT_*` variables, so they must be set for the app and the
 tests alike, in `.env.local` locally.
 
+## Importing applications
+
+The maintenance script loads applications from a file into an account:
+
+```bash
+npm run maintenance -- import-applications <email> <file>
+```
+
+The file is an array of applications in the [JSON format](application-json.md),
+each with a `statusHistory` of `{ "status", "at" }`, oldest first, `at` an
+ISO 8601 instant in UTC. Each record is checked by the same schema as the
+form, and every refused record is listed, with what is wrong, before
+anything is written; the valid ones are imported after `yes` is typed.
+
+Each step of the history becomes a status event, and the first step dates
+the applied day. A record without history is recorded at the moment of the
+import. When the history ends before the record's own `status`, that status
+is dated 14 days after the first step: an estimate, counted in the output.
+
+The account is created when there is none and signs in by magic link; a
+read-only account is refused. **The import deletes every application the
+account holds**, with its history and attachments, and documents stay. That
+makes it re-runnable while the data is being corrected, and destructive once
+the tracker is in real use.
+
 ## MCP server for an assistant
 
 `/api/mcp` exposes the tracker to an AI assistant over MCP (Streamable
