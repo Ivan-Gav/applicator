@@ -249,6 +249,14 @@ export default defineConfig([
     ...playwright.configs["flat/recommended"],
     files: ["e2e/**"],
   },
+  {
+    files: ["e2e/**"],
+    rules: {
+      // "@production-safe": writes nothing and needs no account of its own,
+      // so it runs against the deployed app (playwright.production.config.ts).
+      "playwright/valid-test-tags": ["error", { allowedTags: ["@production-safe"] }],
+    },
+  },
 
   {
     name: "guidelines/naming",

@@ -7,10 +7,10 @@ const home = messages.home;
 const form = messages.applications.form;
 const readOnly = messages.readOnly;
 
-// The demo account is set up by the setup project, read-only, as the deployment has it.
-test("a visitor enters the demo from the landing page, is told nothing is saved, and leaves", async ({
-  page,
-}) => {
+// The demo account is read-only: the setup project makes it locally, seed-demo in production.
+test("a visitor enters the demo from the landing page, is told nothing is saved, and leaves", {
+  tag: "@production-safe",
+}, async ({ page }) => {
   await page.goto(routes.home);
   await page.getByRole("button", { name: home.openDemo }).click();
 

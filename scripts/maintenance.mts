@@ -26,6 +26,13 @@
  *     attachments: safe only while the tracker is not yet in real use.
  *
  * Each mode lists what it would remove and removes nothing until "yes" is typed.
+ * Before any mode runs, a target other than the local stack is named, and the
+ * run goes on only once its project reference is typed.
+ *
+ * To act on a hosted project, keep its values in a file of their own and pass
+ * it to Node; they take precedence over .env.local:
+ *
+ *   npx tsx --env-file=.env.hosted scripts/maintenance.mts seed-demo
  */
 import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
@@ -44,6 +51,7 @@ import {
   setUpReadOnlyAccount,
   createStorageOfAllUsers,
 } from "@/adapters/supabase/maintenance";
+import type { MaintenanceTarget } from "@/adapters/supabase/maintenance-target";
 import { readDemoAccount } from "@/app/auth/_utils/demo-account";
 import { applicationStatuses } from "@/domain/application/model";
 import {
@@ -78,11 +86,31 @@ function printFiles(files: readonly StoredFile[]) {
   }
 }
 
+// One reader for the whole run: a second one would lose lines the first had
+// already buffered from piped input.
+const prompt = createInterface({ input: process.stdin, output: process.stdout });
+const answers: AsyncIterator<string> = prompt[Symbol.asyncIterator]();
+
+async function askFor(question: string): Promise<string> {
+  process.stdout.write(question);
+  const answer = await answers.next();
+  return answer.done ? "" : answer.value.trim();
+}
+
 async function askConfirmation(question: string): Promise<boolean> {
-  const prompt = createInterface({ input: process.stdin, output: process.stdout });
-  const answer = await prompt.question(`${question} Type "yes" to go ahead: `);
-  prompt.close();
-  return answer.trim() === "yes";
+  return (await askFor(`${question} Type "yes" to go ahead: `)) === "yes";
+}
+
+/** Local: says so. Hosted: names the project and goes on only once its reference is typed. */
+async function confirmTarget(target: MaintenanceTarget): Promise<boolean> {
+  if (target.isLocal) {
+    console.log(`Target: the local stack at ${target.url}`);
+    return true;
+  }
+  console.log(`Target: the HOSTED project ${target.projectReference} at ${target.url}`);
+  console.log("This acts on real data with the service role key, bypassing every policy.");
+  const typed = await askFor(`Type the project reference to act on it: `);
+  return typed === target.projectReference;
 }
 
 async function deleteUserWithFiles(email: string): Promise<void> {
@@ -260,9 +288,11 @@ async function importApplications(email: string, path: string): Promise<void> {
 
 nextEnv.loadEnvConfig(process.cwd());
 const [mode, argument, secondArgument] = process.argv.slice(2);
-console.log(`Target: ${getMaintenanceTarget()}`);
 
-if (mode === Mode.DeleteUser && argument) {
+if (!(await confirmTarget(getMaintenanceTarget()))) {
+  console.error("That is not the project reference. Nothing was read or changed.");
+  process.exitCode = 1;
+} else if (mode === Mode.DeleteUser && argument) {
   await deleteUserWithFiles(argument);
 } else if (mode === Mode.SeedDemo) {
   await seedDemo();
@@ -274,3 +304,4 @@ if (mode === Mode.DeleteUser && argument) {
   console.error(USAGE);
   process.exitCode = 1;
 }
+prompt.close();

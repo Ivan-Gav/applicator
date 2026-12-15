@@ -28,7 +28,7 @@ const publicPages = [
 ];
 
 for (const { name, path } of publicPages) {
-  test(`${name} has no accessibility violations`, async ({ page }) => {
+  test(`${name} has no accessibility violations`, { tag: "@production-safe" }, async ({ page }) => {
     await page.goto(path);
 
     const results = await new AxeBuilder({ page }).analyze();

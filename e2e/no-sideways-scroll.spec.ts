@@ -27,7 +27,9 @@ for (const width of widths) {
     test.use({ viewport: { width, height: HEIGHT } });
 
     for (const { name, path } of publicPages) {
-      test(`the ${name} does not scroll sideways`, async ({ page }) => {
+      test(`the ${name} does not scroll sideways`, { tag: "@production-safe" }, async ({
+        page,
+      }) => {
         await page.goto(path);
 
         expect(await measureSidewaysScroll(page)).toBe(0);

@@ -20,6 +20,7 @@ import { appMetadataKey } from "./auth.constants";
 import { toVersionRow } from "./document.mapper";
 import { SupabaseDocumentStorage } from "./document.storage";
 import { getSupabaseUrl } from "./env";
+import { type MaintenanceTarget, readMaintenanceTarget } from "./maintenance-target";
 import { createServiceRoleClient } from "./service-role.client";
 import { toUser } from "./user.mapper";
 import { toStorageError } from "./to-storage-error";
@@ -28,8 +29,8 @@ import { toStorageError } from "./to-storage-error";
 const PAGE_SIZE = 1000;
 
 /** The Supabase project the maintenance functions act on. */
-export function getMaintenanceTarget(): string {
-  return getSupabaseUrl();
+export function getMaintenanceTarget(): MaintenanceTarget {
+  return readMaintenanceTarget(getSupabaseUrl());
 }
 
 /** Document storage that reaches every user's files. */

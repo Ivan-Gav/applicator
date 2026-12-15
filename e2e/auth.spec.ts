@@ -43,9 +43,9 @@ test.describe("with a stored session", () => {
 });
 
 test.describe("without a session", () => {
-  test("sends the applications page to sign-in, remembering where it was going", async ({
-    page,
-  }) => {
+  test("sends the applications page to sign-in, remembering where it was going", {
+    tag: "@production-safe",
+  }, async ({ page }) => {
     await page.goto(routes.applications);
 
     await expect(page).toHaveURL(isAt(buildSignInPath({ redirectTo: routes.applications })));
@@ -85,7 +85,11 @@ test.describe("without a session", () => {
 
 // The proxy never verifies a token, so a forged one that has not expired reaches the page.
 test.describe("with a forged session", () => {
-  test("sends the applications page to sign-in", async ({ page, context, baseURL }) => {
+  test("sends the applications page to sign-in", { tag: "@production-safe" }, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
     await plantForgedSession(context, baseURL, 3600);
 
     await page.goto(routes.applications);
@@ -102,7 +106,10 @@ test.describe("with an expired session", () => {
     await plantForgedSession(context, baseURL, -60);
   });
 
-  test("sends the applications page to sign-in, saying why", async ({ page, context }) => {
+  test("sends the applications page to sign-in, saying why", { tag: "@production-safe" }, async ({
+    page,
+    context,
+  }) => {
     await page.goto(routes.applications);
 
     await expect(page).toHaveURL(

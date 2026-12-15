@@ -20,7 +20,8 @@ Both are cleared by hand with the maintenance script. It needs
 `SUPABASE_SERVICE_ROLE_KEY`, runs on a developer's machine only and is never
 deployed. It acts on the project in `NEXT_PUBLIC_SUPABASE_URL`, from the
 environment or `.env.local`, prints what it would remove, and removes nothing
-until `yes` is typed:
+until `yes` is typed. Before that, when the target is not the local stack, it
+names the project and goes on only once its reference is typed:
 
 ```bash
 npm run maintenance -- remove-unreferenced-files  # files no document version names, older than an hour
@@ -47,6 +48,15 @@ replacing what it holds:
 
 ```bash
 npm run maintenance -- seed-demo   # needs DEMO_ACCOUNT_* and SUPABASE_SERVICE_ROLE_KEY
+```
+
+For a hosted project, keep its URL, service role key and `DEMO_ACCOUNT_*` in
+a file of their own (`.env.hosted`, ignored by git) and pass it to Node; its
+values take precedence over `.env.local`, which fills in any it lacks. The
+password must be the deployment's own, or the demo button cannot sign in:
+
+```bash
+npx tsx --env-file=.env.hosted scripts/maintenance.mts seed-demo
 ```
 
 It refuses an existing account that is not read-only. The data lives in
@@ -215,6 +225,21 @@ a local value that should not reach the hosted project goes into the block.
    `DEMO_ACCOUNT_*`.
 5. **The demo account.** Run `seed-demo` against the project, as described in
    [Read-only accounts and the demo](#read-only-accounts-and-the-demo).
+
+## Checking production
+
+```bash
+npm run e2e:production
+```
+
+runs the end-to-end tests tagged `@production-safe` against
+https://applicator.online (`playwright.production.config.ts`): those that
+write nothing and need no account of their own. That is the public pages'
+accessibility and width checks, the redirects for a missing, forged or
+expired session, and a visit to the demo, which needs it seeded. It reads no
+`.env.local`, starts no server and has no setup project. The rest of the
+suite creates users and data through the service role, which production
+neither has for tests nor should receive.
 
 ## Signing in locally
 

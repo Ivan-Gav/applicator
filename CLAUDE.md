@@ -353,6 +353,8 @@ Functions are named with a verb that says what they do (`formatDay`, not `day`).
   constructed `Request` and assert on the response. Fake Supabase at the
   network with MSW, so the adapter and the SDK still run and every shape
   matches what the real client produces.
+- **Against production** (`npm run e2e:production`) only tests tagged
+  `@production-safe` run: they write nothing and need no account of their own.
 - Every new feature ships with tests in the same commit. Do not defer tests.
 
 ## Git
