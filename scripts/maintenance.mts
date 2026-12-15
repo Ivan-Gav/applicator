@@ -17,13 +17,14 @@
  *     upload may not have stored its row yet.
  *
  *   npm run maintenance -- import-applications <email> <file>
- *     Replaces every application of the account with those in the file: an
- *     array of applications in the JSON format (docs/application-json.md),
- *     each with a statusHistory array of { status, at }, oldest first. Creates the
+ *     REPLACES, never adds: deletes every application of the account, then
+ *     loads those in the file: an array of applications in the JSON format
+ *     (docs/application-json.md), each with a statusHistory array of
+ *     { status, at }, oldest first. Creates the
  *     account when there is none; refuses a read-only one. Reports every
  *     refused record before writing anything, then what the account holds.
  *     DELETES THE ACCOUNT'S APPLICATIONS, their status history and
- *     attachments: safe only while the tracker is not yet in real use.
+ *     attachments, whatever was recorded since the last import.
  *
  * Each mode lists what it would remove and removes nothing until "yes" is typed.
  * Before any mode runs, a target other than the local stack is named, and the
@@ -78,7 +79,8 @@ const USAGE = `Usage:
   npm run maintenance -- ${Mode.SeedDemo}
   npm run maintenance -- ${Mode.RemoveUnreferencedFiles}
   npm run maintenance -- ${Mode.ImportApplications} <email> <file>
-    Replaces ALL the account's applications: safe only before real use.`;
+    REPLACES, never adds: first DELETES ALL the account's applications,
+    with their history and attachments, then loads the file.`;
 
 function printFiles(files: readonly StoredFile[]) {
   for (const file of files) {
@@ -255,7 +257,7 @@ async function importApplications(email: string, path: string): Promise<void> {
   if (existing) {
     const held = await applications.listWithStatusHistory(existing.id);
     console.log(
-      `${email} (${existing.id}) holds ${held.length} application(s); ALL of them will be deleted and replaced.`,
+      `${email} (${existing.id}) holds ${held.length} application(s); ALL of them will be deleted and replaced, not added to.`,
     );
   } else {
     console.log(`There is no account ${email}; it will be created, signing in by magic link.`);

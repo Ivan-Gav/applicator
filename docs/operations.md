@@ -96,10 +96,10 @@ import. When the history ends before the record's own `status`, that status
 is dated 14 days after the first step: an estimate, counted in the output.
 
 The account is created when there is none and signs in by magic link; a
-read-only account is refused. **The import deletes every application the
-account holds**, with its history and attachments, and documents stay. That
-makes it re-runnable while the data is being corrected, and destructive once
-the tracker is in real use.
+read-only account is refused. **The import replaces, never adds: it deletes
+every application the account holds**, with its history and attachments, and
+documents stay. The production account is in real use: an import there
+destroys everything recorded since the last one.
 
 ## MCP server for an assistant
 
