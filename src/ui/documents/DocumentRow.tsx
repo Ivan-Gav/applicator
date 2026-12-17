@@ -49,7 +49,7 @@ export function DocumentRow({ row, timeZone, actions }: DocumentRowProps) {
           aria-label={t.open(title, hasVersions ? name : null)}
           className={STRETCHED_ROW_LINK_CLASS}
         >
-          <span className="block text-sm font-semibold">{title}</span>
+          <span className="block text-sm font-semibold wrap-anywhere">{title}</span>
           <span className={cn(MUTED_CLASS, "truncate text-[13px]")}>{fileName}</span>
           <span className={cn(MUTED_CLASS, "text-xs")}>
             {t.fileSummary(t.format[format], formatFileSize(sizeBytes))}
