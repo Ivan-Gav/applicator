@@ -107,7 +107,7 @@ export function ReadOnlyExplanation({
         onInteractOutside={handleInteractOutside}
         className={cn(
           styles.popover,
-          "flex w-75 flex-col gap-1.5 rounded-[4px] border px-4 py-3.5 text-left ring-0",
+          "flex w-75 flex-col gap-1.5 rounded-[4px] border px-4 py-3.5 text-left whitespace-normal ring-0",
         )}
       >
         <p className="text-sm font-semibold">{t.title}</p>
