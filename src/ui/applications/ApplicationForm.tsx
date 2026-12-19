@@ -122,11 +122,15 @@ export type CreateApplicationAction = (
   attachedVersionIds: string[],
 ) => Promise<ApplicationRejection>;
 
-/** Saves an edit with the attached versions; resolves with the rejected fields, none once saved. */
+/**
+ * Saves an edit; resolves with the rejected fields, none once saved. The attached
+ * versions are undefined when the form did not change them, and stay as stored:
+ * others may have been attached since the page was loaded.
+ */
 export type UpdateApplicationAction = (
   id: string,
   input: CreateApplication,
-  attachedVersionIds: string[],
+  attachedVersionIds: string[] | undefined,
 ) => Promise<ApplicationRejection>;
 
 /** Without an application the form creates a new one; given one, it edits it. */
@@ -195,11 +199,20 @@ export function ApplicationForm({
   // Attachments are form state like the fields: stored only by saving.
   const [attachments, setAttachments] = useState(storedAttachments);
   const [savedAttachments, setSavedAttachments] = useState(storedAttachments);
+  const hasAttachmentChanges = !isSameAttachmentList(attachments, savedAttachments);
+  // The stored attachments as the page last passed them; a refresh may bring others.
+  const [lastStoredAttachments, setLastStoredAttachments] = useState(storedAttachments);
   // A document uploaded from the panel, attached once the refreshed page lists it.
   const [awaitedUpload, setAwaitedUpload] = useState<string | null>(null);
   const uploadedDocument =
     awaitedUpload === null ? undefined : documents.find(({ id }) => id === awaitedUpload);
-  if (uploadedDocument !== undefined) {
+  if (storedAttachments !== lastStoredAttachments) {
+    setLastStoredAttachments(storedAttachments);
+    setSavedAttachments(storedAttachments);
+    if (!hasAttachmentChanges) {
+      setAttachments(storedAttachments);
+    }
+  } else if (uploadedDocument !== undefined) {
     setAwaitedUpload(null);
     setAttachments(attachDocument(attachments, uploadedDocument));
   }
@@ -211,7 +224,7 @@ export function ApplicationForm({
 
   const isPending = isSaving || isSubmitting;
   // An edit with nothing changed has nothing to save.
-  const isUnchanged = isEditing && !isDirty && isSameAttachmentList(attachments, savedAttachments);
+  const isUnchanged = isEditing && !isDirty && !hasAttachmentChanges;
   const salaryPasteRejected = findRejectedWithin(pasteRejected, "salary");
   const contactPasteRejected = findRejectedWithin(pasteRejected, "contact");
   const isSalaryShown =
@@ -266,7 +279,11 @@ export function ApplicationForm({
     if (target.application === undefined) {
       return target.create(values, attachedVersionIds);
     }
-    return target.update(target.application.id, values, attachedVersionIds);
+    return target.update(
+      target.application.id,
+      values,
+      hasAttachmentChanges ? attachedVersionIds : undefined,
+    );
   }
 
   function showRejection({ invalidFields }: ApplicationRejection) {

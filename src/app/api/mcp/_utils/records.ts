@@ -78,14 +78,12 @@ export function toApplicationRecord(application: Application, day: DayOf): Appli
 }
 
 /** `documents` must hold every attached version's document; a version not found there is left out. */
-export function toFullApplicationRecord(
-  application: Application,
-  history: readonly StatusEvent[],
+export function toSentDocumentRecords(
   attached: readonly AttachedVersion[],
   documents: readonly Document[],
   day: DayOf,
-): FullApplicationRecord {
-  const documentsSent = attached.flatMap(({ documentId, versionId }) => {
+): SentDocumentRecord[] {
+  return attached.flatMap(({ documentId, versionId }) => {
     const document = documents.find(({ id }) => id === documentId);
     const version = document?.versions.find(({ id }) => id === versionId);
     if (!document || !version) {
@@ -107,13 +105,23 @@ export function toFullApplicationRecord(
     }
     return [sent];
   });
+}
+
+/** `documents` as toSentDocumentRecords() takes them. */
+export function toFullApplicationRecord(
+  application: Application,
+  history: readonly StatusEvent[],
+  attached: readonly AttachedVersion[],
+  documents: readonly Document[],
+  day: DayOf,
+): FullApplicationRecord {
   return {
     ...toApplicationRecord(application, day),
     statusHistory: history.map(({ status, occurredAt }) => ({
       status,
       occurredAt: day(occurredAt),
     })),
-    documentsSent,
+    documentsSent: toSentDocumentRecords(attached, documents, day),
   };
 }
 

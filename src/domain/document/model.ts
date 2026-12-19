@@ -90,6 +90,9 @@ export type NewDocumentOutcome =
   | { failure: DocumentUploadFailure }
   | { failure: null; documentId: string };
 
+/** Lets whoever holds the token upload one new document, once. */
+export type UploadPermission = { token: string; expiresAt: Date };
+
 // Why a deletion was refused.
 export const DocumentDeleteFailure = {
   // An application has one of the document's versions attached.

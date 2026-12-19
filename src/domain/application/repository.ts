@@ -66,6 +66,13 @@ export interface ApplicationRepository {
     versionIds: readonly string[],
   ): Promise<boolean>;
 
+  /**
+   * Attaches a version after those already attached. Returns false, storing
+   * nothing, when the version is not the user's, a version of the same document
+   * is attached already, or there is no such application.
+   */
+  attachVersion(userId: string, applicationId: string, versionId: string): Promise<boolean>;
+
   /** Every attached version with its application, archived ones included, the newest application first. */
   listDocumentUses(userId: string): Promise<DocumentUse[]>;
 

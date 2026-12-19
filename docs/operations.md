@@ -104,9 +104,10 @@ destroys everything recorded since the last one.
 ## MCP server for an assistant
 
 `/api/mcp` exposes the tracker to an AI assistant over MCP (Streamable
-HTTP), deployed with the app. Four tools: the applications (optionally by company name), one application
+HTTP), deployed with the app. Six tools: the applications (optionally by company name), one application
 whole (status history, documents sent), the documents with their versions,
-and creating an application. Nothing updates or deletes.
+creating an application, asking for permission to upload a document, and
+attaching a document version to an application. Nothing updates or deletes.
 
 Applications are read and created in one shape: the JSON format of
 [application-json.md](application-json.md), checked by the same
@@ -117,6 +118,23 @@ The assistant signs in through Supabase's OAuth 2.1 server: it asks the user
 on `/oauth/consent` and then holds an ordinary access token of theirs, so RLS
 limits it to their rows. Days are read and written in the time zone the
 user's browser last saved on the account; UTC until it has.
+
+A file is not sent through a tool call. The assistant asks for permission,
+naming the document's type, title and language, and gets this app's
+`/api/document-files` and a token; it then posts the file there as
+`multipart/form-data` (field `file`) with the token in the `Authorization`
+header, and attaches the version the answer names.
+
+- The token works for one request, whatever its outcome, and for ten minutes.
+  It stops working sooner if the access token it was issued under expires first;
+  the `expiresAt` the assistant gets is the earlier of the two.
+- A token never used stops working when it expires. Its row, which holds no
+  readable secret, is deleted when the same user next asks for a permission.
+- A file over 4 MiB is refused with `413` and `"refusal": "too_large"`. A request
+  over 4.5 MB never reaches the app: Vercel answers `413`
+  `FUNCTION_PAYLOAD_TOO_LARGE` itself.
+- The assistant's sandbox must be allowed to reach the app's domain. Where its
+  network access is limited to a list, add the domain there.
 
 To connect one (clients are registered by hand):
 

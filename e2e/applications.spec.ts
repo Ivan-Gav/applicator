@@ -226,6 +226,8 @@ test("archiving hides an application until it is restored, and deleting removes 
     t.deleteDialog.description(t.name({ companyName: "Vandelay", positionTitle: "Importer" })),
   );
   await confirm.getByRole("button", { name: t.deleteDialog.confirm }).click();
+  // The open dialog hides the rows from roles; it closes once the deletion is done.
+  await expect(confirm).toBeHidden();
   await expect(getRow(page, "Vandelay")).toBeHidden();
 
   await page.reload();

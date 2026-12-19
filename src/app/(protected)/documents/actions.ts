@@ -7,17 +7,10 @@ import { createDocumentStorageForRequest } from "@/adapters/supabase/document.st
 import { requireWriter } from "@/app/auth/_utils/require-writer";
 import { routes } from "@/app/routes";
 import {
-  checkFileContent,
-  type DocumentFormat,
-  FILE_CONTENT_CHECK_BYTES,
-  formatDetails,
-} from "@/domain/document/format";
-import {
   DocumentDeleteFailure,
   type DocumentUploadOutcome,
   DocumentUploadFailure,
   type NewDocumentOutcome,
-  type NewDocumentVersion,
 } from "@/domain/document/model";
 import {
   documentDetailsSchema,
@@ -26,7 +19,13 @@ import {
   documentTitleSchema,
   versionLabelSchema,
 } from "@/domain/document/schema";
-import type { DocumentStorage, StorageKey } from "@/domain/document/storage";
+import {
+  checkUploadedFile,
+  removeFiles,
+  type UploadDestination,
+  uploadNewDocument,
+  uploadNextVersion,
+} from "@/domain/document/upload";
 
 const stored: DocumentUploadOutcome = { failure: null };
 
@@ -34,60 +33,12 @@ function toRefusal(failure: DocumentUploadFailure): { failure: DocumentUploadFai
   return { failure };
 }
 
-type CheckedFile =
-  | { isOk: true; file: File; format: DocumentFormat }
-  | { isOk: false; failure: DocumentUploadFailure };
-
-/** The file of an upload form, if it passes the checks, or why it does not. */
-async function checkUploadedFile(entry: FormDataEntryValue | null): Promise<CheckedFile> {
-  if (!(entry instanceof File)) {
-    return { isOk: false, failure: DocumentUploadFailure.Invalid };
-  }
-  const leadingBytes = new Uint8Array(await entry.slice(0, FILE_CONTENT_CHECK_BYTES).arrayBuffer());
-  const check = checkFileContent(entry.name, entry.size, leadingBytes);
-  return check.isOk ? { isOk: true, file: entry, format: check.format } : check;
-}
-
-/**
- * Removes files whose rows are gone, trying twice. A file that still fails is
- * left behind for the maintenance script; the rows, which the app shows, are
- * already correct.
- */
-async function removeFiles(storage: DocumentStorage, keys: readonly StorageKey[]): Promise<void> {
-  try {
-    await storage.remove(keys);
-  } catch {
-    try {
-      await storage.remove(keys);
-    } catch (error) {
-      console.error("Document files left in storage:", keys, error);
-    }
-  }
-}
-
-/**
- * Stores the file, then the row naming it, so that a row never names a
- * missing file. `storeRow` resolves with the id of the document the row went
- * to, or null when there is none; then, or when it fails, the file is removed again.
- */
-async function storeVersion(
-  storage: DocumentStorage,
-  userId: string,
-  { file, format }: { file: File; format: DocumentFormat },
-  label: string | null,
-  storeRow: (version: NewDocumentVersion) => Promise<string | null>,
-): Promise<string | null> {
-  const storageKey = await storage.save(userId, file, formatDetails[format].mediaType);
-  const version = { storageKey, fileName: file.name, format, sizeBytes: file.size, label };
-  let documentId: string | null = null;
-  try {
-    documentId = await storeRow(version);
-  } finally {
-    if (documentId === null) {
-      await removeFiles(storage, [storageKey]);
-    }
-  }
-  return documentId;
+async function openUploadDestination(): Promise<UploadDestination> {
+  const [documents, storage] = await Promise.all([
+    createDocumentRepositoryForRequest(),
+    createDocumentStorageForRequest(),
+  ]);
+  return { documents, storage };
 }
 
 // The documents list, and every application page, which lists documents to attach.
@@ -114,21 +65,16 @@ export async function uploadDocument(form: FormData): Promise<NewDocumentOutcome
     return toRefusal(upload.failure);
   }
 
-  const [repository, storage] = await Promise.all([
-    createDocumentRepositoryForRequest(),
-    createDocumentStorageForRequest(),
-  ]);
-  const documentId = await storeVersion(
-    storage,
+  const destination = await openUploadDestination();
+  const { documentId } = await uploadNewDocument(
+    destination,
     user.id,
+    details.data,
     upload,
     label.data,
-    async (version) => (await repository.create(user.id, details.data, version)).id,
   );
   revalidateDocuments();
-  return documentId === null
-    ? toRefusal(DocumentUploadFailure.Missing)
-    : { failure: null, documentId };
+  return { failure: null, documentId };
 }
 
 /** Adds the uploaded file as the newest version of a document, which is then its current one. */
@@ -147,17 +93,8 @@ export async function addDocumentVersion(
     return toRefusal(upload.failure);
   }
 
-  const [repository, storage] = await Promise.all([
-    createDocumentRepositoryForRequest(),
-    createDocumentStorageForRequest(),
-  ]);
-  const added = await storeVersion(
-    storage,
-    user.id,
-    upload,
-    label.data,
-    async (version) => (await repository.addVersion(user.id, id.data, version))?.documentId ?? null,
-  );
+  const destination = await openUploadDestination();
+  const added = await uploadNextVersion(destination, user.id, id.data, upload, label.data);
   revalidateDocuments();
   return added === null ? toRefusal(DocumentUploadFailure.Missing) : stored;
 }
@@ -188,11 +125,8 @@ export async function deleteDocument(documentId: unknown): Promise<DocumentDelet
   if (!id.success) {
     return null;
   }
-  const [repository, storage] = await Promise.all([
-    createDocumentRepositoryForRequest(),
-    createDocumentStorageForRequest(),
-  ]);
-  const keys = await repository.delete(user.id, id.data);
+  const { documents, storage } = await openUploadDestination();
+  const keys = await documents.delete(user.id, id.data);
   revalidateDocuments();
   if (keys === null) {
     return DocumentDeleteFailure.InUse;

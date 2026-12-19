@@ -25,7 +25,8 @@ import { createSupabaseServerClient } from "./client";
 import type { Database } from "./database.types";
 import { toStorageError } from "./to-storage-error";
 
-// SQLSTATEs replace_application_documents raises for what it refuses.
+// SQLSTATEs replace_application_documents and attach_document_version raise
+// for what they refuse.
 const FOREIGN_KEY_VIOLATION = "23503";
 const UNIQUE_VIOLATION = "23505";
 
@@ -206,6 +207,21 @@ export class SupabaseApplicationRepository implements ApplicationRepository {
     }
     if (error) {
       throw toStorageError("attached versions replace", error);
+    }
+    return true;
+  }
+
+  async attachVersion(userId: string, applicationId: string, versionId: string): Promise<boolean> {
+    const { error } = await this.client.rpc("attach_document_version", {
+      p_user_id: userId,
+      p_application_id: applicationId,
+      p_version_id: versionId,
+    });
+    if (error?.code === FOREIGN_KEY_VIOLATION || error?.code === UNIQUE_VIOLATION) {
+      return false;
+    }
+    if (error) {
+      throw toStorageError("version attach", error);
     }
     return true;
   }
