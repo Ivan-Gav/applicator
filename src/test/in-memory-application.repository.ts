@@ -180,6 +180,14 @@ export class InMemoryApplicationRepository implements ApplicationRepository {
     return true;
   }
 
+  async attachVersion(userId: string, applicationId: string, versionId: string): Promise<boolean> {
+    const attached = await this.listAttachedVersions(userId, applicationId);
+    return this.replaceAttachedVersions(userId, applicationId, [
+      ...attached.map((version) => version.versionId),
+      versionId,
+    ]);
+  }
+
   listDocumentUses(userId: string): Promise<DocumentUse[]> {
     return Promise.resolve(
       this.stored

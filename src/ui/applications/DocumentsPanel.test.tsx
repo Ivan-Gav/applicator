@@ -81,6 +81,12 @@ function renderForm(
           <ApplicationForm {...props} documents={shown} />
         </main>,
       ),
+    showAttached: (attached: AttachedVersion[]) =>
+      rerender(
+        <main>
+          <ApplicationForm {...props} attached={attached} />
+        </main>,
+      ),
   };
 }
 
@@ -254,6 +260,44 @@ describe("the documents panel", () => {
     expect(getAttachedTitles()).toEqual(["Anschreiben Kestrel"]);
     await user.click(getSaveChangesButton());
     expect(mockUpdate).toHaveBeenCalledWith(application.id, expect.anything(), ["letter-v1"]);
+  });
+
+  it("leaves the stored attachments alone when only a field was changed", async () => {
+    const { user, mockUpdate } = renderForm({
+      attached: [{ documentId: "cv", versionId: "cv-v1" }],
+    });
+
+    await user.type(screen.getByRole("textbox", { name: t.labels.notes }), "Called back");
+    await user.click(getSaveChangesButton());
+
+    expect(mockUpdate).toHaveBeenCalledWith(application.id, expect.anything(), undefined);
+  });
+
+  it("shows what was attached elsewhere once the page is refreshed, and keeps it on saving", async () => {
+    const { user, mockUpdate, showAttached } = renderForm();
+
+    showAttached([{ documentId: "letter", versionId: "letter-v1" }]);
+
+    expect(getAttachedTitles()).toEqual(["Anschreiben Kestrel"]);
+    expect(getSaveChangesButton()).toBeDisabled();
+    await user.type(getDocumentField(), "anlagen");
+    await user.keyboard("{ArrowDown}{Enter}{Enter}");
+    await user.click(getSaveChangesButton());
+    expect(mockUpdate).toHaveBeenCalledWith(application.id, expect.anything(), [
+      "letter-v1",
+      "set-v1",
+    ]);
+  });
+
+  it("keeps an unsaved change to the attachments when the page is refreshed", async () => {
+    const { user, showAttached } = renderForm();
+    await user.type(getDocumentField(), "anlagen");
+    await user.keyboard("{ArrowDown}{Enter}{Enter}");
+
+    showAttached([{ documentId: "letter", versionId: "letter-v1" }]);
+
+    expect(getAttachedTitles()).toEqual(["Anlagen"]);
+    expect(getSaveChangesButton()).toBeEnabled();
   });
 
   it("uploads from the list's last item and attaches the new document once the page lists it", async () => {

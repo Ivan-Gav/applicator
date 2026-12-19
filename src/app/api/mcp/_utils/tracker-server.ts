@@ -24,19 +24,35 @@ import {
   findInvalidApplicationFields,
 } from "@/domain/application/schema";
 import { DocumentSort, sortDocuments } from "@/domain/document/list";
-import { documentTypes } from "@/domain/document/model";
+import { documentFormats, MAX_DOCUMENT_FILE_BYTES } from "@/domain/document/format";
+import {
+  type DocumentDetails,
+  documentLanguages,
+  documentTypes,
+  MAX_DOCUMENT_TITLE_LENGTH,
+  type UploadPermission,
+} from "@/domain/document/model";
 import type { DocumentRepository } from "@/domain/document/repository";
+import { documentFormField, documentIdSchema, documentTitleSchema } from "@/domain/document/schema";
 import { getDayInZone } from "@/lib/calendar-day";
 import { getStartOfDayIn } from "@/lib/date";
+import { formatFileSize } from "@/lib/file-size";
 import { SortDirection } from "@/lib/sort-direction";
 import packageJson from "../../../../../package.json" with { type: "json" };
-import { toApplicationRecord, toDocumentRecord, toFullApplicationRecord } from "./records";
+import {
+  toApplicationRecord,
+  toDocumentRecord,
+  toFullApplicationRecord,
+  toSentDocumentRecords,
+} from "./records";
 
 export const ToolName = {
   ListApplications: "list_applications",
   GetApplication: "get_application",
   ListDocuments: "list_documents",
   CreateApplication: "create_application",
+  RequestDocumentUpload: "request_document_upload",
+  AttachDocument: "attach_document",
 } as const;
 
 // Why create_application stored nothing.
@@ -48,12 +64,24 @@ export const CreateRefusal = {
 } as const;
 export type CreateRefusal = (typeof CreateRefusal)[keyof typeof CreateRefusal];
 
+// Why attach_document attached nothing.
+export const AttachRefusal = {
+  UnknownApplication: "unknown_application",
+  UnknownVersion: "unknown_version",
+  // Another version of the same document is attached.
+  OtherVersionAttached: "other_version_attached",
+} as const;
+export type AttachRefusal = (typeof AttachRefusal)[keyof typeof AttachRefusal];
+
 export type TrackerServerOptions = {
   userId: string;
   /** The owner's IANA zone, in which days are read and written. */
   timeZone: string;
   applications: ApplicationRepository;
   documents: DocumentRepository;
+  /** Where a file is posted with the token of an upload permission. */
+  uploadUrl: string;
+  issueUploadPermission: (details: DocumentDetails) => Promise<UploadPermission>;
 };
 
 const quoteValues = (values: readonly string[]) => values.map((value) => `"${value}"`).join(", ");
@@ -105,7 +133,11 @@ const INSTRUCTIONS =
   `${ToolName.ListDocuments} shows which CVs and letters exist, so they need not be written ` +
   "from scratch. Days are YYYY-MM-DD in the owner's time zone. Applications are read and " +
   `created in one shape; ${ToolName.CreateApplication} takes the "application" object the ` +
-  "other tools return.";
+  "other tools return. To send documents with an application: record it with " +
+  `${ToolName.CreateApplication}; for a file not in the tracker yet, ask for permission with ` +
+  `${ToolName.RequestDocumentUpload} and post the file over HTTP, which returns its versionId; ` +
+  `then attach each version sent, new or already stored, with ${ToolName.AttachDocument}. ` +
+  "Uploading attaches nothing by itself.";
 
 function toJsonResult(value: unknown): CallToolResult {
   return { content: [{ type: "text", text: JSON.stringify(value) }] };
@@ -115,12 +147,17 @@ function toRefusedResult(value: unknown): CallToolResult {
   return { ...toJsonResult(value), isError: true };
 }
 
-/** The tracker's tools, acting on `userId`'s data only; none changes or deletes anything stored. */
+/**
+ * The tracker's tools, acting on `userId`'s data only. They add; none changes or
+ * deletes what is stored.
+ */
 export function createTrackerServer({
   userId,
   timeZone,
   applications,
   documents,
+  uploadUrl,
+  issueUploadPermission,
 }: TrackerServerOptions): McpServer {
   const server = new McpServer(
     { name: packageJson.name, version: packageJson.version },
@@ -209,7 +246,7 @@ export function createTrackerServer({
     {
       title: "Create an application",
       description:
-        "Records a new application with these fields; documents are not attached. Stores " +
+        `Records a new application with these fields; attach documents with ${ToolName.AttachDocument}. Stores ` +
         `nothing and says why when the fields are not valid ("${CreateRefusal.Invalid}"), or ` +
         `when an application to the same company exists ("${CreateRefusal.Duplicate}", ` +
         "with those applications): company names count as the same when they differ only in " +
@@ -248,6 +285,93 @@ export function createTrackerServer({
         });
       }
       return toJsonResult(toRecord(await applications.create(userId, parsed.data)));
+    },
+  );
+
+  server.registerTool(
+    ToolName.RequestDocumentUpload,
+    {
+      title: "Ask for permission to upload a document",
+      description:
+        "Permission to upload one file as a new document, such as a cover letter. Returns a " +
+        '"url", a "token" and "expiresAt". Then send the file yourself, over HTTP and not as a ' +
+        `tool call: POST it to the url as multipart/form-data, in the one field "${documentFormField.file}", ` +
+        'with the header "Authorization: Bearer <token>", for example ' +
+        `curl -H "Authorization: Bearer <token>" -F "${documentFormField.file}=@letter.pdf" <url>. ` +
+        `The file keeps its name; it may have up to ${formatFileSize(MAX_DOCUMENT_FILE_BYTES)} and be one of: ` +
+        `${documentFormats.join(", ")}. The answer is 201 with "documentId" and "versionId"; pass the ` +
+        `versionId to ${ToolName.AttachDocument}, as the upload attaches nothing. The token works for one ` +
+        "request, even a refused one, and only until expiresAt: after any failure ask for a new " +
+        "one. Not for new versions of an existing document; the owner adds those.",
+      inputSchema: {
+        type: z.enum(documentTypes).describe("What kind of document the file is."),
+        title: documentTitleSchema.describe(
+          `The document's title in the tracker, up to ${MAX_DOCUMENT_TITLE_LENGTH} characters, e.g. "Cover letter, Initech".`,
+        ),
+        language: z
+          .enum(documentLanguages)
+          .optional()
+          .describe("The language it is written in; leave out when it is none of these."),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ type, title, language }) => {
+      const { token, expiresAt } = await issueUploadPermission({
+        type,
+        title,
+        language: language ?? null,
+      });
+      return toJsonResult({ url: uploadUrl, token, expiresAt: expiresAt.toISOString() });
+    },
+  );
+
+  server.registerTool(
+    ToolName.AttachDocument,
+    {
+      title: "Attach a document to an application",
+      description:
+        "Records that a document version was sent with an application. Takes a version's id, " +
+        `from ${ToolName.ListDocuments} or from an upload, not a document's. Attaching the same version ` +
+        "again changes nothing. Attaches nothing and says why when the owner has no such " +
+        `application ("${AttachRefusal.UnknownApplication}") or version ("${AttachRefusal.UnknownVersion}"), or when ` +
+        `another version of the same document is attached ("${AttachRefusal.OtherVersionAttached}"): ` +
+        "only the owner can change that, in the app. Returns every document sent with the application.",
+      inputSchema: {
+        applicationId: applicationIdSchema.describe("The application's id."),
+        versionId: documentIdSchema.describe("The document version's id."),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ applicationId, versionId }) => {
+      await applications.attachVersion(userId, applicationId, versionId);
+      // What is attached now tells both whether it worked and why it did not.
+      const [application, version, attached, allDocuments] = await Promise.all([
+        applications.find(userId, applicationId),
+        documents.findVersion(userId, versionId),
+        applications.listAttachedVersions(userId, applicationId),
+        documents.list(userId),
+      ]);
+      const documentsSent = toSentDocumentRecords(attached, allDocuments, day);
+      if (!application) {
+        return toRefusedResult({ refusal: AttachRefusal.UnknownApplication });
+      }
+      if (!version) {
+        return toRefusedResult({ refusal: AttachRefusal.UnknownVersion });
+      }
+      if (!attached.some((attachment) => attachment.versionId === versionId)) {
+        return toRefusedResult({ refusal: AttachRefusal.OtherVersionAttached, documentsSent });
+      }
+      return toJsonResult({ applicationId, documentsSent });
     },
   );
 

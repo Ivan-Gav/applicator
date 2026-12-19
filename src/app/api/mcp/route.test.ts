@@ -1,14 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveBearerSession } from "@/adapters/supabase/bearer-session";
+import { issueUploadPermission } from "@/adapters/supabase/upload-permission";
 import { routes } from "@/app/routes";
 import { createApplicationSchema } from "@/domain/application/schema";
 import { AuthenticationStatus, type User } from "@/domain/user/model";
 import { InMemoryApplicationRepository } from "@/test/in-memory-application.repository";
 import { InMemoryDocumentRepository } from "@/test/in-memory-document.repository";
+import { InMemoryDocumentStorage } from "@/test/in-memory-document.storage";
 import { ToolName } from "./_utils/tracker-server";
 import { POST } from "./route";
 
 vi.mock("@/adapters/supabase/bearer-session", () => ({ resolveBearerSession: vi.fn() }));
+vi.mock("@/adapters/supabase/upload-permission", () => ({ issueUploadPermission: vi.fn() }));
 
 const ORIGIN = "https://applicator.example.test";
 const METADATA_URL = `${ORIGIN}${routes.protectedResourceMetadata}`;
@@ -32,6 +35,7 @@ function mockSignedInAs(user: User) {
     user,
     applications,
     documents,
+    storage: new InMemoryDocumentStorage(),
   });
 }
 
@@ -119,6 +123,30 @@ describe("POST /api/mcp", () => {
 
     expect(listed).toHaveLength(1);
     expect(listed).toMatchObject([{ application: { companyName: "Initech" } }]);
+  });
+
+  it("issues an upload permission under the caller's token, for an address of this app", async () => {
+    vi.mocked(issueUploadPermission).mockResolvedValue({
+      token: "upload-token",
+      expiresAt: new Date("2026-09-01T12:10:00Z"),
+    });
+
+    const permission = await readToolResult(
+      await postRpc(
+        buildToolCall(ToolName.RequestDocumentUpload, { type: "cover_letter", title: "Letter" }),
+      ),
+    );
+
+    expect(issueUploadPermission).toHaveBeenCalledWith("the-token", owner.id, {
+      type: "cover_letter",
+      title: "Letter",
+      language: null,
+    });
+    expect(permission).toEqual({
+      url: `${ORIGIN}${routes.apiDocumentFiles}`,
+      token: "upload-token",
+      expiresAt: "2026-09-01T12:10:00.000Z",
+    });
   });
 
   it("reads days in the zone saved on the account", async () => {

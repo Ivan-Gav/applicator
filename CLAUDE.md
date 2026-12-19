@@ -112,7 +112,8 @@ assistant's OAuth flow.
    that changes data begins with `requireWriter()`, which also refuses read-only
    accounts. The only exceptions are the sign-in entry points
    (`requestMagicLink`, `enterDemo` and `/auth/callback`), which exist to create a session; `/api/mcp`, which
-   checks a bearer token instead (see MCP server); and the OAuth metadata at
+   checks a bearer token instead (see MCP server); `POST /api/document-files`,
+   which checks an upload token (same section); and the OAuth metadata at
    `/.well-known/oauth-protected-resource`, public by standard.
 3. **The proxy handles token refresh only** and is never an authorisation
    check. It keeps no list of public or protected paths and never redirects: a
@@ -147,7 +148,7 @@ Deliberate exception to ports and adapters: auth is **not** behind a repository
 interface. It is genuinely coupled to the framework's request lifecycle (cookies,
 redirects), and a port would be ceremony without benefit. Do not "fix" this.
 `src/adapters/supabase/auth.ts` is the whole surface for the browser, and
-`bearer-session.ts` for a bearer token.
+`bearer-session.ts` and `upload-permission.ts` for a bearer token.
 
 The service role key is read only by `src/adapters/supabase/service-role.client.ts`,
 which only `e2e/` and `src/adapters/supabase/maintenance.ts` import; only
@@ -178,6 +179,26 @@ shape, read by `readApplicationObject` and checked by `createApplicationSchema`
 like the form. Creating refuses a company already applied to
 (`findApplicationsToCompany`). No tool updates or deletes.
 
+**`attach_document` is the only tool that links a document to an application**,
+a newly uploaded one included. It adds one version
+(`ApplicationRepository.attachVersion`, atomic because tools are called in
+parallel) and refuses another version of a document already attached.
+
+**A file travels over plain HTTP, not in a tool call.** `request_document_upload`
+fixes the new document's type, title and language and returns this app's
+`/api/document-files` with a single-use token (ten minutes, set by the
+`upload_permission` table); the assistant posts the file with the token in the
+`Authorization` header. The address is never the storage provider's. The
+request runs the browser's upload path (`src/domain/document/upload.ts`), knows
+nothing about applications, and offers no new version of an existing document.
+
+The request has no session of its own, and the service role must not serve it.
+So the permission keeps the caller's access token, encrypted with a key derived
+from the upload token, of which only a hash is stored.
+`redeemUploadPermission()` takes the row out (`redeem_upload_permission`, the one
+security definer function, callable without a session), decrypts the access
+token and acts with it, so RLS applies.
+
 ### Deliberately denormalised
 
 Company, source and contact are plain text columns on `application`, not
@@ -198,7 +219,8 @@ An application links to a **version**, not a document (`application_document`):
 which version was sent is the point. A document is attached to an application
 once; changing the version sent changes that link. The version is stored
 explicitly, and nothing moves a link to a newer version. Attachments are form
-state, written with the other fields by the form's save button.
+state, written with the other fields by the form's save button, and only when
+changed there: an assistant may have attached a document meanwhile.
 **A document with an attached version cannot be deleted**: the foreign key to
 `document_version` restricts, and the documents page explains the refusal
 instead of confirming. Archived and closed applications count.
@@ -213,7 +235,8 @@ inline under the original name with `nosniff`. Storage
 policies on `storage.objects` are separate from table RLS and are tested in
 pgTAP like it.
 
-Upload stores the file, then the row; deletion deletes the row, then the file,
+Upload stores the file, then the row, and removes the file again only once it
+has checked that no row names it: a failed write may have been stored. Deletion deletes the row, then the file,
 retrying the file once. A file left behind by a failed storage call, or by a
 user deleted outside the script, is cleared by hand with
 `npm run maintenance` (`docs/operations.md`). There is deliberately no scheduled sweep and

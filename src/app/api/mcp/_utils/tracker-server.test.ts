@@ -1,13 +1,17 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { applicationStatuses } from "@/domain/application/model";
 import { buildStatusTransition } from "@/domain/application/rules";
 import { type CreateApplicationInput, createApplicationSchema } from "@/domain/application/schema";
-import type { NewDocumentVersion } from "@/domain/document/model";
+import type {
+  DocumentDetails,
+  NewDocumentVersion,
+  UploadPermission,
+} from "@/domain/document/model";
 import { InMemoryApplicationRepository } from "@/test/in-memory-application.repository";
 import { InMemoryDocumentRepository } from "@/test/in-memory-document.repository";
-import { CreateRefusal, createTrackerServer, ToolName } from "./tracker-server";
+import { AttachRefusal, CreateRefusal, createTrackerServer, ToolName } from "./tracker-server";
 
 const OWNER = "00000000-0000-4000-8000-00000000000a";
 const SOMEONE_ELSE = "00000000-0000-4000-8000-00000000000b";
@@ -18,6 +22,7 @@ const firstDay = new Date("2026-09-01T12:00:00Z");
 const FIRST_DAY_THERE = "2026-09-02";
 const laterDay = new Date("2026-09-15T12:00:00Z");
 const LATER_DAY_THERE = "2026-09-16";
+const UPLOAD_URL = "https://applicator.example.test/upload";
 
 function aVersion(fileName: string): NewDocumentVersion {
   return { fileName, format: "pdf", sizeBytes: 1024, label: null, storageKey: `key/${fileName}` };
@@ -30,11 +35,15 @@ async function connectTracker() {
   const applications = new InMemoryApplicationRepository(getNow, (userId, versionId) =>
     documents.findVersion(userId, versionId),
   );
+  const mockIssueUploadPermission =
+    vi.fn<(details: DocumentDetails) => Promise<UploadPermission>>();
   const server = createTrackerServer({
     userId: OWNER,
     timeZone: OWNER_ZONE,
     applications,
     documents,
+    uploadUrl: UPLOAD_URL,
+    issueUploadPermission: mockIssueUploadPermission,
   });
   const client = new Client({ name: "test", version: "1.0.0" });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
@@ -59,6 +68,7 @@ async function connectTracker() {
     stored: storeApplication,
     applications,
     documents,
+    mockIssueUploadPermission,
     setNow: (instant: Date) => {
       now = instant;
     },
@@ -66,7 +76,7 @@ async function connectTracker() {
 }
 
 describe("the tool list", () => {
-  it("offers the four tools, only one of which writes", async () => {
+  it("offers the tools that read and the ones that add", async () => {
     const tracker = await connectTracker();
 
     const { tools } = await tracker.client.listTools();
@@ -76,6 +86,8 @@ describe("the tool list", () => {
       [ToolName.GetApplication, true],
       [ToolName.ListDocuments, true],
       [ToolName.CreateApplication, false],
+      [ToolName.RequestDocumentUpload, false],
+      [ToolName.AttachDocument, false],
     ]);
   });
 });
@@ -409,5 +421,149 @@ describe("the create tool", () => {
       unknownKeys: ["id"],
     });
     expect(await tracker.applications.listWithStatusHistory(OWNER)).toEqual([]);
+  });
+});
+
+describe("the upload permission tool", () => {
+  it("returns where to post the file, with the token and when it expires", async () => {
+    const tracker = await connectTracker();
+    tracker.mockIssueUploadPermission.mockResolvedValue({
+      token: "upload-token",
+      expiresAt: laterDay,
+    });
+
+    const { isError, value } = await tracker.call(ToolName.RequestDocumentUpload, {
+      type: "cover_letter",
+      title: " Letter, Initech ",
+      language: "de",
+    });
+
+    expect(isError).toBe(false);
+    expect(value).toEqual({
+      url: UPLOAD_URL,
+      token: "upload-token",
+      expiresAt: laterDay.toISOString(),
+    });
+    expect(tracker.mockIssueUploadPermission).toHaveBeenCalledWith({
+      type: "cover_letter",
+      title: "Letter, Initech",
+      language: "de",
+    });
+  });
+});
+
+describe("the attach tool", () => {
+  async function connectWithDocuments() {
+    const tracker = await connectTracker();
+    const application = await tracker.stored(OWNER, {
+      companyName: "Initech",
+      positionTitle: "SRE",
+    });
+    const cv = await tracker.documents.create(
+      OWNER,
+      { type: "cv", title: "CV", language: "en" },
+      aVersion("cv.pdf"),
+    );
+    const letter = await tracker.documents.create(
+      OWNER,
+      { type: "cover_letter", title: "Letter", language: null },
+      aVersion("letter.pdf"),
+    );
+    return {
+      ...tracker,
+      applicationId: application.id,
+      cv,
+      cvVersionId: cv.versions[0]!.id,
+      letterVersionId: letter.versions[0]!.id,
+      listSent: () => tracker.applications.listAttachedVersions(OWNER, application.id),
+    };
+  }
+
+  it("adds the version to those already attached and returns them all", async () => {
+    const tracker = await connectWithDocuments();
+    const { applicationId, cvVersionId, letterVersionId } = tracker;
+    await tracker.call(ToolName.AttachDocument, { applicationId, versionId: cvVersionId });
+
+    const { isError, value } = await tracker.call(ToolName.AttachDocument, {
+      applicationId,
+      versionId: letterVersionId,
+    });
+
+    expect(isError).toBe(false);
+    expect(value).toMatchObject({
+      applicationId,
+      documentsSent: [
+        { versionId: cvVersionId, title: "CV", fileName: "cv.pdf" },
+        { versionId: letterVersionId, title: "Letter", fileName: "letter.pdf" },
+      ],
+    });
+    expect(await tracker.listSent()).toHaveLength(2);
+  });
+
+  it("changes nothing when the version is attached already", async () => {
+    const tracker = await connectWithDocuments();
+    const link = { applicationId: tracker.applicationId, versionId: tracker.cvVersionId };
+    await tracker.call(ToolName.AttachDocument, link);
+
+    const { isError } = await tracker.call(ToolName.AttachDocument, link);
+
+    expect(isError).toBe(false);
+    expect(await tracker.listSent()).toHaveLength(1);
+  });
+
+  it("refuses another version of an attached document, keeping the one attached", async () => {
+    const tracker = await connectWithDocuments();
+    const { applicationId, cv, cvVersionId } = tracker;
+    await tracker.call(ToolName.AttachDocument, { applicationId, versionId: cvVersionId });
+    const newer = await tracker.documents.addVersion(OWNER, cv.id, aVersion("cv-v2.pdf"));
+
+    const { isError, value } = await tracker.call(ToolName.AttachDocument, {
+      applicationId,
+      versionId: newer?.id,
+    });
+
+    expect(isError).toBe(true);
+    expect(value).toMatchObject({
+      refusal: AttachRefusal.OtherVersionAttached,
+      documentsSent: [{ versionId: cvVersionId }],
+    });
+    expect(await tracker.listSent()).toEqual([{ documentId: cv.id, versionId: cvVersionId }]);
+  });
+
+  it("refuses a version that does not exist, or is someone else's", async () => {
+    const tracker = await connectWithDocuments();
+    const others = await tracker.documents.create(
+      SOMEONE_ELSE,
+      { type: "cv", title: "Not mine", language: null },
+      aVersion("other.pdf"),
+    );
+
+    for (const versionId of ["00000000-0000-4000-8000-0000000000ff", others.versions[0]?.id]) {
+      const { isError, value } = await tracker.call(ToolName.AttachDocument, {
+        applicationId: tracker.applicationId,
+        versionId,
+      });
+
+      expect(isError).toBe(true);
+      expect(value).toEqual({ refusal: AttachRefusal.UnknownVersion });
+    }
+    expect(await tracker.listSent()).toEqual([]);
+  });
+
+  it("refuses an application that is not the caller's", async () => {
+    const tracker = await connectWithDocuments();
+    const others = await tracker.stored(SOMEONE_ELSE, {
+      companyName: "Hooli",
+      positionTitle: "Dev",
+    });
+
+    const { isError, value } = await tracker.call(ToolName.AttachDocument, {
+      applicationId: others.id,
+      versionId: tracker.cvVersionId,
+    });
+
+    expect(isError).toBe(true);
+    expect(value).toEqual({ refusal: AttachRefusal.UnknownApplication });
+    expect(await tracker.applications.listAttachedVersions(SOMEONE_ELSE, others.id)).toEqual([]);
   });
 });

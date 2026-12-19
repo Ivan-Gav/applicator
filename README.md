@@ -20,7 +20,7 @@ sign-in, file storage).
 - **Supabase.** Its CLI starts the whole stack locally, so CI tests the database
   on a real Postgres, not a mock. And because it is plain Postgres, moving to a
   custom backend would mean copying the schema, not redesigning it.
-- **A flat schema.** Six tables. Company, source and city are plain text columns,
+- **A flat schema.** Seven tables. Company, source and city are plain text columns,
   not tables of their own: the database supports this project and is not its
   subject.
 - **Three kinds of tests, and no separate integration tests, by choice.** Database tests
@@ -36,8 +36,9 @@ sign-in, file storage).
   a pure domain function, so the interface can explain itself instead of showing
   a database error.
 - **An MCP server.** It lets an AI assistant use the tracker. It is deployed with
-  the app and authorized through OAuth. It can read applications and documents
-  and create an application, but never change or delete one.
+  the app and authorized through OAuth. It can read applications and documents,
+  create an application, upload a new document and attach documents to an
+  application, but never change or delete what is stored.
 
 ## Run it locally
 

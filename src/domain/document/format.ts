@@ -123,9 +123,12 @@ export function findFormatByMediaType(mediaType: string): DocumentFormat | null 
   return documentFormats.find((format) => formatDetails[format].mediaType === mediaType) ?? null;
 }
 
+/** Why a file itself is refused, whatever document it is for. */
+export type FileFailure = Exclude<DocumentUploadFailure, typeof DocumentUploadFailure.Missing>;
+
 export type FileCheck =
   | { isOk: true; format: DocumentFormat }
-  | { isOk: false; failure: DocumentUploadFailure };
+  | { isOk: false; failure: FileFailure };
 
 /**
  * What can be told from a file's name and size alone. The browser checks this

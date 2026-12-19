@@ -1,11 +1,11 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { resolveBearerSession } from "@/adapters/supabase/bearer-session";
+import { issueUploadPermission } from "@/adapters/supabase/upload-permission";
 import { routes } from "@/app/routes";
 import { AuthenticationStatus } from "@/domain/user/model";
+import { readBearerToken } from "@/lib/bearer-token";
 import { FALLBACK_TIME_ZONE } from "@/lib/time-zone";
 import { createTrackerServer } from "./_utils/tracker-server";
-
-const bearerPattern = /^Bearer\s+(\S+)$/i;
 
 // RFC 6750 and RFC 9728: the challenge tells the client where to learn how to get a token.
 function respondUnauthorized(request: Request, error?: string): Response {
@@ -26,8 +26,8 @@ function respondUnauthorized(request: Request, error?: string): Response {
 export async function POST(request: Request) {
   // Not requireUser(): the caller is a program with a token, not a browser
   // with cookies, and is told how to sign in rather than redirected.
-  const token = bearerPattern.exec(request.headers.get("authorization") ?? "")?.[1];
-  if (token === undefined) {
+  const token = readBearerToken(request);
+  if (token === null) {
     return respondUnauthorized(request);
   }
   const session = await resolveBearerSession(token);
@@ -38,11 +38,14 @@ export async function POST(request: Request) {
     return new Response(null, { status: 503 });
   }
 
+  const userId = session.user.id;
   const server = createTrackerServer({
-    userId: session.user.id,
+    userId,
     timeZone: session.user.timeZone ?? FALLBACK_TIME_ZONE,
     applications: session.applications,
     documents: session.documents,
+    uploadUrl: new URL(routes.apiDocumentFiles, request.url).href,
+    issueUploadPermission: (details) => issueUploadPermission(token, userId, details),
   });
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,

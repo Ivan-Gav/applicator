@@ -324,11 +324,46 @@ export type Database = {
           },
         ];
       };
+      upload_permission: {
+        Row: {
+          document_language: string | null;
+          document_title: string;
+          document_type: string;
+          expires_at: string;
+          sealed_access_token: string;
+          token_hash: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          document_language?: string | null;
+          document_title: string;
+          document_type: string;
+          expires_at?: string;
+          sealed_access_token: string;
+          token_hash: string;
+          user_id: string;
+        };
+        Update: {
+          document_language?: string | null;
+          document_title?: string;
+          document_type?: string;
+          expires_at?: string;
+          sealed_access_token?: string;
+          token_hash?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
     };
     Functions: {
+      attach_document_version: {
+        Args: { p_application_id: string; p_user_id: string; p_version_id: string };
+        Returns: undefined;
+      };
       create_document: {
         Args: {
           p_file_name: string;
@@ -344,6 +379,24 @@ export type Database = {
         Returns: string;
       };
       delete_document: { Args: { p_document_id: string; p_user_id: string }; Returns: string[] };
+      redeem_upload_permission: {
+        Args: { p_token_hash: string };
+        Returns: {
+          document_language: string | null;
+          document_title: string;
+          document_type: string;
+          expires_at: string;
+          sealed_access_token: string;
+          token_hash: string;
+          user_id: string;
+        }[];
+        SetofOptions: {
+          from: "*";
+          to: "upload_permission";
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
       replace_application_documents: {
         Args: { p_application_id: string; p_user_id: string; p_version_ids: string[] };
         Returns: undefined;
