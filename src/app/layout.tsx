@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Atkinson_Hyperlegible_Mono, Atkinson_Hyperlegible_Next, Tomorrow } from "next/font/google";
 import { Toaster } from "@/ui/kit/sonner";
 import { messages } from "@/ui/messages";
@@ -48,6 +48,11 @@ export const metadata: Metadata = {
   // Pages set only their own title; the app name is appended once, here.
   title: { default: messages.app.name, template: `%s · ${messages.app.name}` },
   description: messages.app.description,
+};
+
+export const viewport: Viewport = {
+  // The on-screen keyboard shrinks the page, so what sticks to its bottom stays above the keyboard.
+  interactiveWidget: "resizes-content",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -1,0 +1,13 @@
+/*
+ * What the browser scrolls to (a focused control, the caret) stops above the
+ * block: its height, 70px below wide, and room for a text field's
+ * edge and focus ring below the caret.
+ */
+:global(html):has(.actions) {
+  scroll-padding-bottom: 5.5rem;
+}
+
+/* The block lies within that padding: without this, focusing its buttons scrolls the page. */
+.actions * {
+  scroll-margin-bottom: -5.5rem;
+}

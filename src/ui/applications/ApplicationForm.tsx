@@ -57,6 +57,7 @@ import type { AttachableDocument } from "./attachable-documents";
 import { CityField } from "./CityField";
 import { ContactFields } from "./ContactFields";
 import { DocumentsPanel } from "./DocumentsPanel";
+import { FormActions } from "./FormActions";
 import { JsonPaste } from "./JsonPaste";
 import { LabelledField } from "./LabelledField";
 import {
@@ -72,8 +73,9 @@ import { SourceField } from "./SourceField";
 const t = messages.applications.form;
 // Web addresses read better in a fixed-width face.
 const MONO_CLASS = "font-mono text-[13px] md:text-[13px]";
-// On narrow the two share the last row equally.
-const ACTION_BUTTON_CLASS = "rounded-[3px] px-3.5 font-semibold max-wide:h-11 max-medium:w-full";
+// On narrow the two share the row equally, as far as their labels allow.
+const ACTION_BUTTON_CLASS =
+  "rounded-[3px] px-3.5 font-semibold max-wide:h-11 max-medium:w-full max-medium:px-2";
 
 const noAttachments: readonly AttachedVersion[] = [];
 
@@ -95,6 +97,11 @@ function toDayInputValue(value: unknown): string {
     return toLocalDay(value);
   }
   return typeof value === "string" ? value : "";
+}
+
+// The save button is always on screen; the failure at the form's foot may not be.
+function scrollToFailure(failure: HTMLDivElement | null) {
+  failure?.scrollIntoView?.({ block: "nearest" });
 }
 
 type AriaPropsOptions = {
@@ -384,291 +391,298 @@ export function ApplicationForm({
   );
 
   return (
-    <form
-      onSubmit={(event) => void handleFormSubmit(event)}
-      noValidate
-      // Below wide, text inputs and selects are 44px high, for touch.
-      className="flex flex-col gap-4.5 max-wide:[&_input:not([type=checkbox],[type=radio],[type=file])]:h-11 max-wide:[&_select]:h-11"
-    >
-      {!isEditing && jsonFormatHref !== undefined && (
-        <JsonPaste onRead={handleJsonRead} formatHref={jsonFormatHref} />
-      )}
+    <form onSubmit={(event) => void handleFormSubmit(event)} noValidate className="contents">
+      {/* Below wide, text inputs and selects are 44px high, for touch. */}
+      <div className="flex flex-col gap-4.5 max-wide:[&_input:not([type=checkbox],[type=radio],[type=file])]:h-11 max-wide:[&_select]:h-11">
+        {!isEditing && jsonFormatHref !== undefined && (
+          <JsonPaste onRead={handleJsonRead} formatHref={jsonFormatHref} />
+        )}
 
-      <LabelledField
-        field="companyName"
-        {...getFieldState("companyName")}
-        onLeaveEmpty={handleLeaveEmpty}
-      >
-        <Input
-          id="companyName"
-          autoComplete="organization"
-          {...getAriaProps("companyName")}
-          {...register("companyName")}
-        />
-      </LabelledField>
-
-      <div className="grid gap-3.5 medium:grid-cols-[2fr_1fr]">
         <LabelledField
-          field="positionTitle"
-          {...getFieldState("positionTitle")}
+          field="companyName"
+          {...getFieldState("companyName")}
           onLeaveEmpty={handleLeaveEmpty}
         >
           <Input
-            id="positionTitle"
-            autoComplete="organization-title"
-            {...getAriaProps("positionTitle")}
-            {...register("positionTitle")}
+            id="companyName"
+            autoComplete="organization"
+            {...getAriaProps("companyName")}
+            {...register("companyName")}
           />
         </LabelledField>
 
-        <LabelledField
-          field="seniority"
-          {...getFieldState("seniority")}
-          onLeaveEmpty={handleLeaveEmpty}
-        >
-          <NativeSelect
-            id="seniority"
-            className="w-full"
-            {...getAriaProps("seniority")}
-            {...register("seniority", { setValueAs: blankToNull })}
-          >
-            <NativeSelectOption value="">{t.seniorityUnset}</NativeSelectOption>
-            {seniorities.map((seniority) => (
-              <NativeSelectOption key={seniority} value={seniority}>
-                {messages.applications.seniority[seniority]}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </LabelledField>
-      </div>
-
-      {!isEditing && (
-        <div className="grid gap-3.5 medium:grid-cols-2">
+        <div className="grid gap-3.5 medium:grid-cols-[2fr_1fr]">
           <LabelledField
-            field="status"
-            {...getFieldState("status")}
+            field="positionTitle"
+            {...getFieldState("positionTitle")}
+            onLeaveEmpty={handleLeaveEmpty}
+          >
+            <Input
+              id="positionTitle"
+              autoComplete="organization-title"
+              {...getAriaProps("positionTitle")}
+              {...register("positionTitle")}
+            />
+          </LabelledField>
+
+          <LabelledField
+            field="seniority"
+            {...getFieldState("seniority")}
             onLeaveEmpty={handleLeaveEmpty}
           >
             <NativeSelect
-              id="status"
+              id="seniority"
               className="w-full"
-              {...getAriaProps("status")}
-              {...register("status", { deps: "appliedAt" })}
+              {...getAriaProps("seniority")}
+              {...register("seniority", { setValueAs: blankToNull })}
             >
-              {applicationStatuses.map((status) => (
-                <NativeSelectOption key={status} value={status}>
-                  {messages.applications.status[status]}
+              <NativeSelectOption value="">{t.seniorityUnset}</NativeSelectOption>
+              {seniorities.map((seniority) => (
+                <NativeSelectOption key={seniority} value={seniority}>
+                  {messages.applications.seniority[seniority]}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </LabelledField>
+        </div>
+
+        {!isEditing && (
+          <div className="grid gap-3.5 medium:grid-cols-2">
+            <LabelledField
+              field="status"
+              {...getFieldState("status")}
+              onLeaveEmpty={handleLeaveEmpty}
+            >
+              <NativeSelect
+                id="status"
+                className="w-full"
+                {...getAriaProps("status")}
+                {...register("status", { deps: "appliedAt" })}
+              >
+                {applicationStatuses.map((status) => (
+                  <NativeSelectOption key={status} value={status}>
+                    {messages.applications.status[status]}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </LabelledField>
+
+            <LabelledField
+              field="appliedAt"
+              {...getFieldState("appliedAt")}
+              onLeaveEmpty={handleLeaveEmpty}
+            >
+              <Controller
+                control={control}
+                name="appliedAt"
+                render={({ field: { ref, name, value, onChange, onBlur } }) => (
+                  <Input
+                    id="appliedAt"
+                    type="date"
+                    ref={ref}
+                    name={name}
+                    value={toDayInputValue(value)}
+                    onChange={(event) => onChange(dayToInstant(event.target.value))}
+                    onBlur={onBlur}
+                    {...getAriaProps("appliedAt")}
+                  />
+                )}
+              />
+            </LabelledField>
+          </div>
+        )}
+
+        {/* Medium: two columns, work mode wrapping under city. */}
+        <div className="grid gap-3.5 medium:grid-cols-2 wide:grid-cols-3">
+          <LabelledField
+            field="city"
+            {...getFieldState("city")}
+            hint={t.city.hint}
+            onLeaveEmpty={handleLeaveEmpty}
+          >
+            <Controller
+              control={control}
+              name="city"
+              render={({ field: { ref, value, onChange, onBlur } }) => (
+                <CityField
+                  id="city"
+                  ref={ref}
+                  value={typeof value === "string" ? value : ""}
+                  search={citySearch}
+                  onChange={onChange}
+                  onPick={(city, country) => handleCityPick(onChange, city, country)}
+                  onBlur={onBlur}
+                  {...getAriaProps("city", { hasHint: true })}
+                />
+              )}
+            />
+          </LabelledField>
+
+          <LabelledField
+            field="country"
+            {...getFieldState("country")}
+            onLeaveEmpty={handleLeaveEmpty}
+          >
+            <Input
+              id="country"
+              autoComplete="country-name"
+              {...getAriaProps("country")}
+              {...register("country")}
+            />
+          </LabelledField>
+
+          <LabelledField
+            field="workMode"
+            {...getFieldState("workMode")}
+            onLeaveEmpty={handleLeaveEmpty}
+          >
+            <NativeSelect
+              id="workMode"
+              className="w-full"
+              {...getAriaProps("workMode")}
+              {...register("workMode", { setValueAs: blankToNull })}
+            >
+              <NativeSelectOption value="">{t.workModeUnset}</NativeSelectOption>
+              {workModes.map((workMode) => (
+                <NativeSelectOption key={workMode} value={workMode}>
+                  {messages.applications.workMode[workMode]}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </LabelledField>
+        </div>
+
+        <div className="grid gap-3.5 medium:grid-cols-2">
+          <LabelledField
+            field="channel"
+            {...getFieldState("channel")}
+            onLeaveEmpty={handleLeaveEmpty}
+          >
+            <NativeSelect
+              id="channel"
+              className="w-full"
+              {...getAriaProps("channel")}
+              {...register("channel")}
+            >
+              {channels.map((channel) => (
+                <NativeSelectOption key={channel} value={channel}>
+                  {messages.applications.channel[channel]}
                 </NativeSelectOption>
               ))}
             </NativeSelect>
           </LabelledField>
 
           <LabelledField
-            field="appliedAt"
-            {...getFieldState("appliedAt")}
+            field="source"
+            {...getFieldState("source")}
+            hint={t.source.hint}
             onLeaveEmpty={handleLeaveEmpty}
           >
             <Controller
               control={control}
-              name="appliedAt"
-              render={({ field: { ref, name, value, onChange, onBlur } }) => (
-                <Input
-                  id="appliedAt"
-                  type="date"
+              name="source"
+              render={({ field: { ref, value, onChange, onBlur } }) => (
+                <SourceField
+                  id="source"
                   ref={ref}
-                  name={name}
-                  value={toDayInputValue(value)}
-                  onChange={(event) => onChange(dayToInstant(event.target.value))}
+                  value={typeof value === "string" ? value : ""}
+                  search={sourceSearch}
+                  onChange={onChange}
                   onBlur={onBlur}
-                  {...getAriaProps("appliedAt")}
+                  {...getAriaProps("source", { hasHint: true })}
                 />
               )}
             />
           </LabelledField>
         </div>
-      )}
 
-      {/* Medium: two columns, work mode wrapping under city. */}
-      <div className="grid gap-3.5 medium:grid-cols-2 wide:grid-cols-3">
-        <LabelledField
-          field="city"
-          {...getFieldState("city")}
-          hint={t.city.hint}
-          onLeaveEmpty={handleLeaveEmpty}
-        >
-          <Controller
-            control={control}
-            name="city"
-            render={({ field: { ref, value, onChange, onBlur } }) => (
-              <CityField
-                id="city"
-                ref={ref}
-                value={typeof value === "string" ? value : ""}
-                search={citySearch}
-                onChange={onChange}
-                onPick={(city, country) => handleCityPick(onChange, city, country)}
-                onBlur={onBlur}
-                {...getAriaProps("city", { hasHint: true })}
-              />
-            )}
-          />
-        </LabelledField>
-
-        <LabelledField
-          field="country"
-          {...getFieldState("country")}
-          onLeaveEmpty={handleLeaveEmpty}
-        >
-          <Input
-            id="country"
-            autoComplete="country-name"
-            {...getAriaProps("country")}
-            {...register("country")}
-          />
-        </LabelledField>
-
-        <LabelledField
-          field="workMode"
-          {...getFieldState("workMode")}
-          onLeaveEmpty={handleLeaveEmpty}
-        >
-          <NativeSelect
-            id="workMode"
-            className="w-full"
-            {...getAriaProps("workMode")}
-            {...register("workMode", { setValueAs: blankToNull })}
+        <div className="grid gap-3.5 medium:grid-cols-2">
+          <LabelledField
+            field="sourceUrl"
+            {...getFieldState("sourceUrl")}
+            onLeaveEmpty={handleLeaveEmpty}
           >
-            <NativeSelectOption value="">{t.workModeUnset}</NativeSelectOption>
-            {workModes.map((workMode) => (
-              <NativeSelectOption key={workMode} value={workMode}>
-                {messages.applications.workMode[workMode]}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </LabelledField>
-      </div>
+            <Input
+              id="sourceUrl"
+              type="url"
+              inputMode="url"
+              className={MONO_CLASS}
+              {...getAriaProps("sourceUrl")}
+              {...register("sourceUrl")}
+            />
+          </LabelledField>
 
-      <div className="grid gap-3.5 medium:grid-cols-2">
-        <LabelledField
-          field="channel"
-          {...getFieldState("channel")}
-          onLeaveEmpty={handleLeaveEmpty}
-        >
-          <NativeSelect
-            id="channel"
-            className="w-full"
-            {...getAriaProps("channel")}
-            {...register("channel")}
+          <LabelledField
+            field="applicationUrl"
+            {...getFieldState("applicationUrl")}
+            onLeaveEmpty={handleLeaveEmpty}
           >
-            {channels.map((channel) => (
-              <NativeSelectOption key={channel} value={channel}>
-                {messages.applications.channel[channel]}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+            <Input
+              id="applicationUrl"
+              type="url"
+              inputMode="url"
+              className={MONO_CLASS}
+              {...getAriaProps("applicationUrl")}
+              {...register("applicationUrl")}
+            />
+          </LabelledField>
+        </div>
+
+        <LabelledField field="notes" {...getFieldState("notes")} onLeaveEmpty={handleLeaveEmpty}>
+          <Textarea id="notes" rows={4} {...getAriaProps("notes")} {...register("notes")} />
         </LabelledField>
 
-        <LabelledField
-          field="source"
-          {...getFieldState("source")}
-          hint={t.source.hint}
+        <SalaryFields
+          register={register}
+          pasteRejected={salaryPasteRejected}
           onLeaveEmpty={handleLeaveEmpty}
-        >
-          <Controller
-            control={control}
-            name="source"
-            render={({ field: { ref, value, onChange, onBlur } }) => (
-              <SourceField
-                id="source"
-                ref={ref}
-                value={typeof value === "string" ? value : ""}
-                search={sourceSearch}
-                onChange={onChange}
-                onBlur={onBlur}
-                {...getAriaProps("source", { hasHint: true })}
-              />
-            )}
-          />
-        </LabelledField>
+          summary={salarySummary}
+          errors={errors.salary}
+          isOpen={isSalaryShown}
+          onOpenChange={setIsSalaryOpen}
+        />
+
+        <ContactFields
+          register={register}
+          pasteRejected={contactPasteRejected}
+          onLeaveEmpty={handleLeaveEmpty}
+          summary={contactSummary}
+          errors={errors.contact}
+          isOpen={isContactShown}
+          onOpenChange={setIsContactOpen}
+        />
+
+        <DocumentsPanel
+          documents={documents}
+          attached={attachments}
+          onChange={setAttachments}
+          upload={uploadDocument}
+          onUploaded={setAwaitedUpload}
+        />
+
+        {isPasteBlocked && pasteRejected.length > 0 && (
+          <FailureAlert>{t.paste.unresolved}</FailureAlert>
+        )}
+
+        {failure !== null && (
+          <div ref={scrollToFailure}>
+            <FailureAlert>{failure}</FailureAlert>
+          </div>
+        )}
       </div>
 
-      <div className="grid gap-3.5 medium:grid-cols-2">
-        <LabelledField
-          field="sourceUrl"
-          {...getFieldState("sourceUrl")}
-          onLeaveEmpty={handleLeaveEmpty}
-        >
-          <Input
-            id="sourceUrl"
-            type="url"
-            inputMode="url"
-            className={MONO_CLASS}
-            {...getAriaProps("sourceUrl")}
-            {...register("sourceUrl")}
-          />
-        </LabelledField>
-
-        <LabelledField
-          field="applicationUrl"
-          {...getFieldState("applicationUrl")}
-          onLeaveEmpty={handleLeaveEmpty}
-        >
-          <Input
-            id="applicationUrl"
-            type="url"
-            inputMode="url"
-            className={MONO_CLASS}
-            {...getAriaProps("applicationUrl")}
-            {...register("applicationUrl")}
-          />
-        </LabelledField>
-      </div>
-
-      <LabelledField field="notes" {...getFieldState("notes")} onLeaveEmpty={handleLeaveEmpty}>
-        <Textarea id="notes" rows={4} {...getAriaProps("notes")} {...register("notes")} />
-      </LabelledField>
-
-      <SalaryFields
-        register={register}
-        pasteRejected={salaryPasteRejected}
-        onLeaveEmpty={handleLeaveEmpty}
-        summary={salarySummary}
-        errors={errors.salary}
-        isOpen={isSalaryShown}
-        onOpenChange={setIsSalaryOpen}
-      />
-
-      <ContactFields
-        register={register}
-        pasteRejected={contactPasteRejected}
-        onLeaveEmpty={handleLeaveEmpty}
-        summary={contactSummary}
-        errors={errors.contact}
-        isOpen={isContactShown}
-        onOpenChange={setIsContactOpen}
-      />
-
-      <DocumentsPanel
-        documents={documents}
-        attached={attachments}
-        onChange={setAttachments}
-        upload={uploadDocument}
-        onUploaded={setAwaitedUpload}
-      />
-
-      {isPasteBlocked && pasteRejected.length > 0 && (
-        <FailureAlert>{t.paste.unresolved}</FailureAlert>
-      )}
-
-      {failure !== null && <FailureAlert>{failure}</FailureAlert>}
-
-      <div className="grid grid-cols-2 gap-2.5 pt-1 medium:flex medium:flex-wrap medium:items-center">
+      <FormActions>
         <ReadOnlyExplanation explanation={saveExplanation} side="top" className="max-medium:flex">
           <Button
             type="submit"
             size="lg"
             disabled={isPending || isUnchanged || !isHydrated}
-            className={cn(ACTION_BUTTON_CLASS, !isHydrated && AWAITING_HYDRATION_CLASS)}
+            className={cn(
+              ACTION_BUTTON_CLASS,
+              // The kit's hover, 80%, fails AA contrast on the block's surface.
+              "hover:bg-primary/90",
+              !isHydrated && AWAITING_HYDRATION_CLASS,
+            )}
           >
             {getSubmitLabel({ isPending, isEditing })}
           </Button>
@@ -681,7 +695,7 @@ export function ApplicationForm({
         >
           <Link href={backHref}>{messages.applications.back}</Link>
         </Button>
-      </div>
+      </FormActions>
     </form>
   );
 }
