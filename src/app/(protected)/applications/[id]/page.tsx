@@ -106,8 +106,9 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
 
       <StatusHistory events={history} timeZone={timeZone} />
 
-      <section aria-labelledby="application-details-title" className="flex flex-col gap-4.5">
-        <h2 id="application-details-title" className="text-xl font-medium">
+      {/* No box of its own, so that the form's buttons stick within the whole column. */}
+      <section aria-labelledby="application-details-title" className="contents">
+        <h2 id="application-details-title" className="-mb-3.5 text-xl font-medium">
           {t.page.details}
         </h2>
         <ApplicationForm
