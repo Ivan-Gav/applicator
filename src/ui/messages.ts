@@ -222,6 +222,19 @@ export const messages = {
       // The city menu's button: "City", "City: Munich", "City: 3".
       cities: (chosen: readonly string[]) =>
         chosen.length === 0 ? "City" : `City: ${chosen.length === 1 ? chosen[0] : chosen.length}`,
+      // The country menu's button, as the city menu's.
+      countries: (chosen: readonly string[]) =>
+        chosen.length === 0
+          ? "Country"
+          : `Country: ${chosen.length === 1 ? chosen[0] : chosen.length}`,
+      // Read as one phrase: "Applied from [day] to [day]".
+      appliedDate: {
+        label: "Date applied",
+        // Pressed while neither end is set; pressing it empties both.
+        allTime: "All time",
+        from: "Applied from",
+        to: "to",
+      },
       clear: "Clear filters",
     },
     emptyArchived: {

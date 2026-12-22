@@ -157,11 +157,17 @@ export const applicationsSearchParam = {
   search: "q",
   // Repeated, once per city: a city's name may hold a comma.
   city: "city",
+  // Repeated, once per country, as the city.
+  country: "country",
   // Comma-separated, e.g. "applied,interview".
   status: "status",
   waiting: "waiting",
   sort: "sort",
   direction: "dir",
+  // YYYY-MM-DD, days applied in the viewer's time zone; either may be absent.
+  // Written after the rest of the list's state, so the date filter can add them to a path built here.
+  appliedFrom: "from",
+  appliedTo: "to",
   // How many rows the list shows; "Show more" raises it by a page.
   shown: "shown",
 } as const;
@@ -196,6 +202,9 @@ export function buildApplicationsPath(
   for (const city of query.cities) {
     params.append(paramName.city, city);
   }
+  for (const country of query.countries) {
+    params.append(paramName.country, country);
+  }
   if (query.statuses.length > 0) {
     params.set(paramName.status, query.statuses.join(","));
   }
@@ -206,6 +215,12 @@ export function buildApplicationsPath(
   if (query.sort !== defaultListQuery.sort || query.direction !== defaultListQuery.direction) {
     params.set(paramName.sort, query.sort);
     params.set(paramName.direction, query.direction);
+  }
+  if (query.appliedFrom !== null) {
+    params.set(paramName.appliedFrom, query.appliedFrom);
+  }
+  if (query.appliedTo !== null) {
+    params.set(paramName.appliedTo, query.appliedTo);
   }
   if (shown !== APPLICATIONS_PAGE_SIZE) {
     params.set(paramName.shown, String(shown));
@@ -229,14 +244,19 @@ export function parseApplicationsListState(params: SearchParams): ApplicationsLi
   const sort =
     findOneOf(Object.values(ApplicationSort), readFirstParam(params, paramName.sort)) ??
     defaultListQuery.sort;
+  const readDay = (name: string) => {
+    const day = readFirstParam(params, name);
+    return isCalendarDay(day) ? day : null;
+  };
 
   return {
     view: parseApplicationsView(readFirstParam(params, paramName.view)),
     query: {
       search: readFirstParam(params, paramName.search) ?? defaultListQuery.search,
-      cities: readAllParams(params, paramName.city)
-        .map((city) => city.trim())
-        .filter((city) => city !== ""),
+      cities: readPlaces(params, paramName.city),
+      countries: readPlaces(params, paramName.country),
+      appliedFrom: readDay(paramName.appliedFrom),
+      appliedTo: readDay(paramName.appliedTo),
       statuses: applicationStatuses.filter((status) => requestedStatuses.has(status)),
       isWaitingLongOnly: readFirstParam(params, paramName.waiting) === WAITING_LONG_PARAM,
       sort,
@@ -247,6 +267,13 @@ export function parseApplicationsListState(params: SearchParams): ApplicationsLi
     },
     shown: parseShownCount(readFirstParam(params, paramName.shown), APPLICATIONS_PAGE_SIZE),
   };
+}
+
+// The non-blank values of a repeated parameter, trimmed.
+function readPlaces(params: SearchParams, name: string): string[] {
+  return readAllParams(params, name)
+    .map((place) => place.trim())
+    .filter((place) => place !== "");
 }
 
 function findOneOf<T extends string>(values: readonly T[], value: unknown): T | undefined {

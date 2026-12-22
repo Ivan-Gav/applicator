@@ -18,6 +18,16 @@ beforeEach(() => {
   >);
 });
 
+const appliedDate = {
+  from: null,
+  to: null,
+  baseHref: "/list",
+  fromParam: "from",
+  toParam: "to",
+  shownParam: "shown",
+  today: "2026-12-22",
+};
+
 function renderFilters(overrides: Partial<ApplicationFiltersProps> = {}) {
   render(
     <ApplicationFilters
@@ -27,6 +37,8 @@ function renderFilters(overrides: Partial<ApplicationFiltersProps> = {}) {
       ]}
       waitingLong={null}
       cities={null}
+      countries={null}
+      appliedDate={appliedDate}
       clearHref={null}
       {...overrides}
     />,
@@ -76,8 +88,8 @@ describe("ApplicationFilters", () => {
   it("names the chosen cities on the city menu, and ticks them inside", async () => {
     const { user } = renderFilters({
       cities: [
-        { city: "Berlin", count: 1, isOn: false, href: "/list?city=Berlin&city=Munich" },
-        { city: "Munich", count: 3, isOn: true, href: "/list" },
+        { name: "Berlin", count: 1, isOn: false, href: "/list?city=Berlin&city=Munich" },
+        { name: "Munich", count: 3, isOn: true, href: "/list" },
       ],
     });
 
@@ -90,8 +102,8 @@ describe("ApplicationFilters", () => {
   it("switches a city by going to the list with it switched, and stays open for the next", async () => {
     const { user } = renderFilters({
       cities: [
-        { city: "Berlin", count: 1, isOn: false, href: "/list?city=Berlin" },
-        { city: "Munich", count: 3, isOn: false, href: "/list?city=Munich" },
+        { name: "Berlin", count: 1, isOn: false, href: "/list?city=Berlin" },
+        { name: "Munich", count: 3, isOn: false, href: "/list?city=Munich" },
       ],
     });
 
@@ -105,8 +117,8 @@ describe("ApplicationFilters", () => {
   it("counts the chosen cities on the menu when there are several", () => {
     renderFilters({
       cities: [
-        { city: "Berlin", count: 1, isOn: true, href: "/list?city=Munich" },
-        { city: "Munich", count: 3, isOn: true, href: "/list?city=Berlin" },
+        { name: "Berlin", count: 1, isOn: true, href: "/list?city=Munich" },
+        { name: "Munich", count: 3, isOn: true, href: "/list?city=Berlin" },
       ],
     });
 
@@ -119,6 +131,37 @@ describe("ApplicationFilters", () => {
     renderFilters();
 
     expect(screen.queryByRole("button", { name: t.filters.cities([]) })).not.toBeInTheDocument();
+  });
+
+  it("names the chosen countries on the country menu, and switches one like a city", async () => {
+    const { user } = renderFilters({
+      countries: [
+        { name: "Austria", count: 2, isOn: false, href: "/list?country=Austria&country=Germany" },
+        { name: "Germany", count: 5, isOn: true, href: "/list" },
+      ],
+    });
+
+    await user.click(screen.getByRole("button", { name: t.filters.countries(["Germany"]) }));
+    expect(screen.getByRole("menuitemcheckbox", { name: "Germany 5" })).toBeChecked();
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Austria 2" }));
+
+    expect(mockPush).toHaveBeenCalledExactlyOnceWith("/list?country=Austria&country=Germany", {
+      scroll: false,
+    });
+  });
+
+  it("leaves the country filter out when no application has a country", () => {
+    renderFilters();
+
+    expect(screen.queryByRole("button", { name: t.filters.countries([]) })).not.toBeInTheDocument();
+  });
+
+  it("offers both ends of the date applied", () => {
+    renderFilters({ appliedDate: { ...appliedDate, from: "2026-09-01" } });
+
+    const dates = screen.getByRole("group", { name: t.filters.appliedDate.label });
+    expect(within(dates).getByLabelText(t.filters.appliedDate.from)).toHaveValue("2026-09-01");
+    expect(within(dates).getByLabelText(t.filters.appliedDate.to)).toHaveValue("");
   });
 
   it("offers to clear the filters only while some are on", () => {

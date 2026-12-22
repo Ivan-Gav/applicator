@@ -21,6 +21,7 @@ import {
 } from "./list-controls";
 
 const VIEW = ApplicationsView.Active;
+const TODAY = "2026-12-22";
 
 function buildView(overrides: Partial<ApplicationListView> = {}): ApplicationListView {
   return {
@@ -33,8 +34,12 @@ function buildView(overrides: Partial<ApplicationListView> = {}): ApplicationLis
     ],
     waitingLongCount: 0,
     cityCounts: [
-      { city: "Berlin", count: 1 },
-      { city: "Munich", count: 3 },
+      { name: "Berlin", count: 1 },
+      { name: "Munich", count: 3 },
+    ],
+    countryCounts: [
+      { name: "Austria", count: 2 },
+      { name: "Germany", count: 3 },
     ],
     ...overrides,
   };
@@ -48,7 +53,7 @@ function parseStateAt(href: string) {
 }
 
 function buildControlsFor(query: ApplicationListQuery, list = buildView()) {
-  const controls = buildApplicationListControls({ view: VIEW, query }, list);
+  const controls = buildApplicationListControls({ view: VIEW, query }, list, TODAY);
   if (!controls) {
     throw new Error("expected controls");
   }
@@ -61,6 +66,7 @@ describe("buildApplicationListControls", () => {
       buildApplicationListControls(
         { view: VIEW, query: defaultListQuery },
         buildView({ total: 0 }),
+        TODAY,
       ),
     ).toBeNull();
   });
@@ -106,8 +112,8 @@ describe("buildApplicationListControls", () => {
 
     const [berlin, munich] = buildControlsFor(query).filters.cities ?? [];
 
-    expect(berlin).toMatchObject({ city: "Berlin", count: 1, isOn: false });
-    expect(munich).toMatchObject({ city: "Munich", count: 3, isOn: true });
+    expect(berlin).toMatchObject({ name: "Berlin", count: 1, isOn: false });
+    expect(munich).toMatchObject({ name: "Munich", count: 3, isOn: true });
     expect(parseStateAt(berlin!.href).query.cities).toEqual(["munich", "Berlin"]);
     expect(parseStateAt(munich!.href).query.cities).toEqual([]);
   });
@@ -115,7 +121,7 @@ describe("buildApplicationListControls", () => {
   it("keeps a city filtered on even when the view no longer holds it", () => {
     const cities = buildControlsFor({ ...defaultListQuery, cities: ["Vienna"] }).filters.cities;
 
-    expect(cities?.map(({ city, count, isOn }) => [city, count, isOn])).toEqual([
+    expect(cities?.map(({ name, count, isOn }) => [name, count, isOn])).toEqual([
       ["Berlin", 1, false],
       ["Munich", 3, false],
       ["Vienna", 0, true],
@@ -128,10 +134,60 @@ describe("buildApplicationListControls", () => {
     ).toBeNull();
   });
 
+  it("offers the countries of the view as it offers cities", () => {
+    const query = { ...defaultListQuery, countries: ["germany", "Spain"] };
+
+    const countries = buildControlsFor(query).filters.countries ?? [];
+
+    expect(countries.map(({ name, count, isOn }) => [name, count, isOn])).toEqual([
+      ["Austria", 2, false],
+      ["Germany", 3, true],
+      ["Spain", 0, true],
+    ]);
+    const [austria, germany] = countries;
+    expect(parseStateAt(austria!.href).query.countries).toEqual(["germany", "Spain", "Austria"]);
+    expect(parseStateAt(germany!.href).query.countries).toEqual(["Spain"]);
+  });
+
+  it("offers no country filter while no application of the view has a country", () => {
+    expect(
+      buildControlsFor(defaultListQuery, buildView({ countryCounts: [] })).filters.countries,
+    ).toBeNull();
+  });
+
+  it("gives the date filter the list without its dates, keeping everything else", () => {
+    const query = {
+      ...defaultListQuery,
+      cities: ["Munich"],
+      statuses: ["applied"] as const,
+      appliedFrom: "2026-09-01",
+      sort: ApplicationSort.Company,
+    };
+
+    const { appliedDate } = buildControlsFor(query).filters;
+
+    expect(appliedDate).toMatchObject({
+      from: "2026-09-01",
+      to: null,
+      fromParam: applicationsSearchParam.appliedFrom,
+      toParam: applicationsSearchParam.appliedTo,
+      shownParam: applicationsSearchParam.shown,
+      today: TODAY,
+    });
+    expect(parseStateAt(appliedDate.baseHref)).toEqual({
+      view: VIEW,
+      query: { ...query, appliedFrom: null },
+      shown: APPLICATIONS_PAGE_SIZE,
+    });
+  });
+
   it("clears search and filters but keeps the order", () => {
     const query = {
       search: "acme",
       cities: ["Munich"],
+      countries: ["Germany"],
+      appliedFrom: "2026-09-01",
+      appliedTo: "2026-09-30",
       statuses: ["applied"] as const,
       isWaitingLongOnly: true,
       sort: ApplicationSort.Company,

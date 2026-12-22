@@ -1,4 +1,5 @@
 import { matchesAlternateName, type CityIndex } from "@/domain/city/search";
+import { type CalendarDay, getDayInZone } from "@/lib/calendar-day";
 import { includesNormalized, normalizeForSearch } from "@/lib/normalize-for-search";
 import { SortDirection } from "@/lib/sort-direction";
 import { type Application, type ApplicationStatus, applicationStatuses } from "./model";
@@ -25,6 +26,12 @@ export type ApplicationListQuery = {
   search: string;
   /** Any of these, ignoring case and accents; none means every city. */
   cities: readonly string[];
+  /** Any of these, ignoring case and accents; none means every country. */
+  countries: readonly string[];
+  /** Applied on this day or later, in the viewer's zone; an application without a date never is. */
+  appliedFrom: CalendarDay | null;
+  /** Applied on this day or earlier, in the viewer's zone; an application without a date never is. */
+  appliedTo: CalendarDay | null;
   /** Any of these; none means every status. */
   statuses: readonly ApplicationStatus[];
   /** Only those waiting {@link LONG_WAIT_DAYS} days or more. */
@@ -36,6 +43,9 @@ export type ApplicationListQuery = {
 export const defaultListQuery: ApplicationListQuery = {
   search: "",
   cities: [],
+  countries: [],
+  appliedFrom: null,
+  appliedTo: null,
   statuses: [],
   isWaitingLongOnly: false,
   sort: ApplicationSort.AppliedAt,
@@ -54,6 +64,9 @@ export function isFiltered(query: ApplicationListQuery): boolean {
   return (
     normalizeForSearch(query.search) !== "" ||
     query.cities.length > 0 ||
+    query.countries.length > 0 ||
+    query.appliedFrom !== null ||
+    query.appliedTo !== null ||
     query.statuses.length > 0 ||
     query.isWaitingLongOnly
   );
@@ -108,20 +121,53 @@ export function matchesCompanyOrPosition(
   );
 }
 
+/** What the list filters with besides the query. */
+export type ListContext = {
+  now: Date;
+  cities: CityIndex;
+  /** The viewer's zone, whose days the date filter compares. */
+  timeZone: string;
+};
+
 /** Whether an application passes every filter of `query`; prepared once for a whole view. */
 export function buildApplicationFilter(
   query: ApplicationListQuery,
-  now: Date,
-  cities: CityIndex,
+  { now, cities, timeZone }: ListContext,
 ): (application: Application) => boolean {
-  // Spellings differing only in case or accents name one city.
-  const chosenCities = new Set(query.cities.map(normalizeForSearch));
+  const isInChosenCity = buildPlaceFilter(query.cities);
+  const isInChosenCountry = buildPlaceFilter(query.countries);
+  const isAppliedInRange = buildAppliedRangeFilter(query, timeZone);
   return (application) =>
     matchesSearch(application, query.search, cities) &&
-    (chosenCities.size === 0 ||
-      (application.city !== null && chosenCities.has(normalizeForSearch(application.city)))) &&
+    isInChosenCity(application.city) &&
+    isInChosenCountry(application.country) &&
+    isAppliedInRange(application.appliedAt) &&
     (query.statuses.length === 0 || query.statuses.includes(application.status)) &&
     (!query.isWaitingLongOnly || waitsLong(application, now));
+}
+
+// Spellings differing only in case or accents name one place; none chosen lets every one through.
+function buildPlaceFilter(chosen: readonly string[]): (place: string | null) => boolean {
+  const chosenPlaces = new Set(chosen.map(normalizeForSearch));
+  return (place) =>
+    chosenPlaces.size === 0 || (place !== null && chosenPlaces.has(normalizeForSearch(place)));
+}
+
+function buildAppliedRangeFilter(
+  { appliedFrom, appliedTo }: Pick<ApplicationListQuery, "appliedFrom" | "appliedTo">,
+  timeZone: string,
+): (appliedAt: Date | null) => boolean {
+  if (appliedFrom === null && appliedTo === null) {
+    return () => true;
+  }
+  const getDay = getDayInZone(timeZone);
+  return (appliedAt) => {
+    if (appliedAt === null) {
+      return false;
+    }
+    const day = getDay(appliedAt);
+    return (appliedFrom === null || day >= appliedFrom) && (appliedTo === null || day <= appliedTo);
+  };
 }
 
 /**
@@ -152,9 +198,9 @@ export type StatusCount = {
   count: number;
 };
 
-/** One city of a view, spelled as first stored, with how many applications are there. */
-export type CityCount = {
-  city: string;
+/** One city or country of a view, spelled as first stored, with how many applications are there. */
+export type PlaceCount = {
+  name: string;
   count: number;
 };
 
@@ -171,18 +217,20 @@ export type ApplicationListView = {
   /** How many of the whole view wait long; their filter is offered only when some do. */
   waitingLongCount: number;
   /** Alphabetically, every city of the whole view; spellings differing in case or accents count as one. */
-  cityCounts: CityCount[];
+  cityCounts: PlaceCount[];
+  /** Every country of the whole view, counted as the cities are. */
+  countryCounts: PlaceCount[];
 };
 
 export function buildApplicationListView(
   applications: readonly Application[],
   query: ApplicationListQuery,
-  now: Date,
   limit: number,
-  cities: CityIndex,
+  context: ListContext,
 ): ApplicationListView {
+  const { now } = context;
   const matching = sortApplications(
-    applications.filter(buildApplicationFilter(query, now, cities)),
+    applications.filter(buildApplicationFilter(query, context)),
     query.sort,
     query.direction,
     now,
@@ -198,20 +246,21 @@ export function buildApplicationListView(
       }))
       .filter(({ count }) => count > 0),
     waitingLongCount: applications.filter((application) => waitsLong(application, now)).length,
-    cityCounts: countCities(applications),
+    cityCounts: countPlaces(applications.map(({ city }) => city)),
+    countryCounts: countPlaces(applications.map(({ country }) => country)),
   };
 }
 
-function countCities(applications: readonly Application[]): CityCount[] {
-  const counts = new Map<string, CityCount>();
-  for (const { city } of applications) {
-    if (city !== null) {
-      const key = normalizeForSearch(city);
-      const counted = counts.get(key) ?? { city, count: 0 };
+function countPlaces(places: readonly (string | null)[]): PlaceCount[] {
+  const counts = new Map<string, PlaceCount>();
+  for (const place of places) {
+    if (place !== null) {
+      const key = normalizeForSearch(place);
+      const counted = counts.get(key) ?? { name: place, count: 0 };
       counts.set(key, { ...counted, count: counted.count + 1 });
     }
   }
-  return [...counts.values()].sort((a, b) => compare(a.city, b.city));
+  return [...counts.values()].sort((a, b) => compare(a.name, b.name));
 }
 
 type SortValue = number | string;

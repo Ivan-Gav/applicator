@@ -11,11 +11,14 @@ import {
   defaultListQuery,
   getFirstDirection,
   isFiltered,
+  type PlaceCount,
   SortDirection,
 } from "@/domain/application/list";
 import { type ApplicationStatus, applicationStatuses } from "@/domain/application/model";
+import type { CalendarDay } from "@/lib/calendar-day";
 import { normalizeForSearch } from "@/lib/normalize-for-search";
 import { reverseDirection } from "@/lib/sort-direction";
+import type { PlaceFilter } from "@/ui/applications/ApplicationFilters";
 import type { ApplicationListControls } from "@/ui/applications/ApplicationList";
 import type { SortLink } from "@/ui/SortableHead";
 import type { SortOption } from "@/ui/SortSelect";
@@ -29,6 +32,7 @@ type ListState = Pick<ApplicationsListState, "view" | "query">;
 export function buildApplicationListControls(
   { view, query }: ListState,
   list: ApplicationListView,
+  today: CalendarDay,
 ): ApplicationListControls | null {
   if (list.total === 0) {
     return null;
@@ -40,16 +44,6 @@ export function buildApplicationListControls(
   const offered = applicationStatuses.filter(
     (status) => counts.has(status) || query.statuses.includes(status),
   );
-  // Likewise a city filtered on, though the view no longer holds it.
-  // Spellings differing only in case or accents name one city.
-  const chosenCities = new Set(query.cities.map(normalizeForSearch));
-  const viewCities = new Set(list.cityCounts.map(({ city }) => normalizeForSearch(city)));
-  const cities = [
-    ...list.cityCounts,
-    ...query.cities
-      .filter((city) => !viewCities.has(normalizeForSearch(city)))
-      .map((city) => ({ city, count: 0 })),
-  ];
 
   return {
     search: {
@@ -77,25 +71,26 @@ export function buildApplicationListControls(
               count: list.waitingLongCount,
             }
           : null,
-      cities:
-        cities.length > 0
-          ? cities.map(({ city, count }) => ({
-              city,
-              count,
-              isOn: chosenCities.has(normalizeForSearch(city)),
-              href: buildPath({
-                cities: chosenCities.has(normalizeForSearch(city))
-                  ? query.cities.filter(
-                      (chosen) => normalizeForSearch(chosen) !== normalizeForSearch(city),
-                    )
-                  : [...query.cities, city],
-              }),
-            }))
-          : null,
+      cities: buildPlaceFilters(list.cityCounts, query.cities, (cities) => buildPath({ cities })),
+      countries: buildPlaceFilters(list.countryCounts, query.countries, (countries) =>
+        buildPath({ countries }),
+      ),
+      appliedDate: {
+        from: query.appliedFrom,
+        to: query.appliedTo,
+        baseHref: buildPath({ appliedFrom: null, appliedTo: null }),
+        fromParam: applicationsSearchParam.appliedFrom,
+        toParam: applicationsSearchParam.appliedTo,
+        shownParam: applicationsSearchParam.shown,
+        today,
+      },
       clearHref: isFiltered(query)
         ? buildPath({
             search: defaultListQuery.search,
             cities: defaultListQuery.cities,
+            countries: defaultListQuery.countries,
+            appliedFrom: defaultListQuery.appliedFrom,
+            appliedTo: defaultListQuery.appliedTo,
             statuses: defaultListQuery.statuses,
             isWaitingLongOnly: defaultListQuery.isWaitingLongOnly,
           })
@@ -105,6 +100,43 @@ export function buildApplicationListControls(
     matching: list.matching,
     isFiltered: isFiltered(query),
   };
+}
+
+/**
+ * A city's or a country's menu: every place of the view, then any filtered on
+ * that the view no longer holds, so it can be switched off. Spellings
+ * differing only in case or accents name one place. Null while there is none.
+ */
+function buildPlaceFilters(
+  viewCounts: readonly PlaceCount[],
+  chosen: readonly string[],
+  buildPathWith: (chosen: string[]) => string,
+): PlaceFilter[] | null {
+  const chosenKeys = new Set(chosen.map(normalizeForSearch));
+  const viewKeys = new Set(viewCounts.map(({ name }) => normalizeForSearch(name)));
+  const places = [
+    ...viewCounts,
+    ...chosen
+      .filter((name) => !viewKeys.has(normalizeForSearch(name)))
+      .map((name) => ({ name, count: 0 })),
+  ];
+  if (places.length === 0) {
+    return null;
+  }
+  return places.map(({ name, count }) => {
+    const key = normalizeForSearch(name);
+    const isOn = chosenKeys.has(key);
+    return {
+      name,
+      count,
+      isOn,
+      href: buildPathWith(
+        isOn
+          ? chosen.filter((chosenName) => normalizeForSearch(chosenName) !== key)
+          : [...chosen, name],
+      ),
+    };
+  });
 }
 
 /**
