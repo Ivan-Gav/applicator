@@ -53,12 +53,13 @@ function scrollPageTo(page: Page, position: "top" | "middle" | "end") {
   }, position);
 }
 
-// The block's place in the viewport and its look; fails if anything paints over it.
+// The block's place in the viewport and the look of its surface, the element inside it.
 function readActions(actions: Locator) {
   return actions.evaluate((element) => {
     const { top, bottom, left, width, height } = element.getBoundingClientRect();
+    const surface = element.firstElementChild ?? element;
     const { backgroundColor, borderColor, borderRadius, boxShadow, opacity } =
-      getComputedStyle(element);
+      getComputedStyle(surface);
     const hit = document.elementFromPoint(left + width / 2, top + 4);
     return {
       top,
@@ -67,6 +68,19 @@ function readActions(actions: Locator) {
       look: { left, width, height, backgroundColor, borderColor, borderRadius, boxShadow, opacity },
     };
   });
+}
+
+// Stuck, the block takes the header's background; in its own place, a panel's.
+async function readBackgrounds(page: Page) {
+  return {
+    header: await page
+      .getByRole("banner")
+      .evaluate((element) => getComputedStyle(element).backgroundColor),
+    panel: await page
+      .locator("details")
+      .first()
+      .evaluate((element) => getComputedStyle(element).backgroundColor),
+  };
 }
 
 async function expectAboveFooter(page: Page, actions: Locator) {
@@ -163,8 +177,10 @@ for (const { name, width, height } of sizes) {
         await scrollPageTo(page, "end");
         await expectAboveFooter(page, actions);
         looks.push((await readActions(actions)).look);
+        const { header, panel } = await readBackgrounds(page);
+        expect(looks[0]?.backgroundColor).toBe(header);
         expect(looks[1]).toEqual(looks[0]);
-        expect(looks[2]).toEqual(looks[0]);
+        expect(looks[2]).toEqual({ ...looks[0], backgroundColor: panel });
         await expectNoViolations(page);
 
         for (const control of [save, actions.getByRole("link")]) {
@@ -212,6 +228,31 @@ for (const { name, width, height } of sizes) {
 
 test.describe("with a stored session", () => {
   test.use({ storageState: AUTH_STATE_FILE });
+
+  for (const width of [390, 1280]) {
+    test.describe(`in the dark theme at ${width}px`, () => {
+      test.use({ colorScheme: "dark", viewport: { width, height: 800 } });
+
+      test("the actions pass the accessibility check, stuck and in their own place", async ({
+        page,
+      }) => {
+        await page.goto(buildApplicationPath(await seedLongApplication(page)));
+        await expect(page.locator("html")).toHaveClass(/(^|\s)dark(\s|$)/);
+        const actions = getActions(page);
+        const save = actions.getByRole("button", { name: form.saveChanges });
+        await changeField(page.getByRole("textbox", { name: form.labels.notes }), save);
+        const { header, panel } = await readBackgrounds(page);
+
+        await scrollPageTo(page, "middle");
+        expect((await readActions(actions)).look.backgroundColor).toBe(header);
+        await expectNoViolations(page);
+
+        await scrollPageTo(page, "end");
+        expect((await readActions(actions)).look.backgroundColor).toBe(panel);
+        await expectNoViolations(page);
+      });
+    });
+  }
 
   test("a failed save started at the top of the form is shown", async ({ page }) => {
     await page.goto(buildApplicationPath(await seedLongApplication(page)));
