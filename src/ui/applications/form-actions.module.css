@@ -11,3 +11,20 @@
 .actions * {
   scroll-margin-bottom: -5.5rem;
 }
+
+/* Browsers without scroll-state queries (Safari, Firefox) keep the panel's surface throughout. */
+.actions {
+  container-type: scroll-state;
+}
+
+@container scroll-state(stuck: bottom) {
+  .surface {
+    background-color: var(--header);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .surface {
+    transition: background-color 200ms ease-out;
+  }
+}
