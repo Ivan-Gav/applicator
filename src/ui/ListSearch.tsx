@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { type ChangeEvent, type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { findAskedHref, isStartingOver } from "./asked-href";
+import { ASKED_HREF_EVENT, findAskedHref, isStartingOver } from "./asked-href";
 import { SearchIcon } from "@/ui/icons/SearchIcon";
 import { Input } from "@/ui/kit/input";
 
@@ -99,10 +99,12 @@ export function ListSearch({
     }
     document.addEventListener("click", handleAsk, true);
     document.addEventListener("change", handleAsk, true);
+    document.addEventListener(ASKED_HREF_EVENT, handleAsk);
     window.addEventListener("popstate", handleHistoryMove);
     return () => {
       document.removeEventListener("click", handleAsk, true);
       document.removeEventListener("change", handleAsk, true);
+      document.removeEventListener(ASKED_HREF_EVENT, handleAsk);
       window.removeEventListener("popstate", handleHistoryMove);
     };
   }, [action, name, search, sent]);

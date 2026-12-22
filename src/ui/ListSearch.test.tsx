@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useRouter } from "next/navigation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@/ui/messages";
-import { startsOverProps } from "./asked-href";
+import { announceAskedHref, startsOverProps } from "./asked-href";
 import { FilterChip } from "./FilterChip";
 import { ListSearch, type ListSearchProps } from "./ListSearch";
 import { SortSelect } from "./SortSelect";
@@ -120,6 +120,18 @@ describe("ListSearch", () => {
     await user.click(screen.getByRole("button", { name: /Offer/ }));
     await act(() => vi.advanceTimersByTimeAsync(300));
     expect(mockReplace).toHaveBeenLastCalledWith("/list?q=acme+corp&status=offer&sort=company", {
+      scroll: false,
+    });
+  });
+
+  it("keeps a filter announced while the search waits, such as a date", async () => {
+    const { user, field } = renderSearch();
+
+    await user.type(field, "acme");
+    act(() => announceAskedHref("/list?status=applied&from=2026-09-01"));
+    await act(() => vi.advanceTimersByTimeAsync(300));
+
+    expect(mockReplace).toHaveBeenLastCalledWith("/list?q=acme&status=applied&from=2026-09-01", {
       scroll: false,
     });
   });

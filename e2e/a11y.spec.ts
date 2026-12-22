@@ -129,6 +129,39 @@ test.describe("with a stored session", () => {
     await expectNoViolations(page);
   });
 
+  // With the country menu open, so its items are checked too.
+  test("applications list with country and date filters applied and open has no accessibility violations", async ({
+    page,
+  }) => {
+    // The shared user holds other runs' countries; this run's alone is filtered on.
+    const country = makeUniqueCompany("Axeland");
+    await seedApplication(page.request, {
+      companyName: makeUniqueCompany("Country Corp"),
+      positionTitle: "Engineer",
+      status: "applied",
+      appliedAt: new Date("2026-08-31T22:00:00.000Z"),
+      city: "Berlin",
+      country,
+    });
+    await page.goto(
+      buildApplicationsPath(ApplicationsView.Active, {
+        ...defaultListQuery,
+        countries: [country],
+        appliedFrom: "2026-08-01",
+        appliedTo: "2026-09-30",
+      }),
+    );
+    await page.getByRole("button", { name: t.filters.countries([country]) }).click();
+    await expect(page.getByRole("menuitemcheckbox", { name: `${country} 1` })).toBeChecked();
+    await expect(
+      page
+        .getByRole("group", { name: t.filters.appliedDate.label })
+        .getByLabel(t.filters.appliedDate.from),
+    ).toHaveValue("2026-08-01");
+
+    await expectNoViolations(page);
+  });
+
   test.describe("in the dark theme", () => {
     test.use({ colorScheme: "dark" });
 

@@ -407,3 +407,217 @@ test("search, filters and order live in the URL and survive a reload", async ({ 
   ).toBeVisible();
   await expect(readCompanies()).toHaveText(toStartPatterns(["Hooli", "Initech"]));
 });
+
+// Each at 03:00 UTC, the same day in UTC and in Tokyo.
+function buildFilterSeeds() {
+  return [
+    {
+      companyName: "Initech",
+      positionTitle: "SRE",
+      status: "applied",
+      appliedAt: new Date("2026-09-05T03:00:00.000Z"),
+      city: "Berlin",
+      country: "Germany",
+    },
+    {
+      companyName: "Globex",
+      positionTitle: "Engineer",
+      status: "interview",
+      appliedAt: new Date("2026-09-20T03:00:00.000Z"),
+      city: "Munich",
+      country: "Germany",
+    },
+    {
+      companyName: "Hooli",
+      positionTitle: "Engineer",
+      status: "applied",
+      appliedAt: new Date("2026-10-10T03:00:00.000Z"),
+      city: "Vienna",
+      country: "Austria",
+    },
+    {
+      companyName: "Acme",
+      positionTitle: "Engineer",
+      status: "applied",
+      appliedAt: new Date("2026-08-15T03:00:00.000Z"),
+      city: "Berlin",
+      country: "Germany",
+    },
+    {
+      companyName: "Draftly",
+      positionTitle: "Engineer",
+      status: "draft",
+      city: "Zurich",
+      country: "Switzerland",
+    },
+  ] as const;
+}
+
+// Each row's one link reads company, then position.
+function readListedCompanies(page: Page) {
+  return page.getByRole("table", { name: t.title }).getByRole("cell").getByRole("link");
+}
+
+function toStartPatterns(names: readonly string[]) {
+  return names.map((name) => new RegExp(`^${name}`));
+}
+
+function getDayField(page: Page, label: string) {
+  return page
+    .getByRole("group", { name: t.filters.appliedDate.label })
+    .getByLabel(label, { exact: true });
+}
+
+test("country and date applied filter the list, alone and with a status and a city, in the URL", async ({
+  page,
+}) => {
+  await seedApplications(page.request, buildFilterSeeds());
+  const { appliedDate } = t.filters;
+  await page.goto(routes.applications);
+  await expect(readListedCompanies(page)).toHaveCount(5);
+
+  // A country, counted over the whole view.
+  await page.getByRole("button", { name: t.filters.countries([]) }).click();
+  await expect(page.getByRole("menuitemcheckbox", { name: "Austria 1" })).toBeVisible();
+  await page.getByRole("menuitemcheckbox", { name: "Germany 3" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(
+    isAt(
+      buildApplicationsPath(ApplicationsView.Active, {
+        ...defaultListQuery,
+        countries: ["Germany"],
+      }),
+    ),
+  );
+  await expect(readListedCompanies(page)).toHaveText(
+    toStartPatterns(["Globex", "Initech", "Acme"]),
+  );
+  await expect(page.getByText(t.countFiltered(3, 5))).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: t.filters.countries(["Germany"]) })).toBeVisible();
+  await expect(readListedCompanies(page)).toHaveText(
+    toStartPatterns(["Globex", "Initech", "Acme"]),
+  );
+  await page.getByRole("link", { name: t.filters.clear }).click();
+  await expect(readListedCompanies(page)).toHaveCount(5);
+
+  // Only "from": everything since that day; the draft has no date applied.
+  await getDayField(page, appliedDate.from).fill("2026-09-01");
+  await expect(page).toHaveURL(
+    isAt(
+      buildApplicationsPath(ApplicationsView.Active, {
+        ...defaultListQuery,
+        appliedFrom: "2026-09-01",
+      }),
+    ),
+  );
+  await expect(readListedCompanies(page)).toHaveText(
+    toStartPatterns(["Hooli", "Globex", "Initech"]),
+  );
+  await expect(page.getByText(t.countFiltered(3, 5))).toBeVisible();
+
+  // Only "to": everything up to that day, the day itself included.
+  await getDayField(page, appliedDate.from).fill("");
+  await getDayField(page, appliedDate.to).fill("2026-09-20");
+  await expect(page).toHaveURL(
+    isAt(
+      buildApplicationsPath(ApplicationsView.Active, {
+        ...defaultListQuery,
+        appliedTo: "2026-09-20",
+      }),
+    ),
+  );
+  await expect(readListedCompanies(page)).toHaveText(
+    toStartPatterns(["Globex", "Initech", "Acme"]),
+  );
+  await page.reload();
+  await expect(getDayField(page, appliedDate.from)).toHaveValue("");
+  await expect(getDayField(page, appliedDate.to)).toHaveValue("2026-09-20");
+  await expect(readListedCompanies(page)).toHaveText(
+    toStartPatterns(["Globex", "Initech", "Acme"]),
+  );
+
+  // Both ends, then a status, a city and a country on top.
+  await getDayField(page, appliedDate.from).fill("2026-09-01");
+  await expect(readListedCompanies(page)).toHaveText(toStartPatterns(["Globex", "Initech"]));
+  await page.getByRole("button", { name: `${t.status.applied} 3` }).click();
+  await expect(readListedCompanies(page)).toHaveText(toStartPatterns(["Initech"]));
+  await page.getByRole("button", { name: t.filters.cities([]) }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Berlin 2" }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: t.filters.countries([]) }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Germany 3" }).click();
+  await page.keyboard.press("Escape");
+  const combined = buildApplicationsPath(ApplicationsView.Active, {
+    ...defaultListQuery,
+    cities: ["Berlin"],
+    countries: ["Germany"],
+    statuses: ["applied"],
+    appliedFrom: "2026-09-01",
+    appliedTo: "2026-09-20",
+  });
+  await expect(page).toHaveURL(isAt(combined));
+  await expect(readListedCompanies(page)).toHaveText(toStartPatterns(["Initech"]));
+  await expect(page.getByText(t.countFiltered(1, 5))).toBeVisible();
+
+  await page.reload();
+  await expect(readListedCompanies(page)).toHaveText(toStartPatterns(["Initech"]));
+  await expect(getDayField(page, appliedDate.from)).toHaveValue("2026-09-01");
+
+  // All time drops both dates and keeps the other filters.
+  const allTime = page.getByRole("button", { name: appliedDate.allTime });
+  await expect(allTime).toHaveAttribute("aria-pressed", "false");
+  await allTime.click();
+  await expect(page).toHaveURL(
+    isAt(
+      buildApplicationsPath(ApplicationsView.Active, {
+        ...defaultListQuery,
+        cities: ["Berlin"],
+        countries: ["Germany"],
+        statuses: ["applied"],
+      }),
+    ),
+  );
+  await expect(readListedCompanies(page)).toHaveText(toStartPatterns(["Initech", "Acme"]));
+  await expect(allTime).toHaveAttribute("aria-pressed", "true");
+  await expect(getDayField(page, appliedDate.from)).toHaveValue("");
+  await expect(getDayField(page, appliedDate.to)).toHaveValue("");
+  await getDayField(page, appliedDate.from).fill("2026-09-01");
+  await expect(readListedCompanies(page)).toHaveText(toStartPatterns(["Initech"]));
+
+  // Clearing empties the date fields too.
+  await page.getByRole("link", { name: t.filters.clear }).click();
+  await expect(page).toHaveURL(isAt(routes.applications));
+  await expect(readListedCompanies(page)).toHaveCount(5);
+  await expect(getDayField(page, appliedDate.from)).toHaveValue("");
+  await expect(getDayField(page, appliedDate.to)).toHaveValue("");
+});
+
+test.describe("on a narrow screen", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the date fields sit on a row of their own and filter the cards", async ({ page }) => {
+    await seedApplications(page.request, buildFilterSeeds());
+    await page.goto(routes.applications);
+    const cards = page.getByRole("list", { name: t.title }).getByRole("listitem");
+    await expect(cards).toHaveCount(5);
+
+    const from = getDayField(page, t.filters.appliedDate.from);
+    const to = getDayField(page, t.filters.appliedDate.to);
+    const fromBox = await from.boundingBox();
+    const toBox = await to.boundingBox();
+    expect(fromBox?.y).toBe(toBox?.y);
+    expect((toBox?.x ?? 0) + (toBox?.width ?? 0)).toBeLessThanOrEqual(390);
+
+    await to.fill("2026-09-05");
+    await expect(page).toHaveURL(
+      isAt(
+        buildApplicationsPath(ApplicationsView.Active, {
+          ...defaultListQuery,
+          appliedTo: "2026-09-05",
+        }),
+      ),
+    );
+    await expect(cards).toHaveCount(2);
+  });
+});

@@ -13,9 +13,20 @@ export function isStartingOver({ target }: Event): boolean {
   return target instanceof Element && target.closest(`[${STARTS_OVER_ATTRIBUTE}]`) !== null;
 }
 
-/** Where a click or a select's change leads in this tab; null when nowhere. */
+/** Dispatched on the document by a control that leads somewhere only after a pause, such as a date field. */
+export const ASKED_HREF_EVENT = "asked-href";
+
+/** Tells the page where a control is about to lead, as a click on a link would. */
+export function announceAskedHref(href: string): void {
+  document.dispatchEvent(new CustomEvent(ASKED_HREF_EVENT, { detail: href }));
+}
+
+/** Where a click, a select's change or an announcement leads in this tab; null when nowhere. */
 export function findAskedHref(event: Event): string | null {
   const { target } = event;
+  if (event.type === ASKED_HREF_EVENT) {
+    return event instanceof CustomEvent && typeof event.detail === "string" ? event.detail : null;
+  }
   if (event.type === "change") {
     return target instanceof HTMLSelectElement
       ? (target.selectedOptions[0]?.dataset.href ?? null)

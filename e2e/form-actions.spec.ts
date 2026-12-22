@@ -83,6 +83,11 @@ async function readBackgrounds(page: Page) {
   };
 }
 
+// The surface's background changes with a transition, so a scroll is followed by a wait for its end.
+async function expectBackground(actions: Locator, color: string) {
+  await expect.poll(async () => (await readActions(actions)).look.backgroundColor).toBe(color);
+}
+
 async function expectAboveFooter(page: Page, actions: Locator) {
   const footer = page.getByRole("contentinfo");
   // The scroll position is whole pixels, the page's height is not.
@@ -163,10 +168,12 @@ for (const { name, width, height } of sizes) {
         const actions = getActions(page);
         const save = actions.getByRole("button", { name: submitLabel });
         await expect(save).toBeVisible();
+        const { header, panel } = await readBackgrounds(page);
 
         const looks = [];
         for (const position of ["top", "middle"] as const) {
           await scrollPageTo(page, position);
+          await expectBackground(actions, header);
           const { bottom, isOnTop, look } = await readActions(actions);
           expect(bottom).toBeCloseTo(height, 0);
           expect(isOnTop).toBe(true);
@@ -176,9 +183,8 @@ for (const { name, width, height } of sizes) {
 
         await scrollPageTo(page, "end");
         await expectAboveFooter(page, actions);
+        await expectBackground(actions, panel);
         looks.push((await readActions(actions)).look);
-        const { header, panel } = await readBackgrounds(page);
-        expect(looks[0]?.backgroundColor).toBe(header);
         expect(looks[1]).toEqual(looks[0]);
         expect(looks[2]).toEqual({ ...looks[0], backgroundColor: panel });
         await expectNoViolations(page);
@@ -244,11 +250,11 @@ test.describe("with a stored session", () => {
         const { header, panel } = await readBackgrounds(page);
 
         await scrollPageTo(page, "middle");
-        expect((await readActions(actions)).look.backgroundColor).toBe(header);
+        await expectBackground(actions, header);
         await expectNoViolations(page);
 
         await scrollPageTo(page, "end");
-        expect((await readActions(actions)).look.backgroundColor).toBe(panel);
+        await expectBackground(actions, panel);
         await expectNoViolations(page);
       });
     });

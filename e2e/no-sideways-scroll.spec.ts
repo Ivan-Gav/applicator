@@ -52,6 +52,7 @@ for (const width of widths) {
           status: "interview",
           appliedAt: new Date("2026-08-31T22:00:00.000Z"),
           city: "Garmisch-Partenkirchen",
+          country: "Bosnia and Herzegovina",
           salary: { advertised: { min: 60_000, max: 70_000 }, period: "year" },
           contact: { name: "Jane Doe", email: "jane.doe.recruiting@example.com" },
         });

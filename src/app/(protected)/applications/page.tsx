@@ -13,6 +13,7 @@ import {
 } from "@/app/routes";
 import { buildApplicationListView } from "@/domain/application/list";
 import { buildCityIndex } from "@/domain/city/search";
+import { getDayInZone } from "@/lib/calendar-day";
 import { ApplicationList } from "@/ui/applications/ApplicationList";
 import { messages } from "@/ui/messages";
 import { ColumnWidth, PageColumn } from "@/ui/shell/PageColumn";
@@ -58,7 +59,8 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
   // Only a search reads the city list, and its first build in a process takes ~100 ms.
   const cities = query.search.trim() === "" ? buildCityIndex([]) : getGeonamesCityIndex();
   // The whole view is filtered here; only the rows to show reach the browser.
-  const list = buildApplicationListView(applications, query, now, shown, cities);
+  const list = buildApplicationListView(applications, query, shown, { now, cities, timeZone });
+  const today = getDayInZone(timeZone)(now);
 
   return (
     <PageColumn width={ColumnWidth.Wide}>
@@ -67,7 +69,7 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
         applications={list.shown}
         isArchived={isArchived}
         isFilteredToNothing={list.total > 0 && list.matching === 0}
-        controls={buildApplicationListControls({ view, query }, list)}
+        controls={buildApplicationListControls({ view, query }, list, today)}
         sorting={buildApplicationSortLinks({ view, query })}
         sortOptions={buildApplicationSortOptions({ view, query })}
         showMoreHref={

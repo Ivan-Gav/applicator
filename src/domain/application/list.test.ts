@@ -122,10 +122,12 @@ describe("waitsLong of an archived application", () => {
   });
 });
 
+const context = { now, cities, timeZone: "UTC" };
+
 describe("buildApplicationFilter", () => {
   it("lets any of the chosen statuses through, and only those", () => {
     const query = { ...defaultListQuery, statuses: ["applied", "offer"] as const };
-    const passes = buildApplicationFilter(query, now, cities);
+    const passes = buildApplicationFilter(query, context);
 
     expect(passes(buildApplication({ status: "offer" }))).toBe(true);
     expect(passes(buildApplication({ status: "applied" }))).toBe(true);
@@ -139,7 +141,7 @@ describe("buildApplicationFilter", () => {
       statuses: ["applied"] as const,
       isWaitingLongOnly: true,
     };
-    const passes = buildApplicationFilter(query, now, cities);
+    const passes = buildApplicationFilter(query, context);
 
     expect(passes(buildApplication({ appliedAt: getDaysAgo(50) }))).toBe(true);
     expect(passes(buildApplication({ appliedAt: getDaysAgo(5) }))).toBe(false);
@@ -150,12 +152,80 @@ describe("buildApplicationFilter", () => {
 
   it("lets through any of the chosen cities, ignoring case and accents, and only those", () => {
     const query = { ...defaultListQuery, cities: ["munchen", "Berlin"] };
-    const passes = buildApplicationFilter(query, now, cities);
+    const passes = buildApplicationFilter(query, context);
 
     expect(passes(buildApplication({ city: "München" }))).toBe(true);
     expect(passes(buildApplication({ city: "berlin" }))).toBe(true);
     expect(passes(buildApplication({ city: "Munich" }))).toBe(false);
     expect(passes(buildApplication({ city: null }))).toBe(false);
+  });
+
+  it("lets through any of the chosen countries, ignoring case and accents, and only those", () => {
+    const query = { ...defaultListQuery, countries: ["osterreich", "Germany"] };
+    const passes = buildApplicationFilter(query, context);
+
+    expect(passes(buildApplication({ country: "Österreich" }))).toBe(true);
+    expect(passes(buildApplication({ country: "germany" }))).toBe(true);
+    expect(passes(buildApplication({ country: "Austria" }))).toBe(false);
+    expect(passes(buildApplication({ country: null }))).toBe(false);
+  });
+
+  it("lets through what was applied between both days, each included", () => {
+    const query = { ...defaultListQuery, appliedFrom: "2026-09-01", appliedTo: "2026-09-30" };
+    const passes = buildApplicationFilter(query, context);
+
+    expect(passes(buildApplication({ appliedAt: new Date("2026-09-01T00:00:00Z") }))).toBe(true);
+    expect(passes(buildApplication({ appliedAt: new Date("2026-09-30T23:59:59Z") }))).toBe(true);
+    expect(passes(buildApplication({ appliedAt: new Date("2026-08-31T23:59:59Z") }))).toBe(false);
+    expect(passes(buildApplication({ appliedAt: new Date("2026-10-01T00:00:00Z") }))).toBe(false);
+  });
+
+  it("leaves an empty end open", () => {
+    const appliedAt = new Date("2026-09-15T12:00:00Z");
+
+    expect(
+      buildApplicationFilter(
+        { ...defaultListQuery, appliedFrom: "2026-09-15" },
+        context,
+      )(buildApplication({ appliedAt })),
+    ).toBe(true);
+    expect(
+      buildApplicationFilter(
+        { ...defaultListQuery, appliedTo: "2026-09-15" },
+        context,
+      )(buildApplication({ appliedAt })),
+    ).toBe(true);
+    expect(
+      buildApplicationFilter(
+        { ...defaultListQuery, appliedFrom: "2026-09-16" },
+        context,
+      )(buildApplication({ appliedAt })),
+    ).toBe(false);
+  });
+
+  it("reads the day applied in the viewer's zone", () => {
+    // 22:30 UTC on 31 August is already 1 September in Berlin.
+    const appliedAt = new Date("2026-08-31T22:30:00Z");
+    const query = { ...defaultListQuery, appliedFrom: "2026-09-01" };
+
+    expect(buildApplicationFilter(query, context)(buildApplication({ appliedAt }))).toBe(false);
+    expect(
+      buildApplicationFilter(query, { ...context, timeZone: "Europe/Berlin" })(
+        buildApplication({ appliedAt }),
+      ),
+    ).toBe(true);
+  });
+
+  it("keeps out what has no date applied once either end is set", () => {
+    const undated = buildApplication({ status: "draft", appliedAt: null });
+
+    expect(buildApplicationFilter(defaultListQuery, context)(undated)).toBe(true);
+    expect(
+      buildApplicationFilter({ ...defaultListQuery, appliedFrom: "2000-01-01" }, context)(undated),
+    ).toBe(false);
+    expect(
+      buildApplicationFilter({ ...defaultListQuery, appliedTo: "2100-01-01" }, context)(undated),
+    ).toBe(false);
   });
 });
 
@@ -175,6 +245,9 @@ describe("isFiltered", () => {
   it.each([
     { search: "acme" },
     { cities: ["Munich"] },
+    { countries: ["Germany"] },
+    { appliedFrom: "2026-09-01" },
+    { appliedTo: "2026-09-30" },
     { statuses: ["draft"] as const },
     { isWaitingLongOnly: true },
   ])("is true for %j", (narrowing) => {
@@ -332,9 +405,8 @@ describe("buildApplicationListView", () => {
     const view = buildApplicationListView(
       applications,
       { ...defaultListQuery, statuses: ["applied", "interview"] },
-      now,
       2,
-      cities,
+      context,
     );
 
     expect(listCompanies(view.shown)).toEqual(["Globex", "Hooli"]);
@@ -346,9 +418,8 @@ describe("buildApplicationListView", () => {
     const view = buildApplicationListView(
       applications,
       { ...defaultListQuery, search: "acme" },
-      now,
       50,
-      cities,
+      context,
     );
 
     expect(view.statusCounts).toEqual([
@@ -370,15 +441,37 @@ describe("buildApplicationListView", () => {
         buildApplication({ city: null }),
       ],
       { ...defaultListQuery, cities: ["Berlin"] },
-      now,
       50,
-      cities,
+      context,
     );
 
     expect(view.cityCounts).toEqual([
-      { city: "Berlin", count: 2 },
-      { city: "München", count: 2 },
-      { city: "Munich", count: 1 },
+      { name: "Berlin", count: 2 },
+      { name: "München", count: 2 },
+      { name: "Munich", count: 1 },
+    ]);
+    expect(view.matching).toBe(2);
+  });
+
+  it("counts every country of the view as it counts cities", () => {
+    const view = buildApplicationListView(
+      [
+        buildApplication({ country: "Österreich" }),
+        buildApplication({ country: "Osterreich" }),
+        buildApplication({ country: "Austria" }),
+        buildApplication({ country: "Germany" }),
+        buildApplication({ country: "germany" }),
+        buildApplication({ country: null }),
+      ],
+      { ...defaultListQuery, countries: ["Germany"] },
+      50,
+      context,
+    );
+
+    expect(view.countryCounts).toEqual([
+      { name: "Austria", count: 1 },
+      { name: "Germany", count: 2 },
+      { name: "Österreich", count: 2 },
     ]);
     expect(view.matching).toBe(2);
   });

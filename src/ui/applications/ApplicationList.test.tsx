@@ -66,7 +66,22 @@ const sortOptions: SortOption<ApplicationSort>[] = [
 
 const controls: ApplicationListControls = {
   search: { action: "/list", name: "q", value: "", hiddenFields: [], shownParam: "shown" },
-  filters: { statuses: [], waitingLong: null, cities: null, clearHref: null },
+  filters: {
+    statuses: [],
+    waitingLong: null,
+    cities: null,
+    countries: null,
+    appliedDate: {
+      from: null,
+      to: null,
+      baseHref: "/list",
+      fromParam: "from",
+      toParam: "to",
+      shownParam: "shown",
+      today: "2026-12-22",
+    },
+    clearHref: null,
+  },
   total: 28,
   matching: 15,
   isFiltered: true,

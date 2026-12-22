@@ -259,10 +259,10 @@ A GeoNames extract (`src/adapters/geonames/cities.json`, written by hand with
   never writes.
 
 The list's city filter offers the cities stored in the user's own applications,
-spellings differing only in case or accents counted as one. Different names for
-one place ("Munich", "München") stay apart. Do not reintroduce resolving a
-stored city against the list: that made two sources of truth. GeoNames is
-CC BY 4.0, credited in the footer.
+spellings differing only in case or accents counted as one; the country filter
+follows the same rule. Different names for one place ("Munich", "München")
+stay apart. Do not reintroduce resolving a stored city against the list: that
+made two sources of truth. GeoNames is CC BY 4.0, credited in the footer.
 
 ### Status history
 

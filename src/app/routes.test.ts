@@ -170,6 +170,9 @@ describe("parseApplicationsListState", () => {
       query: {
         search: "platform engineer",
         cities: ["Frankfurt am Main", "Washington, D.C."],
+        countries: ["Germany", "United States"],
+        appliedFrom: "2026-09-01",
+        appliedTo: "2026-11-30",
         statuses: ["applied", "interview"] as const,
         isWaitingLongOnly: true,
         sort: ApplicationSort.Company,
@@ -179,6 +182,36 @@ describe("parseApplicationsListState", () => {
     };
 
     expect(parseState(buildApplicationsPath(state.view, state.query, state.shown))).toEqual(state);
+  });
+
+  it("reads a date applied only when it is a real day", () => {
+    const { appliedFrom, appliedTo } = applicationsSearchParam;
+
+    expect(
+      parseState(`${routes.applications}?${appliedFrom}=2026-02-30&${appliedTo}=yesterday`).query,
+    ).toMatchObject({ appliedFrom: null, appliedTo: null });
+    expect(parseState(`${routes.applications}?${appliedTo}=2026-02-28`).query).toMatchObject({
+      appliedFrom: null,
+      appliedTo: "2026-02-28",
+    });
+  });
+
+  it("writes the dates applied after the rest of the list's state, before the page length", () => {
+    const { status, sort, direction, appliedFrom, shown } = applicationsSearchParam;
+    const path = buildApplicationsPath(
+      ApplicationsView.Active,
+      {
+        ...defaultListQuery,
+        appliedFrom: "2026-09-01",
+        statuses: ["applied"],
+        direction: SortDirection.Ascending,
+      },
+      APPLICATIONS_PAGE_SIZE * 2,
+    );
+
+    expect(path).toBe(
+      `${routes.applications}?${status}=applied&${sort}=${ApplicationSort.AppliedAt}&${direction}=asc&${appliedFrom}=2026-09-01&${shown}=100`,
+    );
   });
 
   it("writes the order whole, column and direction, whenever it is not the default", () => {
