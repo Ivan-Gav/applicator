@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FormActions } from "./FormActions";
 
@@ -13,13 +13,14 @@ function stubVisualViewport({ height, offsetTop = 0, scale = 1 }: VisibleArea) {
   return viewport;
 }
 
+// The element that sticks: the outermost one, around the surface that holds the buttons.
 function renderActions() {
-  render(
+  const { container } = render(
     <FormActions>
       <button type="submit">Save</button>
     </FormActions>,
   );
-  return screen.getByRole("button", { name: "Save" }).parentElement;
+  return container.firstElementChild;
 }
 
 describe("FormActions", () => {
