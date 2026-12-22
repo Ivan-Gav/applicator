@@ -25,7 +25,7 @@ export function FormActions({ children }: FormActionsProps) {
         PANEL_CLASS,
         styles.actions,
         // Under the form's suggestion lists (z-20) and the header (z-40).
-        "sticky z-10 -mt-3.5 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2.5 max-medium:px-2.5 medium:flex medium:flex-wrap medium:items-center",
+        "sticky z-10 -mt-3.5 grid grid-cols-2 gap-2.5 max-medium:px-2.5 medium:flex medium:flex-wrap medium:items-center",
       )}
     >
       {children}

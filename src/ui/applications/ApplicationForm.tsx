@@ -73,9 +73,9 @@ import { SourceField } from "./SourceField";
 const t = messages.applications.form;
 // Web addresses read better in a fixed-width face.
 const MONO_CLASS = "font-mono text-[13px] md:text-[13px]";
-// On narrow the two share the row equally, as far as their labels allow.
+// On narrow the two share the row equally; a label too long for half of it wraps.
 const ACTION_BUTTON_CLASS =
-  "rounded-[3px] px-3.5 font-semibold max-wide:h-11 max-medium:w-full max-medium:px-2";
+  "rounded-[3px] px-3.5 font-semibold max-wide:h-11 max-medium:h-auto max-medium:min-h-11 max-medium:w-full max-medium:px-2 max-medium:py-1 max-medium:text-center max-medium:whitespace-normal";
 
 const noAttachments: readonly AttachedVersion[] = [];
 
