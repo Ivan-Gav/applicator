@@ -13,6 +13,9 @@ import {
   getOtherNextStatuses,
   getSalaryRangeShape,
   buildStatusTransition,
+  groupNextStatuses,
+  isStatusChange,
+  isAnotherRound,
 } from "./rules";
 
 describe("getLikelyNextStatuses", () => {
@@ -63,6 +66,65 @@ describe("getOtherNextStatuses", () => {
     expect(getOtherNextStatuses("rejected")).toEqual(
       applicationStatuses.filter((status) => status !== "rejected"),
     );
+  });
+});
+
+describe("groupNextStatuses", () => {
+  it.each(applicationStatuses)(
+    "offers applications all in %s that status's own moves",
+    (status) => {
+      expect(groupNextStatuses([status, status])).toEqual({
+        likely: getLikelyNextStatuses(status),
+        other: getOtherNextStatuses(status),
+      });
+    },
+  );
+
+  it("offers applications in different statuses every status in process order, none likely", () => {
+    expect(groupNextStatuses(["applied", "interview", "applied"])).toEqual({
+      likely: [],
+      other: applicationStatuses,
+    });
+  });
+
+  it("offers every status when there is no application", () => {
+    expect(groupNextStatuses([])).toEqual({ likely: [], other: applicationStatuses });
+  });
+});
+
+describe("isStatusChange", () => {
+  it("counts a move to another status", () => {
+    expect(isStatusChange("applied", "screening", { isAnotherRound: false })).toBe(true);
+  });
+
+  it("counts another round of a status that repeats, when one is asked for", () => {
+    expect(isStatusChange("interview", "interview", { isAnotherRound: true })).toBe(true);
+  });
+
+  it("does not count staying in a status that repeats when no other round is asked for", () => {
+    expect(isStatusChange("interview", "interview", { isAnotherRound: false })).toBe(false);
+  });
+
+  it("does not count staying in a status that does not repeat, whatever is asked for", () => {
+    expect(isStatusChange("rejected", "rejected", { isAnotherRound: true })).toBe(false);
+  });
+});
+
+describe("isAnotherRound", () => {
+  it("is another round when every application is already in a status that repeats", () => {
+    expect(isAnotherRound(["interview", "interview"], "interview")).toBe(true);
+  });
+
+  it("is a plain move when only some are already in it", () => {
+    expect(isAnotherRound(["applied", "interview"], "interview")).toBe(false);
+  });
+
+  it("is a plain move for a status that does not repeat", () => {
+    expect(isAnotherRound(["rejected"], "rejected")).toBe(false);
+  });
+
+  it("is a plain move for no application", () => {
+    expect(isAnotherRound([], "interview")).toBe(false);
   });
 });
 

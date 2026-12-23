@@ -131,6 +131,16 @@ export const updateApplicationSchema = z
 
 export const applicationIdSchema = z.uuid();
 
+/** The most applications one call of an action on several takes; more are sent in batches. */
+export const MAX_BULK_APPLICATIONS = 100;
+
+/** The applications one action is applied to, each once. */
+export const applicationIdsSchema = z
+  .array(applicationIdSchema)
+  .min(1)
+  .max(MAX_BULK_APPLICATIONS)
+  .transform((ids) => [...new Set(ids)]);
+
 /** The versions to attach to an application, in the order they are listed, each once. */
 export const attachedVersionIdsSchema = z
   .array(z.uuid())
@@ -142,10 +152,19 @@ export const statusChangeSchema = z.object({
   status: applicationStatusSchema,
 });
 
+/**
+ * A move of several applications to `status`. One already in it moves only
+ * when another round is asked for (see isStatusChange).
+ */
+export const bulkStatusChangeSchema = statusChangeSchema.extend({
+  isAnotherRound: z.boolean(),
+});
+
 export type CreateApplicationInput = z.input<typeof createApplicationSchema>;
 export type CreateApplication = z.output<typeof createApplicationSchema>;
 export type UpdateApplication = z.output<typeof updateApplicationSchema>;
 export type StatusChange = z.output<typeof statusChangeSchema>;
+export type BulkStatusChange = z.output<typeof bulkStatusChangeSchema>;
 
 type SalaryPart = keyof z.output<typeof salarySchema>;
 

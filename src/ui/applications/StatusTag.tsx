@@ -1,30 +1,22 @@
 "use client";
 
-import { useId, useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import type {
   Application,
   ApplicationStatus,
   StatusChangeFailure,
 } from "@/domain/application/model";
-import { getLikelyNextStatuses, getOtherNextStatuses } from "@/domain/application/rules";
+import { groupNextStatuses } from "@/domain/application/rules";
 import type { StatusChange } from "@/domain/application/schema";
 import { cn } from "@/lib/utils";
 import { useIsHydrated } from "@/ui/hooks/use-is-hydrated";
 import { useMenuContainer } from "@/ui/hooks/use-menu-container";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/ui/kit/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/ui/kit/dropdown-menu";
 import { MenuShield } from "@/ui/MenuShield";
 import { messages } from "@/ui/messages";
 import { ReadOnlyExplanation } from "@/ui/read-only/ReadOnlyExplanation";
 import { useReadOnlyExplanation } from "@/ui/read-only/ReadOnlyProvider";
-import { StatusSwatch } from "./StatusSwatch";
+import { StatusMenuItems } from "./StatusMenuItems";
 import styles from "./StatusTag.module.css";
 
 const t = messages.applications;
@@ -61,15 +53,12 @@ export function StatusTag({
   const [failure, setFailure] = useState<string | null>(null);
   const [isSaving, startSaving] = useTransition();
   const isHydrated = useIsHydrated();
-  const menuTitleId = useId();
   const { menuContainer, triggerRef } = useMenuContainer();
   const explanation = useReadOnlyExplanation();
   // A read-only user's choice, explained at the tag once the menu has closed.
   const shouldExplainOnCloseRef = useRef(false);
   const { id, status } = application;
   const label = t.status[status];
-  const likelyStatuses = getLikelyNextStatuses(status);
-  const otherStatuses = getOtherNextStatuses(status);
   const tagClass = cn(styles.tag, size === StatusTagSize.Page && styles.page);
 
   function handleStatusSelect(nextStatus: ApplicationStatus) {
@@ -147,24 +136,11 @@ export function StatusTag({
           onCloseAutoFocus={handleCloseAutoFocus}
           className="w-auto min-w-44"
         >
-          <DropdownMenuGroup aria-labelledby={menuTitleId}>
-            <DropdownMenuLabel id={menuTitleId}>{statusChangeText.menuTitle}</DropdownMenuLabel>
-            {likelyStatuses.map((nextStatus) => (
-              <DropdownMenuItem key={nextStatus} onSelect={() => handleStatusSelect(nextStatus)}>
-                <StatusSwatch status={nextStatus} />
-                {nextStatus === status
-                  ? statusChangeText.again(t.status[nextStatus])
-                  : t.status[nextStatus]}
-              </DropdownMenuItem>
-            ))}
-            {likelyStatuses.length > 0 && <DropdownMenuSeparator />}
-            {otherStatuses.map((nextStatus) => (
-              <DropdownMenuItem key={nextStatus} onSelect={() => handleStatusSelect(nextStatus)}>
-                <StatusSwatch status={nextStatus} />
-                {t.status[nextStatus]}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuGroup>
+          <StatusMenuItems
+            current={status}
+            nextStatuses={groupNextStatuses([status])}
+            onSelect={handleStatusSelect}
+          />
         </DropdownMenuContent>
       </DropdownMenu>
       <MenuShield isOpen={isOpen} container={menuContainer} onClose={handleShieldClose} />

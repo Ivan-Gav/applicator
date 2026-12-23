@@ -1,0 +1,35 @@
+@reference "../../app/globals.css";
+
+/*
+ * What the browser scrolls to (a focused checkbox) stops above the bar: its
+ * height, taller on narrow where its buttons wrap below the count.
+ */
+:global(html):has(.bar) {
+  scroll-padding-bottom: 5rem;
+
+  @variant max-medium {
+    scroll-padding-bottom: 9rem;
+  }
+}
+
+/* The bar lies within that padding: without this, focusing its buttons scrolls the page. */
+.bar * {
+  scroll-margin-bottom: -9rem;
+}
+
+/* As the form's buttons: the surface takes the header's colour while stuck. */
+.bar {
+  container-type: scroll-state;
+}
+
+@container scroll-state(stuck: bottom) {
+  .surface {
+    background-color: var(--header);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .surface {
+    transition: background-color 200ms ease-out;
+  }
+}

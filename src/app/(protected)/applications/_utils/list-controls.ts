@@ -210,3 +210,15 @@ function toggleValue(
     candidate === status ? !statuses.includes(status) : statuses.includes(candidate),
   );
 }
+
+/**
+ * What a selection of rows belongs to: the view, its search and its filters.
+ * Equal for two states exactly when one only orders or extends the other's rows.
+ */
+export function buildSelectionScope({ view, query }: ListState): string {
+  return buildApplicationsPath(view, {
+    ...query,
+    sort: defaultListQuery.sort,
+    direction: defaultListQuery.direction,
+  });
+}

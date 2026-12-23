@@ -99,6 +99,37 @@ test.describe("with a stored session", () => {
     expect(results.violations).toEqual([]);
   });
 
+  test("applications list with rows selected and the action bar showing has no accessibility violations", async ({
+    page,
+  }) => {
+    const companyName = makeUniqueCompany("Selected Corp");
+    for (const positionTitle of ["Engineer", "Designer"]) {
+      await seedApplication(page.request, {
+        companyName,
+        positionTitle,
+        status: "applied",
+        appliedAt: new Date("2026-08-31T22:00:00.000Z"),
+      });
+    }
+    // Only this run's rows: the shared user holds others.
+    await page.goto(
+      buildApplicationsPath(ApplicationsView.Active, { ...defaultListQuery, search: companyName }),
+    );
+    await page
+      .getByRole("table", { name: t.title })
+      .getByRole("checkbox", {
+        name: t.selection.row(t.name({ companyName, positionTitle: "Engineer" })),
+      })
+      .check();
+    await expect(page.getByRole("checkbox", { name: t.selection.shown })).toHaveAttribute(
+      "aria-checked",
+      "mixed",
+    );
+    await expect(page.getByRole("region", { name: t.selection.count(1) })).toBeVisible();
+
+    await expectNoViolations(page);
+  });
+
   test("applications list with search, filters and order has no accessibility violations", async ({
     page,
   }) => {

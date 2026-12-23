@@ -7,14 +7,18 @@ import { requireUser } from "@/app/auth/_utils/require-user";
 import { routes, buildSignInPath } from "@/app/routes";
 import { type Application, StatusChangeFailure } from "@/domain/application/model";
 import { buildStatusTransition } from "@/domain/application/rules";
-import { createApplicationSchema } from "@/domain/application/schema";
+import { createApplicationSchema, MAX_BULK_APPLICATIONS } from "@/domain/application/schema";
 import { InMemoryApplicationRepository } from "@/test/in-memory-application.repository";
 import {
   archiveApplication,
+  archiveApplications,
   changeApplicationStatus,
+  changeApplicationsStatus,
   createApplication,
   deleteApplication,
+  deleteApplications,
   unarchiveApplication,
+  unarchiveApplications,
   updateApplication,
 } from "./actions";
 
@@ -360,7 +364,7 @@ describe("changeApplicationStatus", () => {
   });
 
   it("stores any move, an unlikely one included", async () => {
-    const created = await seedApplication({ status: "rejected" });
+    const created = await seedApplication({ status: "rejected", isAnotherRound: false });
 
     await expect(changeApplicationStatus(created.id, { status: "offer" })).resolves.toBeNull();
 
@@ -429,7 +433,7 @@ describe("changeApplicationStatus", () => {
     mockSignedOut();
 
     await expect(
-      changeApplicationStatus(created.id, { status: "screening" }),
+      changeApplicationStatus(created.id, { status: "screening", isAnotherRound: false }),
     ).rejects.toBeInstanceOf(Redirected);
 
     expect(createApplicationRepositoryForRequest).not.toHaveBeenCalled();
@@ -508,6 +512,232 @@ describe("deleteApplication", () => {
   });
 });
 
+describe("changeApplicationsStatus", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: friday });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("moves each application, each change journalled as a single one is", async () => {
+    const applied = await seedApplication({ status: "applied" });
+    const interview = await seedApplication({ status: "interview" });
+
+    await expect(
+      changeApplicationsStatus([applied.id, interview.id], {
+        status: "rejected",
+        isAnotherRound: false,
+      }),
+    ).resolves.toEqual({ succeededIds: [applied.id, interview.id] });
+
+    for (const created of [applied, interview]) {
+      expect(await findStored(created.id)).toEqual(
+        buildStatusTransition(created, "rejected", friday),
+      );
+      expect(await repository.listStatusHistory(sessionUser.id, created.id)).toEqual([
+        { status: created.status, occurredAt: created.statusChangedAt },
+        { status: "rejected", occurredAt: friday },
+      ]);
+    }
+    expect(revalidatePath).toHaveBeenCalledWith(routes.applications, "layout");
+  });
+
+  it("leaves one already in a status that does not repeat as it is, and counts it done", async () => {
+    const rejected = await seedApplication({ status: "rejected", isAnotherRound: false });
+
+    await expect(
+      changeApplicationsStatus([rejected.id], { status: "rejected", isAnotherRound: false }),
+    ).resolves.toEqual({
+      succeededIds: [rejected.id],
+    });
+
+    expect(await findStored(rejected.id)).toEqual(rejected);
+    expect(await repository.listStatusHistory(sessionUser.id, rejected.id)).toHaveLength(1);
+  });
+
+  it("records another round of a status that repeats when one is asked for", async () => {
+    const interview = await seedApplication({ status: "interview" });
+
+    await changeApplicationsStatus([interview.id], { status: "interview", isAnotherRound: true });
+
+    expect(await repository.listStatusHistory(sessionUser.id, interview.id)).toHaveLength(2);
+  });
+
+  it("leaves one already in a status that repeats as it is on a plain move, moving the others", async () => {
+    const applied = await seedApplication({ status: "applied" });
+    const interview = await seedApplication({ status: "interview" });
+
+    await expect(
+      changeApplicationsStatus([applied.id, interview.id], {
+        status: "interview",
+        isAnotherRound: false,
+      }),
+    ).resolves.toEqual({ succeededIds: [applied.id, interview.id] });
+
+    expect((await findStored(applied.id))?.status).toBe("interview");
+    expect(await findStored(interview.id)).toEqual(interview);
+    expect(await repository.listStatusHistory(sessionUser.id, interview.id)).toHaveLength(1);
+  });
+
+  it("names only the applications it moved when some are missing or another user's", async () => {
+    const mine = await seedApplication({ status: "applied" });
+    const theirs = await seedApplication({ status: "applied" }, INTRUDER);
+
+    await expect(
+      changeApplicationsStatus([MISSING_ID, mine.id, theirs.id], {
+        status: "screening",
+        isAnotherRound: false,
+      }),
+    ).resolves.toEqual({ succeededIds: [mine.id] });
+
+    expect((await findStored(mine.id))?.status).toBe("screening");
+    expect((await repository.find(INTRUDER, theirs.id))?.status).toBe("applied");
+  });
+
+  it("goes on with the others when storing one fails", async () => {
+    const first = await seedApplication({ status: "applied" });
+    const second = await seedApplication({ status: "applied" });
+    const record = repository.recordStatusTransition.bind(repository);
+    vi.spyOn(repository, "recordStatusTransition").mockImplementation((userId, from, moved) =>
+      moved.id === first.id
+        ? Promise.reject(new Error("unreachable"))
+        : record(userId, from, moved),
+    );
+
+    await expect(
+      changeApplicationsStatus([first.id, second.id], {
+        status: "screening",
+        isAnotherRound: false,
+      }),
+    ).resolves.toEqual({ succeededIds: [second.id] });
+
+    expect((await findStored(first.id))?.status).toBe("applied");
+    expect((await findStored(second.id))?.status).toBe("screening");
+  });
+
+  it.each([
+    ["an unknown status", [MISSING_ID], { status: "ghosted", isAnotherRound: false }],
+    ["no word on another round", [MISSING_ID], { status: "screening" }],
+    ["ids that are not ids", ["not-a-uuid"], { status: "screening", isAnotherRound: false }],
+    ["no ids", [], { status: "screening", isAnotherRound: false }],
+    ["no list", "not-a-list", { status: "screening", isAnotherRound: false }],
+    [
+      `more than ${MAX_BULK_APPLICATIONS} ids`,
+      Array.from(
+        { length: MAX_BULK_APPLICATIONS + 1 },
+        (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      ),
+      { status: "screening", isAnotherRound: false },
+    ],
+  ])("does nothing for %s", async (_, ids, input) => {
+    await expect(changeApplicationsStatus(ids, input)).resolves.toEqual({ succeededIds: [] });
+
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing without a session", async () => {
+    const created = await seedApplication({ status: "applied" });
+    mockSignedOut();
+
+    await expect(
+      changeApplicationsStatus([created.id], { status: "screening", isAnotherRound: false }),
+    ).rejects.toBeInstanceOf(Redirected);
+
+    expect(createApplicationRepositoryForRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe("archiveApplications and unarchiveApplications", () => {
+  it("archives each application and restores each, statuses untouched", async () => {
+    const first = await seedApplication({ status: "interview" });
+    const second = await seedApplication({ status: "applied" });
+
+    await expect(archiveApplications([first.id, second.id, first.id])).resolves.toEqual({
+      succeededIds: [first.id, second.id],
+    });
+
+    await expect(repository.listActive(sessionUser.id)).resolves.toEqual([]);
+    const archived = await repository.listArchived(sessionUser.id);
+    expect(archived.map(({ status }) => status).sort()).toEqual(["applied", "interview"]);
+
+    await expect(unarchiveApplications([first.id, second.id])).resolves.toEqual({
+      succeededIds: [first.id, second.id],
+    });
+
+    await expect(repository.listArchived(sessionUser.id)).resolves.toEqual([]);
+  });
+
+  it("names only those archived when archiving one fails", async () => {
+    const first = await seedApplication();
+    const second = await seedApplication();
+    const archive = repository.archive.bind(repository);
+    vi.spyOn(repository, "archive").mockImplementation((userId, id, at) =>
+      id === second.id ? Promise.reject(new Error("unreachable")) : archive(userId, id, at),
+    );
+
+    await expect(archiveApplications([first.id, second.id])).resolves.toEqual({
+      succeededIds: [first.id],
+    });
+
+    expect(await repository.listActive(sessionUser.id)).toEqual([second]);
+  });
+
+  it("does not archive another user's application", async () => {
+    const theirs = await seedApplication({}, INTRUDER);
+
+    await archiveApplications([theirs.id]);
+
+    await expect(repository.listActive(INTRUDER)).resolves.toEqual([theirs]);
+  });
+});
+
+describe("deleteApplications", () => {
+  it("removes each application", async () => {
+    const first = await seedApplication();
+    const second = await seedApplication();
+
+    await expect(deleteApplications([first.id, second.id])).resolves.toEqual({
+      succeededIds: [first.id, second.id],
+    });
+
+    await expect(repository.listActive(sessionUser.id)).resolves.toEqual([]);
+    expect(revalidatePath).toHaveBeenCalledWith(routes.applications, "layout");
+  });
+
+  it("names only those deleted when deleting one fails", async () => {
+    const first = await seedApplication();
+    const second = await seedApplication();
+    const remove = repository.delete.bind(repository);
+    vi.spyOn(repository, "delete").mockImplementation((userId, id) =>
+      id === first.id ? Promise.reject(new Error("unreachable")) : remove(userId, id),
+    );
+
+    await expect(deleteApplications([first.id, second.id])).resolves.toEqual({
+      succeededIds: [second.id],
+    });
+
+    await expect(findStored(first.id)).resolves.toEqual(first);
+  });
+
+  it("does not delete another user's application", async () => {
+    const theirs = await seedApplication({}, INTRUDER);
+
+    await deleteApplications([theirs.id]);
+
+    await expect(repository.find(INTRUDER, theirs.id)).resolves.toEqual(theirs);
+  });
+
+  it("deletes nothing without a session", async () => {
+    const created = await seedApplication();
+    mockSignedOut();
+
+    await expect(deleteApplications([created.id])).rejects.toBeInstanceOf(Redirected);
+
+    await expect(findStored(created.id)).resolves.toEqual(created);
+  });
+});
+
 describe("a read-only user", () => {
   // Each action with arguments that would change the seeded application.
   const writes: [string, (id: string) => Promise<unknown>][] = [
@@ -517,6 +747,13 @@ describe("a read-only user", () => {
     ["archiveApplication", (id) => archiveApplication(id)],
     ["unarchiveApplication", (id) => unarchiveApplication(id)],
     ["deleteApplication", (id) => deleteApplication(id)],
+    [
+      "changeApplicationsStatus",
+      (id) => changeApplicationsStatus([id], { status: "offer", isAnotherRound: false }),
+    ],
+    ["archiveApplications", (id) => archiveApplications([id])],
+    ["unarchiveApplications", (id) => unarchiveApplications([id])],
+    ["deleteApplications", (id) => deleteApplications([id])],
   ];
 
   it.each(writes)("is refused by %s before anything is read or stored", async (_, write) => {

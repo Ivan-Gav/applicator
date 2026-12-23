@@ -6,8 +6,9 @@ import { cn } from "@/lib/utils";
 import { FormattedDay } from "@/ui/FormattedDay";
 import { TableCell, TableRow } from "@/ui/kit/table";
 import { messages } from "@/ui/messages";
-import { ABOVE_ROW_LINK_CLASS, STRETCHED_ROW_LINK_CLASS } from "@/ui/row-link";
+import { CELL_LINK_CLASS } from "@/ui/row-link";
 import { type ApplicationActionHandlers, ApplicationActions } from "./ApplicationActions";
+import { SelectRowCheckbox } from "./SelectRowCheckbox";
 import { type ChangeStatus, StatusTag } from "./StatusTag";
 import { WaitingDays } from "./WaitingDays";
 import { getWaitingEmphasisClass } from "./waiting-emphasis";
@@ -35,7 +36,10 @@ export function ApplicationRow({ application, href, timeZone, now, actions }: Ap
   const name = t.name(application);
 
   return (
-    <TableRow className="relative hover:bg-accent">
+    <TableRow className="hover:bg-accent">
+      <TableCell>
+        <SelectRowCheckbox id={id} name={name} />
+      </TableCell>
       <TableCell>
         {appliedAt === null ? (
           <span className="text-muted-foreground">{t.notApplied}</span>
@@ -44,8 +48,11 @@ export function ApplicationRow({ application, href, timeZone, now, actions }: Ap
         )}
       </TableCell>
       <TableCell className="min-w-65 whitespace-normal max-wide:min-w-28 max-wide:wrap-anywhere">
-        {/* The one link of the row; its ::after covers the whole row. */}
-        <Link href={href} aria-label={name} className={STRETCHED_ROW_LINK_CLASS}>
+        <Link
+          href={href}
+          aria-label={name}
+          className={cn(CELL_LINK_CLASS, "block w-fit max-w-full")}
+        >
           <span
             className={cn("block font-semibold", isClosedStatus(status) && "text-muted-foreground")}
           >
@@ -62,9 +69,7 @@ export function ApplicationRow({ application, href, timeZone, now, actions }: Ap
         {workMode !== null && <span className={SECOND_LINE_CLASS}>{t.workMode[workMode]}</span>}
       </TableCell>
       <TableCell>
-        <div className={cn(ABOVE_ROW_LINK_CLASS, "w-fit")}>
-          <StatusTag application={application} changeStatus={actions.changeStatus} />
-        </div>
+        <StatusTag application={application} changeStatus={actions.changeStatus} />
       </TableCell>
       <TableCell
         className={cn(
@@ -78,12 +83,10 @@ export function ApplicationRow({ application, href, timeZone, now, actions }: Ap
         />
       </TableCell>
       <TableCell>
-        <div className={ABOVE_ROW_LINK_CLASS}>
-          <ApplicationActions
-            application={{ id, name, isArchived: archivedAt !== null }}
-            actions={actions}
-          />
-        </div>
+        <ApplicationActions
+          application={{ id, name, isArchived: archivedAt !== null }}
+          actions={actions}
+        />
       </TableCell>
     </TableRow>
   );

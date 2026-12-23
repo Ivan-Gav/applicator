@@ -21,12 +21,17 @@ import {
   buildApplicationListControls,
   buildApplicationSortLinks,
   buildApplicationSortOptions,
+  buildSelectionScope,
 } from "./_utils/list-controls";
 import {
   archiveApplication,
+  archiveApplications,
   changeApplicationStatus,
+  changeApplicationsStatus,
   deleteApplication,
+  deleteApplications,
   unarchiveApplication,
+  unarchiveApplications,
 } from "./actions";
 
 export const metadata: Metadata = {
@@ -38,6 +43,13 @@ const actions = {
   archive: archiveApplication,
   unarchive: unarchiveApplication,
   delete: deleteApplication,
+};
+
+const bulkActions = {
+  changeStatus: changeApplicationsStatus,
+  archive: archiveApplications,
+  unarchive: unarchiveApplications,
+  delete: deleteApplications,
 };
 
 // Protected by living inside (protected); the layout there decides on access.
@@ -72,6 +84,8 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
         controls={buildApplicationListControls({ view, query }, list, today)}
         sorting={buildApplicationSortLinks({ view, query })}
         sortOptions={buildApplicationSortOptions({ view, query })}
+        allMatching={list.allMatching}
+        selectionScope={buildSelectionScope({ view, query })}
         showMoreHref={
           list.shown.length < list.matching
             ? buildApplicationsPath(view, query, shown + APPLICATIONS_PAGE_SIZE)
@@ -84,6 +98,7 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
         timeZone={timeZone}
         now={now}
         actions={actions}
+        bulkActions={bulkActions}
       />
     </PageColumn>
   );

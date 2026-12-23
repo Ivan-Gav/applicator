@@ -61,6 +61,12 @@ test.describe("in the demo at 390px", () => {
     const [modeBox, leaveBox] = [await mode.boundingBox(), await leave.boundingBox()];
     const getMiddle = (box: typeof modeBox) => (box?.y ?? 0) + (box?.height ?? 0) / 2;
     expect(Math.abs(getMiddle(modeBox) - getMiddle(leaveBox))).toBeLessThanOrEqual(1);
+    // The badge of `next dev` is not part of the app, and may be moved over the band.
+    await page.evaluate(() => {
+      for (const badge of document.querySelectorAll<HTMLElement>("nextjs-portal")) {
+        badge.style.display = "none";
+      }
+    });
     // 44px around the 28px drawing: 7px past its edges still hits it.
     for (const past of [-7, (leaveBox?.height ?? 0) + 7]) {
       expect(
