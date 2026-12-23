@@ -268,6 +268,217 @@ test("a click outside the status menu or the delete dialog only closes it", asyn
   await expect(rowLink).toBeVisible();
 });
 
+const selection = t.selection;
+
+function getRowCheckbox(page: Page, company: string, position = "Engineer") {
+  return page.getByRole("table", { name: t.title }).getByRole("checkbox", {
+    name: selection.row(t.name({ companyName: company, positionTitle: position })),
+  });
+}
+
+function getHeaderCheckbox(page: Page) {
+  return page.getByRole("checkbox", { name: selection.shown });
+}
+
+// The action bar, named by how many are selected; absent while none are.
+function getSelectionBar(page: Page, count?: number) {
+  return count === undefined
+    ? page.getByRole("region", { name: /selected$/ })
+    : page.getByRole("region", { name: selection.count(count) });
+}
+
+test("rows are ticked one by one or a page at a time, every match on request, and the selection outlives more rows and a new order but not a search", async ({
+  page,
+}) => {
+  const day = 24 * 60 * 60 * 1000;
+  // One more than a page: "Company 50" is the newest, "Company 00" is not loaded at first.
+  await seedApplications(
+    page.request,
+    Array.from({ length: APPLICATIONS_PAGE_SIZE + 1 }, (_, index) => ({
+      companyName: `Company ${String(index).padStart(2, "0")}`,
+      positionTitle: "Engineer",
+      status: "applied",
+      appliedAt: new Date(firstOfSeptember.getTime() + index * day),
+    })),
+  );
+  const matchingCount = APPLICATIONS_PAGE_SIZE + 1;
+  const selectAllMatching = page.getByRole("button", {
+    name: selection.selectAllMatching(matchingCount),
+  });
+  await page.goto(routes.applications);
+  await expect(getSelectionBar(page)).toBeHidden();
+
+  await getRowCheckbox(page, "Company 50").check();
+  await getRowCheckbox(page, "Company 49").check();
+  await expect(getSelectionBar(page, 2)).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: selection.count(2) })).toBeAttached();
+  await expect(getHeaderCheckbox(page)).toHaveAttribute("aria-checked", "mixed");
+  await expect(selectAllMatching).toBeHidden();
+
+  // The header ticks the rows loaded only; every match is a separate step.
+  await getHeaderCheckbox(page).click();
+  await expect(getHeaderCheckbox(page)).toBeChecked();
+  await expect(getSelectionBar(page, APPLICATIONS_PAGE_SIZE)).toBeVisible();
+  await expect(selectAllMatching).toBeVisible();
+
+  await page.getByRole("link", { name: t.showMore }).click();
+  await expect(page.getByRole("table", { name: t.title }).getByRole("row")).toHaveCount(
+    matchingCount + 1,
+  );
+  await expect(getSelectionBar(page, APPLICATIONS_PAGE_SIZE)).toBeVisible();
+  await expect(getRowCheckbox(page, "Company 00")).not.toBeChecked();
+  await expect(getHeaderCheckbox(page)).toHaveAttribute("aria-checked", "mixed");
+
+  await page.getByRole("link", { name: t.columns.company }).click();
+  await expect(page.getByRole("columnheader", { name: t.columns.company })).toHaveAttribute(
+    "aria-sort",
+    "ascending",
+  );
+  // A new order starts at its first page again: "Company 50" is ticked but no longer loaded.
+  await expect(getSelectionBar(page, APPLICATIONS_PAGE_SIZE)).toBeVisible();
+  await expect(getRowCheckbox(page, "Company 49")).toBeChecked();
+  await expect(getRowCheckbox(page, "Company 00")).not.toBeChecked();
+
+  // Every match, the rows not loaded included.
+  await page.goto(routes.applications);
+  await getHeaderCheckbox(page).click();
+  await selectAllMatching.click();
+  await expect(getSelectionBar(page, matchingCount)).toBeVisible();
+  await expect(selectAllMatching).toBeHidden();
+
+  // A search, then a filter, each starts the selection over.
+  await page.getByRole("searchbox", { name: t.search.label }).fill("company 0");
+  await expect(page.getByRole("table", { name: t.title }).getByRole("row")).toHaveCount(11);
+  await expect(getSelectionBar(page)).toBeHidden();
+  await getRowCheckbox(page, "Company 05").check();
+  await expect(getSelectionBar(page, 1)).toBeVisible();
+  await page.getByRole("button", { name: `${t.status.applied} ${matchingCount}` }).click();
+  await expect(
+    page.getByRole("button", { name: `${t.status.applied} ${matchingCount}` }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(getSelectionBar(page)).toBeHidden();
+  await expect(getRowCheckbox(page, "Company 05")).not.toBeChecked();
+});
+
+test("the selected applications move to one status together, each change journalled", async ({
+  page,
+}) => {
+  const hooliId = await seedApplication(
+    page.request,
+    {
+      companyName: "Hooli",
+      positionTitle: "Engineer",
+      status: "applied",
+      appliedAt: firstOfSeptember,
+    },
+    firstOfSeptember,
+  );
+  await seedApplication(page.request, {
+    companyName: "Initech",
+    positionTitle: "Engineer",
+    status: "applied",
+    appliedAt: firstOfSeptember,
+  });
+  await seedApplication(page.request, {
+    companyName: "Untouched",
+    positionTitle: "Engineer",
+    status: "applied",
+    appliedAt: firstOfSeptember,
+  });
+  await page.goto(routes.applications);
+
+  await getRowCheckbox(page, "Hooli").check();
+  await getRowCheckbox(page, "Initech").check();
+  await getSelectionBar(page, 2).getByRole("button", { name: selection.changeStatus }).click();
+  const menu = page.getByRole("menu");
+  // The row's own menu, in the row's order.
+  await expect(menu.getByRole("menuitem")).toHaveText(
+    [...getLikelyNextStatuses("applied"), ...getOtherNextStatuses("applied")].map(
+      (to) => t.status[to],
+    ),
+  );
+  await menu.getByRole("menuitem", { name: t.status.screening }).click();
+
+  await expect(getStatusTag(page, "screening", "Hooli", "Engineer")).toBeVisible();
+  await expect(getStatusTag(page, "screening", "Initech", "Engineer")).toBeVisible();
+  await expect(getStatusTag(page, "applied", "Untouched", "Engineer")).toBeVisible();
+  await expect(getSelectionBar(page)).toBeHidden();
+
+  await page.reload();
+  await expect(getStatusTag(page, "screening", "Initech", "Engineer")).toBeVisible();
+  await page.goto(buildApplicationPath(hooliId));
+  await expect(page.getByRole("region", { name: t.page.history }).getByRole("listitem")).toHaveText(
+    [`${t.status.applied}${appliedOn}`, `${t.status.screening}${formatDay(new Date(), TIME_ZONE)}`],
+  );
+});
+
+test("the selection is archived, restored from the archived list, and deleted once confirmed", async ({
+  page,
+}) => {
+  await seedApplications(
+    page.request,
+    ["Umbrella", "Vandelay", "Wonka"].map((companyName) => ({
+      companyName,
+      positionTitle: "Engineer",
+    })),
+  );
+  await page.goto(routes.applications);
+
+  await getRowCheckbox(page, "Umbrella").check();
+  await getRowCheckbox(page, "Vandelay").check();
+  await getSelectionBar(page, 2).getByRole("button", { name: selection.archive }).click();
+  await expect(getRow(page, "Umbrella")).toBeHidden();
+  await expect(getRow(page, "Vandelay")).toBeHidden();
+  await expect(getSelectionBar(page)).toBeHidden();
+
+  await page.goto(buildApplicationsPath(ApplicationsView.Archived));
+  await getHeaderCheckbox(page).click();
+  const archivedBar = getSelectionBar(page, 2);
+  await expect(archivedBar.getByRole("button", { name: selection.archive })).toBeHidden();
+  await archivedBar.getByRole("button", { name: selection.unarchive }).click();
+  await expect(page.getByRole("heading", { name: t.emptyArchived.title })).toBeVisible();
+
+  await page.goto(routes.applications);
+  await getRowCheckbox(page, "Umbrella").check();
+  await getRowCheckbox(page, "Wonka").check();
+  await getSelectionBar(page, 2).getByRole("button", { name: selection.delete }).click();
+  const confirm = page.getByRole("alertdialog", { name: selection.deleteDialog.title(2) });
+  await expect(confirm).toContainText(selection.deleteDialog.description(2));
+  await confirm.getByRole("button", { name: selection.deleteDialog.confirm }).click();
+  await expect(confirm).toBeHidden();
+  await expect(getRow(page, "Umbrella")).toBeHidden();
+  await expect(getRow(page, "Wonka")).toBeHidden();
+
+  await page.reload();
+  await expect(getRow(page, "Vandelay")).toBeVisible();
+  await expect(getRow(page, "Umbrella")).toBeHidden();
+  await expect(getRow(page, "Wonka")).toBeHidden();
+});
+
+test("only the company and position link to the application; the other cells are text to select", async ({
+  page,
+}) => {
+  await seedApplication(page.request, {
+    companyName: "Soylent",
+    positionTitle: "Chef",
+    city: "Berlin",
+    status: "applied",
+    appliedAt: firstOfSeptember,
+  });
+  await page.goto(routes.applications);
+  const city = getRow(page, "Soylent").getByRole("cell", { name: "Berlin" });
+
+  // A triple click selects the cell's text and leaves the list.
+  await city.click({ clickCount: 3 });
+  await expect(page).toHaveURL(isAt(routes.applications));
+  expect(await page.evaluate(() => window.getSelection()?.toString().trim())).toBe("Berlin");
+
+  await getRow(page, "Soylent")
+    .getByRole("link", { name: t.name({ companyName: "Soylent", positionTitle: "Chef" }) })
+    .click();
+  await expect(page.getByRole("heading", { level: 1, name: "Soylent" })).toBeVisible();
+});
+
 test("the list shows a page at a time, and the server applies what the URL asks for", async ({
   page,
 }) => {
@@ -595,6 +806,34 @@ test("country and date applied filter the list, alone and with a status and a ci
 
 test.describe("on a narrow screen", () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  test("a card is ticked from a 44px target, and the bar's actions fit the screen", async ({
+    page,
+  }) => {
+    await seedApplications(page.request, buildFilterSeeds());
+    await page.goto(routes.applications);
+    const card = page.getByRole("list", { name: t.title }).getByRole("listitem").first();
+    const checkbox = card.getByRole("checkbox");
+    const box = await checkbox.boundingBox();
+    expect(box).not.toBeNull();
+    const { x, y, width, height } = box!;
+    // A raw mouse click does not wait for the checkbox to work.
+    await expect(checkbox).toBeEnabled();
+
+    // 21px from the centre on either side is still the checkbox.
+    await page.mouse.click(x + width / 2 + 21, y + height / 2);
+    await expect(checkbox).toBeChecked();
+    await page.mouse.click(x + width / 2, y + height / 2 - 21);
+    await expect(checkbox).not.toBeChecked();
+    await checkbox.check();
+
+    const bar = getSelectionBar(page, 1);
+    for (const action of [selection.changeStatus, selection.archive, selection.delete]) {
+      const button = bar.getByRole("button", { name: action });
+      await expect(button).toBeInViewport({ ratio: 1 });
+      expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    }
+  });
 
   test("the date fields sit on a row of their own and filter the cards", async ({ page }) => {
     await seedApplications(page.request, buildFilterSeeds());

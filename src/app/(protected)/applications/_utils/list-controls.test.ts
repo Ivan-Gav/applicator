@@ -18,6 +18,7 @@ import {
   buildApplicationListControls,
   buildApplicationSortLinks,
   buildApplicationSortOptions,
+  buildSelectionScope,
 } from "./list-controls";
 
 const VIEW = ApplicationsView.Active;
@@ -28,6 +29,7 @@ function buildView(overrides: Partial<ApplicationListView> = {}): ApplicationLis
     shown: [],
     total: 5,
     matching: 5,
+    allMatching: [],
     statusCounts: [
       { status: "applied", count: 3 },
       { status: "rejected", count: 2 },
@@ -342,5 +344,40 @@ describe("buildApplicationSortOptions", () => {
       direction: SortDirection.Ascending,
       isSelected: true,
     });
+  });
+});
+
+describe("buildSelectionScope", () => {
+  const query: ApplicationListQuery = {
+    ...defaultListQuery,
+    search: "acme",
+    statuses: ["applied"],
+    cities: ["Berlin"],
+  };
+  const scope = buildSelectionScope({ view: VIEW, query });
+
+  it("stays the same when only the order changes", () => {
+    expect(
+      buildSelectionScope({
+        view: VIEW,
+        query: { ...query, sort: ApplicationSort.Company, direction: SortDirection.Ascending },
+      }),
+    ).toBe(scope);
+  });
+
+  it.each<[string, Partial<ApplicationListQuery>]>([
+    ["the search", { search: "acm" }],
+    ["a status", { statuses: ["applied", "interview"] }],
+    ["a city", { cities: [] }],
+    ["a country", { countries: ["Germany"] }],
+    ["the first day applied", { appliedFrom: "2026-09-01" }],
+    ["the last day applied", { appliedTo: "2026-09-30" }],
+    ["waiting long", { isWaitingLongOnly: true }],
+  ])("changes with %s", (_, changed) => {
+    expect(buildSelectionScope({ view: VIEW, query: { ...query, ...changed } })).not.toBe(scope);
+  });
+
+  it("changes with the view", () => {
+    expect(buildSelectionScope({ view: ApplicationsView.Archived, query })).not.toBe(scope);
   });
 });

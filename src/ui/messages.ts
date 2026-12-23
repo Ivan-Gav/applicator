@@ -263,6 +263,37 @@ export const messages = {
       } satisfies Record<StatusChangeFailure, string>,
       failed: "The status could not be changed. Try again in a moment.",
     },
+    selection: {
+      // A row's or a card's checkbox.
+      row: (name: string) => `Select ${name}`,
+      // The table header's checkbox, for the rows loaded.
+      shown: "Select all shown",
+      count: (count: number) => `${count} selected`,
+      selectAllMatching: (count: number) => `Select all ${count} matching`,
+      clear: "Clear selection",
+      changeStatus: "Change status",
+      archive: "Archive",
+      unarchive: "Restore",
+      delete: "Delete",
+      partlyFailed: (succeeded: number, failed: number) =>
+        `${succeeded} of ${succeeded + failed} done. ${
+          failed === 1 ? "The one that failed is" : `The ${failed} that failed are`
+        } still selected.`,
+      failed: "Nothing was changed. Try again in a moment.",
+      // The request broke off: part of the selection may have been changed already.
+      unknown: "Something went wrong partway, and some may have changed. Reload the page to see.",
+      deleteDialog: {
+        title: (count: number) =>
+          count === 1 ? "Delete 1 application?" : `Delete ${count} applications?`,
+        description: (count: number) =>
+          `${count === 1 ? "It" : `All ${count}`} and ${
+            count === 1 ? "its" : "their"
+          } status history will be deleted permanently. This cannot be undone.`,
+        confirm: "Delete permanently",
+        deleting: "Deleting…",
+        cancel: "Cancel",
+      },
+    },
     deleteDialog: {
       title: "Delete this application?",
       description: (name: string) =>

@@ -212,6 +212,8 @@ export type ApplicationListView = {
   total: number;
   /** The applications the query lets through. */
   matching: number;
+  /** Every application the query lets through, shown or not, in the query's order. */
+  allMatching: Pick<Application, "id" | "status">[];
   /** In process order, only statuses the view holds, counted over the whole view. */
   statusCounts: StatusCount[];
   /** How many of the whole view wait long; their filter is offered only when some do. */
@@ -239,6 +241,7 @@ export function buildApplicationListView(
     shown: matching.slice(0, limit),
     total: applications.length,
     matching: matching.length,
+    allMatching: matching.map(({ id, status }) => ({ id, status })),
     statusCounts: applicationStatuses
       .map((status) => ({
         status,

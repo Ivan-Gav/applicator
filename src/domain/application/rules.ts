@@ -61,6 +61,45 @@ export function getOtherNextStatuses(from: ApplicationStatus): readonly Applicat
   return applicationStatuses.filter((to) => to !== from && !isLikelyTransition(from, to));
 }
 
+/** The statuses to offer as moves, the likely ones apart from the rest, each list in process order. */
+export type NextStatuses = {
+  likely: readonly ApplicationStatus[];
+  other: readonly ApplicationStatus[];
+};
+
+/**
+ * The moves to offer applications in the statuses `from`: while they share
+ * one status, its likely moves and then the rest; otherwise every status, none
+ * of them likely.
+ */
+export function groupNextStatuses(from: readonly ApplicationStatus[]): NextStatuses {
+  const [first] = from;
+  if (first !== undefined && from.every((status) => status === first)) {
+    return { likely: getLikelyNextStatuses(first), other: getOtherNextStatuses(first) };
+  }
+  return { likely: [], other: applicationStatuses };
+}
+
+/**
+ * Whether moving from `from` to `to` changes anything: a new status, or,
+ * when asked for, another round of one that repeats.
+ */
+export function isStatusChange(
+  from: ApplicationStatus,
+  to: ApplicationStatus,
+  { isAnotherRound }: { isAnotherRound: boolean },
+): boolean {
+  return from !== to || (isAnotherRound && isLikelyTransition(from, to));
+}
+
+/**
+ * Whether choosing `to` for applications in the statuses `from` asks for
+ * another round: they are all in `to` already, and it repeats.
+ */
+export function isAnotherRound(from: readonly ApplicationStatus[], to: ApplicationStatus): boolean {
+  return from.length > 0 && from.every((status) => status === to) && isLikelyTransition(to, to);
+}
+
 export function isClosedStatus(status: ApplicationStatus): boolean {
   return closedStatuses.includes(status);
 }

@@ -414,6 +414,27 @@ describe("buildApplicationListView", () => {
     expect(view.total).toBe(4);
   });
 
+  it("names every matching application with its status, those not shown included, in the query's order", () => {
+    const withIds = applications.map((application, index) => ({
+      ...application,
+      id: `00000000-0000-4000-8000-00000000000${index}`,
+    }));
+
+    const view = buildApplicationListView(
+      withIds,
+      { ...defaultListQuery, statuses: ["applied", "interview"] },
+      1,
+      context,
+    );
+
+    // Globex, Hooli, Acme: applied most recently first.
+    expect(view.allMatching).toEqual([
+      { id: "00000000-0000-4000-8000-000000000001", status: "applied" },
+      { id: "00000000-0000-4000-8000-000000000002", status: "interview" },
+      { id: "00000000-0000-4000-8000-000000000000", status: "applied" },
+    ]);
+  });
+
   it("counts every status the view holds, in process order, whatever the filters", () => {
     const view = buildApplicationListView(
       applications,

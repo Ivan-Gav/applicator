@@ -9,3 +9,7 @@ export const STRETCHED_ROW_LINK_CLASS =
 // Lifts a control above the link stretched over the row; while a popover is
 // open inside it, above the lifted controls of the other rows too.
 export const ABOVE_ROW_LINK_CLASS = "relative z-10 has-data-[slot=popover-content]:z-30";
+
+/** A link that is one cell's content only, the rest of the row left as text. */
+export const CELL_LINK_CLASS =
+  "rounded-xs outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";

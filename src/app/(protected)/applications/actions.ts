@@ -6,12 +6,21 @@ import type { ZodError } from "zod";
 import { createApplicationRepositoryForRequest } from "@/adapters/supabase/application.repository";
 import { requireWriter } from "@/app/auth/_utils/require-writer";
 import { routes } from "@/app/routes";
-import { StatusChangeFailure } from "@/domain/application/model";
-import { buildStatusTransition } from "@/domain/application/rules";
+import { settleEach } from "@/lib/settle-each";
+import type { ApplicationRepository } from "@/domain/application/repository";
+import {
+  type Application,
+  type ApplicationStatus,
+  type BulkOutcome,
+  StatusChangeFailure,
+} from "@/domain/application/model";
+import { buildStatusTransition, isStatusChange } from "@/domain/application/rules";
 import {
   type ApplicationField,
   type ApplicationRejection,
   applicationIdSchema,
+  applicationIdsSchema,
+  bulkStatusChangeSchema,
   attachedVersionIdsSchema,
   createApplicationSchema,
   findInvalidApplicationFields,
@@ -125,15 +134,22 @@ export async function changeApplicationStatus(
   }
   const repository = await createApplicationRepositoryForRequest();
   const current = await repository.find(user.id, applicationId.data);
-  if (!current) {
-    return StatusChangeFailure.Outdated;
-  }
-  const moved = buildStatusTransition(current, change.data.status, new Date());
-  if (!(await repository.recordStatusTransition(user.id, current.status, moved))) {
+  if (!current || !(await recordMove(repository, user.id, current, change.data.status))) {
     return StatusChangeFailure.Outdated;
   }
   revalidateApplications();
   return null;
+}
+
+// Moves `current` to `status`, dated now, while its stored status is still the one read.
+function recordMove(
+  repository: ApplicationRepository,
+  userId: string,
+  current: Application,
+  status: ApplicationStatus,
+): Promise<boolean> {
+  const moved = buildStatusTransition(current, status, new Date());
+  return repository.recordStatusTransition(userId, current.status, moved);
 }
 
 export async function archiveApplication(id: unknown): Promise<void> {
@@ -167,4 +183,81 @@ export async function deleteApplication(id: unknown): Promise<void> {
   const repository = await createApplicationRepositoryForRequest();
   await repository.delete(user.id, applicationId.data);
   revalidateApplications();
+}
+
+// Requests to storage in flight at once for one action on several applications.
+const BULK_CONCURRENCY = 8;
+
+/**
+ * Runs `apply` for each of the user's applications `ids` names, each on its
+ * own: one that fails leaves the others done. Ids that do not parse do nothing.
+ */
+async function applyToEach(
+  userId: string,
+  ids: unknown,
+  apply: (repository: ApplicationRepository, id: string) => Promise<boolean>,
+): Promise<BulkOutcome> {
+  const applicationIds = applicationIdsSchema.safeParse(ids);
+  if (!applicationIds.success) {
+    return { succeededIds: [] };
+  }
+  const repository = await createApplicationRepositoryForRequest();
+  const { succeeded } = await settleEach(
+    applicationIds.data,
+    (id) => apply(repository, id),
+    BULK_CONCURRENCY,
+  );
+  if (succeeded.length > 0) {
+    revalidateApplications();
+  }
+  return { succeededIds: succeeded };
+}
+
+/**
+ * Moves each application to the status, each change recorded as a single one
+ * is. One already in that status is left as it is, and counted done, unless
+ * another round is asked for and the status repeats.
+ */
+export async function changeApplicationsStatus(ids: unknown, input: unknown): Promise<BulkOutcome> {
+  const user = await requireWriter();
+  const change = bulkStatusChangeSchema.safeParse(input);
+  if (!change.success) {
+    return { succeededIds: [] };
+  }
+  const { status, isAnotherRound } = change.data;
+  return applyToEach(user.id, ids, async (repository, id) => {
+    const current = await repository.find(user.id, id);
+    if (!current) {
+      return false;
+    }
+    return (
+      !isStatusChange(current.status, status, { isAnotherRound }) ||
+      recordMove(repository, user.id, current, status)
+    );
+  });
+}
+
+export async function archiveApplications(ids: unknown): Promise<BulkOutcome> {
+  const user = await requireWriter();
+  const at = new Date();
+  return applyToEach(user.id, ids, async (repository, id) => {
+    await repository.archive(user.id, id, at);
+    return true;
+  });
+}
+
+export async function unarchiveApplications(ids: unknown): Promise<BulkOutcome> {
+  const user = await requireWriter();
+  return applyToEach(user.id, ids, async (repository, id) => {
+    await repository.unarchive(user.id, id);
+    return true;
+  });
+}
+
+export async function deleteApplications(ids: unknown): Promise<BulkOutcome> {
+  const user = await requireWriter();
+  return applyToEach(user.id, ids, async (repository, id) => {
+    await repository.delete(user.id, id);
+    return true;
+  });
 }

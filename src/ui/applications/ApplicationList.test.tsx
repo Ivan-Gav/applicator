@@ -1,14 +1,19 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitForElementToBeRemoved, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Application } from "@/domain/application/model";
 import { formatDay, formatShortDay } from "@/lib/date";
+import { applicationStatuses } from "@/domain/application/model";
+import { getLikelyNextStatuses, getOtherNextStatuses } from "@/domain/application/rules";
+import { MAX_BULK_APPLICATIONS } from "@/domain/application/schema";
 import { buildApplication } from "@/test/application.fixture";
 import { messages } from "@/ui/messages";
 import { ApplicationSort, LONG_WAIT_DAYS, SortDirection } from "@/domain/application/list";
 import type { SortLink } from "@/ui/SortableHead";
 import type { SortOption } from "@/ui/SortSelect";
 import { type ApplicationListControls, ApplicationList } from "./ApplicationList";
+import type { SelectableApplication } from "./row-selection";
+import type { ApplicationBulkActions } from "./SelectionBar";
 
 // The search, the filter chips and the sort select navigate through the router.
 const mockPush = vi.fn();
@@ -36,7 +41,21 @@ type ListOptions = {
   isFilteredToNothing?: boolean;
   showMoreHref?: string | null;
   controls?: ApplicationListControls | null;
+  /** Every matching application; the shown ones unless given. */
+  allMatching?: readonly SelectableApplication[];
+  selectionScope?: string;
+  bulkActions?: ApplicationBulkActions;
 };
+
+function buildBulkActions(): ApplicationBulkActions {
+  const succeedAll = (ids: string[]) => Promise.resolve({ succeededIds: ids });
+  return {
+    changeStatus: vi.fn(succeedAll),
+    archive: vi.fn(succeedAll),
+    unarchive: vi.fn(succeedAll),
+    delete: vi.fn(succeedAll),
+  };
+}
 
 // Ordered by the applied day, newest first, as by default.
 const sorting = Object.fromEntries(
@@ -87,21 +106,26 @@ const controls: ApplicationListControls = {
   isFiltered: true,
 };
 
-function renderList(
+function buildListElement(
   applications: Application[],
   {
     isArchived = false,
     isFilteredToNothing = false,
     showMoreHref = null,
     controls = null,
+    allMatching = applications,
+    selectionScope = "/list",
+    bulkActions = buildBulkActions(),
   }: ListOptions = {},
 ) {
-  render(
+  return (
     <ApplicationList
       applications={applications}
       isArchived={isArchived}
       isFilteredToNothing={isFilteredToNothing}
       showMoreHref={showMoreHref}
+      allMatching={allMatching.map(({ id, status }) => ({ id, status }))}
+      selectionScope={selectionScope}
       controls={controls}
       sorting={sorting}
       sortOptions={sortOptions}
@@ -112,8 +136,13 @@ function renderList(
       timeZone={TIME_ZONE}
       now={now}
       actions={actions}
-    />,
+      bulkActions={bulkActions}
+    />
   );
+}
+
+function renderList(applications: Application[], options: ListOptions = {}) {
+  return render(buildListElement(applications, options));
 }
 
 function getRows(table: HTMLElement) {
@@ -172,6 +201,7 @@ describe("ApplicationList", () => {
         .getAllByRole("columnheader")
         .map((header) => header.textContent),
     ).toEqual([
+      "",
       `${t.columns.appliedAt}${messages.list.sortIndicator.desc}`,
       t.columns.company,
       t.columns.city,
@@ -186,7 +216,7 @@ describe("ApplicationList", () => {
     }
     const cells = within(newest).getAllByRole("cell");
     // The position alone on wide; on medium, where the City column is not shown, with the city.
-    expect(cells.slice(0, 3).map((cell) => cell.textContent)).toEqual([
+    expect(cells.slice(1, 4).map((cell) => cell.textContent)).toEqual([
       formatDay(appliedAt, TIME_ZONE),
       `GlobexPlatform Engineer${t.positionAndCity("Platform Engineer", "Berlin")}`,
       `Berlin${t.workMode.hybrid}`,
@@ -203,10 +233,10 @@ describe("ApplicationList", () => {
         ),
       }),
     ).toBeVisible();
-    expect(cells[4]).toHaveTextContent(t.waiting.daysSpoken(14));
+    expect(cells[5]).toHaveTextContent(t.waiting.daysSpoken(14));
     expect(newest).not.toHaveTextContent("Not for the row");
     expect(newest).not.toHaveTextContent("60,000");
-    expect(within(oldest).getAllByRole("cell")[0]).toHaveTextContent(t.notApplied);
+    expect(within(oldest).getAllByRole("cell")[1]).toHaveTextContent(t.notApplied);
   });
 
   it("counts waiting days in one format, and none for a closed application", () => {
@@ -220,9 +250,9 @@ describe("ApplicationList", () => {
     ]);
 
     const [waiting, closed] = getRows(getTable());
-    expect(within(waiting!).getAllByRole("cell")[4]).toHaveTextContent(t.waiting.days(76));
-    expect(within(closed!).getAllByRole("cell")[4]).toHaveTextContent(t.waiting.none);
-    expect(within(closed!).getAllByRole("cell")[4]).toHaveTextContent(t.waiting.noneSpoken);
+    expect(within(waiting!).getAllByRole("cell")[5]).toHaveTextContent(t.waiting.days(76));
+    expect(within(closed!).getAllByRole("cell")[5]).toHaveTextContent(t.waiting.none);
+    expect(within(closed!).getAllByRole("cell")[5]).toHaveTextContent(t.waiting.noneSpoken);
   });
 
   it("opens an application from its row, through one link named after it", () => {
@@ -238,6 +268,22 @@ describe("ApplicationList", () => {
     expect(
       screen.queryByRole("link", { name: t.actions.label("Edit", name) }),
     ).not.toBeInTheDocument();
+  });
+
+  it("links only the company and position, leaving the other cells and the card's other lines as text", () => {
+    renderList([buildApplication({ city: "Berlin", appliedAt })]);
+    const name = t.name({ companyName: "Acme", positionTitle: "Engineer" });
+
+    const [row] = getRows(getTable());
+    const cells = within(row!).getAllByRole("cell");
+    expect(within(row!).getAllByRole("link")).toHaveLength(1);
+    expect(within(cells[2]!).getByRole("link", { name })).toHaveTextContent(/^AcmeEngineer/);
+    for (const textCell of [cells[1], cells[3], cells[5]]) {
+      expect(within(textCell!).queryByRole("link")).not.toBeInTheDocument();
+    }
+    const [card] = getCards();
+    expect(within(card!).getAllByRole("link")).toHaveLength(1);
+    expect(within(card!).getByRole("link", { name })).toHaveTextContent(/^Acme$/);
   });
 
   it("offers each row's actions named after its application", () => {
@@ -306,7 +352,7 @@ describe("ApplicationList", () => {
       within(table).queryByRole("columnheader", { name: t.columns.waiting }),
     ).not.toBeInTheDocument();
     const [row] = getRows(table);
-    const cell = within(row!).getAllByRole("cell")[4];
+    const cell = within(row!).getAllByRole("cell")[5];
     expect(cell).toHaveTextContent(t.waiting.days(60));
     expect(cell).not.toHaveClass("font-semibold");
   });
@@ -410,7 +456,7 @@ describe("ApplicationList", () => {
   // The table's Waiting cell; cards show the day applied instead.
   function getWaitingCell() {
     const [row] = getRows(getTable());
-    const cell = row && within(row).getAllByRole("cell")[4];
+    const cell = row && within(row).getAllByRole("cell")[5];
     if (!cell) {
       throw new Error("expected one row");
     }
@@ -457,5 +503,430 @@ describe("ApplicationList", () => {
 
     expect(screen.queryByRole("search")).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: t.filters.label })).not.toBeInTheDocument();
+  });
+
+  describe("selecting rows", () => {
+    const selectionText = t.selection;
+    const globex = buildApplication({
+      id: "00000000-0000-4000-8000-0000000000b1",
+      companyName: "Globex",
+      status: "applied",
+    });
+    const hooli = buildApplication({
+      id: "00000000-0000-4000-8000-0000000000b2",
+      companyName: "Hooli",
+      status: "applied",
+    });
+    const initech = buildApplication({
+      id: "00000000-0000-4000-8000-0000000000b3",
+      companyName: "Initech",
+      status: "interview",
+    });
+
+    // In the table; the cards on narrow carry the same checkbox.
+    function getRowCheckbox(application: Application) {
+      return within(getTable()).getByRole("checkbox", {
+        name: selectionText.row(t.name(application)),
+      });
+    }
+
+    function getHeaderCheckbox() {
+      return screen.getByRole("checkbox", { name: selectionText.shown });
+    }
+
+    function getBar(count: number) {
+      return screen.getByRole("region", { name: selectionText.count(count) });
+    }
+
+    function queryActions() {
+      return screen.queryByRole("button", { name: selectionText.changeStatus });
+    }
+
+    it("offers the actions only while rows are ticked, and announces how many are", async () => {
+      renderList([globex, hooli]);
+      const user = userEvent.setup();
+      expect(queryActions()).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("");
+
+      await user.click(getRowCheckbox(globex));
+
+      expect(screen.getByRole("status")).toHaveTextContent(selectionText.count(1));
+      const bar = getBar(1);
+      for (const action of [
+        selectionText.changeStatus,
+        selectionText.archive,
+        selectionText.delete,
+      ]) {
+        expect(within(bar).getByRole("button", { name: action })).toBeVisible();
+      }
+      const [globexCard] = getCards();
+      expect(
+        within(globexCard!).getByRole("checkbox", { name: selectionText.row(t.name(globex)) }),
+      ).toBeChecked();
+
+      await user.click(getRowCheckbox(globex));
+
+      expect(queryActions()).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("");
+    });
+
+    it("shows the header checkbox mixed while some rows are ticked, ticks every row shown, then none", async () => {
+      renderList([globex, hooli]);
+      const user = userEvent.setup();
+      expect(getHeaderCheckbox()).not.toBeChecked();
+
+      await user.click(getRowCheckbox(globex));
+      expect(getHeaderCheckbox()).toBePartiallyChecked();
+
+      await user.click(getHeaderCheckbox());
+      expect(getHeaderCheckbox()).toBeChecked();
+      expect(getRowCheckbox(hooli)).toBeChecked();
+      expect(getBar(2)).toBeVisible();
+
+      await user.click(getHeaderCheckbox());
+      expect(getRowCheckbox(globex)).not.toBeChecked();
+      expect(queryActions()).not.toBeInTheDocument();
+    });
+
+    it("offers ticking every matching row, naming how many, once all rows shown are ticked", async () => {
+      renderList([globex, hooli], { allMatching: [globex, hooli, initech] });
+      const user = userEvent.setup();
+      const selectAll = () =>
+        screen.queryByRole("button", { name: selectionText.selectAllMatching(3) });
+
+      await user.click(getRowCheckbox(globex));
+      expect(selectAll()).not.toBeInTheDocument();
+      await user.click(getHeaderCheckbox());
+      await user.click(selectAll()!);
+
+      expect(getBar(3)).toBeVisible();
+      expect(selectAll()).not.toBeInTheDocument();
+    });
+
+    it("keeps the selection as rows are added or reordered, and clears it when the search or filters change", async () => {
+      const { rerender } = renderList([globex], { allMatching: [globex, hooli] });
+      const user = userEvent.setup();
+      await user.click(getRowCheckbox(globex));
+
+      rerender(buildListElement([hooli, globex], { allMatching: [hooli, globex] }));
+      expect(getRowCheckbox(globex)).toBeChecked();
+      expect(getBar(1)).toBeVisible();
+
+      rerender(
+        buildListElement([hooli, globex], {
+          allMatching: [hooli, globex],
+          selectionScope: "/list?q=o",
+        }),
+      );
+      expect(getRowCheckbox(globex)).not.toBeChecked();
+      expect(queryActions()).not.toBeInTheDocument();
+    });
+
+    it("moves every selected application from the row's own menu, then clears the selection", async () => {
+      const bulkActions = buildBulkActions();
+      renderList([globex, hooli], { bulkActions });
+      const user = userEvent.setup();
+      await user.click(getHeaderCheckbox());
+
+      await user.click(screen.getByRole("button", { name: selectionText.changeStatus }));
+      const menu = screen.getByRole("menu");
+      expect(
+        within(menu)
+          .getAllByRole("menuitem")
+          .map((item) => item.textContent),
+      ).toEqual(
+        [...getLikelyNextStatuses("applied"), ...getOtherNextStatuses("applied")].map(
+          (status) => t.status[status],
+        ),
+      );
+      await user.click(within(menu).getByRole("menuitem", { name: t.status.screening }));
+
+      expect(bulkActions.changeStatus).toHaveBeenCalledWith([globex.id, hooli.id], {
+        status: "screening",
+        isAnotherRound: false,
+      });
+      expect(queryActions()).not.toBeInTheDocument();
+    });
+
+    it("offers applications in different statuses every status, in process order", async () => {
+      renderList([globex, initech]);
+      const user = userEvent.setup();
+      await user.click(getHeaderCheckbox());
+
+      await user.click(screen.getByRole("button", { name: selectionText.changeStatus }));
+
+      expect(
+        within(screen.getByRole("menu"))
+          .getAllByRole("menuitem")
+          .map((item) => item.textContent),
+      ).toEqual(applicationStatuses.map((status) => t.status[status]));
+    });
+
+    it("archives the selection, and restores it on the archived list", async () => {
+      const bulkActions = buildBulkActions();
+      const { unmount } = renderList([globex], { bulkActions });
+      const user = userEvent.setup();
+      await user.click(getRowCheckbox(globex));
+      await user.click(screen.getByRole("button", { name: selectionText.archive }));
+      expect(bulkActions.archive).toHaveBeenCalledWith([globex.id]);
+      unmount();
+
+      renderList([globex], { bulkActions, isArchived: true });
+      await user.click(
+        within(getTable(t.views.archived)).getByRole("checkbox", {
+          name: selectionText.row(t.name(globex)),
+        }),
+      );
+      expect(screen.queryByRole("button", { name: selectionText.archive })).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: selectionText.unarchive }));
+      expect(bulkActions.unarchive).toHaveBeenCalledWith([globex.id]);
+    });
+
+    it("deletes only once confirmed, naming how many and that it cannot be undone", async () => {
+      const bulkActions = buildBulkActions();
+      renderList([globex, hooli], { bulkActions });
+      const user = userEvent.setup();
+      await user.click(getHeaderCheckbox());
+
+      await user.click(screen.getByRole("button", { name: selectionText.delete }));
+      const confirm = screen.getByRole("alertdialog", {
+        name: selectionText.deleteDialog.title(2),
+      });
+      expect(confirm).toHaveTextContent(selectionText.deleteDialog.description(2));
+      expect(bulkActions.delete).not.toHaveBeenCalled();
+      await user.click(
+        within(confirm).getByRole("button", { name: selectionText.deleteDialog.confirm }),
+      );
+
+      expect(bulkActions.delete).toHaveBeenCalledWith([globex.id, hooli.id]);
+      expect(
+        screen.queryByRole("alertdialog", { name: selectionText.deleteDialog.title(2) }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("says how many were done when some fail, and keeps those selected", async () => {
+      const bulkActions = {
+        ...buildBulkActions(),
+        archive: vi.fn(() => Promise.resolve({ succeededIds: [globex.id] })),
+      };
+      renderList([globex, hooli], { bulkActions });
+      const user = userEvent.setup();
+      await user.click(getHeaderCheckbox());
+
+      await user.click(screen.getByRole("button", { name: selectionText.archive }));
+
+      expect(screen.getByRole("alert")).toHaveTextContent(selectionText.partlyFailed(1, 1));
+      expect(getRowCheckbox(hooli)).toBeChecked();
+      expect(getRowCheckbox(globex)).not.toBeChecked();
+      expect(screen.getByRole("status")).toHaveTextContent(selectionText.count(1));
+    });
+
+    it("asks for another round only from the shared status's own entry", async () => {
+      const otherInterview = buildApplication({
+        id: "00000000-0000-4000-8000-0000000000b4",
+        companyName: "Vandelay",
+        status: "interview",
+      });
+      const bulkActions = buildBulkActions();
+      const { unmount } = renderList([initech, otherInterview], { bulkActions });
+      const user = userEvent.setup();
+      await user.click(getHeaderCheckbox());
+      await user.click(screen.getByRole("button", { name: selectionText.changeStatus }));
+      await user.click(
+        screen.getByRole("menuitem", { name: t.statusChange.again(t.status.interview) }),
+      );
+      expect(bulkActions.changeStatus).toHaveBeenLastCalledWith([initech.id, otherInterview.id], {
+        status: "interview",
+        isAnotherRound: true,
+      });
+      unmount();
+
+      renderList([globex, initech], { bulkActions });
+      await user.click(getHeaderCheckbox());
+      await user.click(screen.getByRole("button", { name: selectionText.changeStatus }));
+      await user.click(screen.getByRole("menuitem", { name: t.status.interview }));
+      expect(bulkActions.changeStatus).toHaveBeenLastCalledWith([globex.id, initech.id], {
+        status: "interview",
+        isAnotherRound: false,
+      });
+    });
+
+    it("does not bring back a cleared selection when the search or filters return to what they were", async () => {
+      const { rerender } = renderList([globex, hooli]);
+      const user = userEvent.setup();
+      await user.click(getRowCheckbox(globex));
+
+      rerender(buildListElement([globex, hooli], { selectionScope: "/list?status=applied" }));
+      rerender(buildListElement([globex, hooli]));
+
+      expect(getRowCheckbox(globex)).not.toBeChecked();
+      expect(queryActions()).not.toBeInTheDocument();
+    });
+
+    it("keeps rows ticked while an action runs, unticking only those it did", async () => {
+      let finishArchiving: (outcome: { succeededIds: string[] }) => void = () => {};
+      const bulkActions = {
+        ...buildBulkActions(),
+        archive: vi.fn(
+          () =>
+            new Promise<{ succeededIds: string[] }>((resolve) => {
+              finishArchiving = resolve;
+            }),
+        ),
+      };
+      renderList([globex, hooli, initech], { bulkActions });
+      const user = userEvent.setup();
+      await user.click(getRowCheckbox(globex));
+      await user.click(screen.getByRole("button", { name: selectionText.archive }));
+
+      await user.click(getRowCheckbox(hooli));
+      finishArchiving({ succeededIds: [globex.id] });
+
+      expect(await screen.findByRole("region", { name: selectionText.count(1) })).toBeVisible();
+      expect(getRowCheckbox(globex)).not.toBeChecked();
+      expect(getRowCheckbox(hooli)).toBeChecked();
+    });
+
+    it("keeps the delete dialog open until the deletion settles, whatever closes it", async () => {
+      let finishDeleting: (outcome: { succeededIds: string[] }) => void = () => {};
+      const bulkActions = {
+        ...buildBulkActions(),
+        delete: vi.fn(
+          () =>
+            new Promise<{ succeededIds: string[] }>((resolve) => {
+              finishDeleting = resolve;
+            }),
+        ),
+      };
+      renderList([globex], { bulkActions });
+      const user = userEvent.setup();
+      await user.click(getRowCheckbox(globex));
+      await user.click(screen.getByRole("button", { name: selectionText.delete }));
+      await user.click(screen.getByRole("button", { name: selectionText.deleteDialog.confirm }));
+
+      const confirm = screen.getByRole("alertdialog", {
+        name: selectionText.deleteDialog.title(1),
+      });
+      expect(
+        within(confirm).getByRole("button", { name: selectionText.deleteDialog.cancel }),
+      ).toBeDisabled();
+      await user.keyboard("{Escape}");
+      expect(confirm).toBeInTheDocument();
+
+      finishDeleting({ succeededIds: [globex.id] });
+      await waitForElementToBeRemoved(confirm);
+    });
+
+    it("keeps the whole selection and says nothing changed when nothing was done", async () => {
+      const bulkActions = {
+        ...buildBulkActions(),
+        archive: vi.fn(() => Promise.resolve({ succeededIds: [] })),
+      };
+      renderList([globex, hooli], { bulkActions });
+      const user = userEvent.setup();
+      await user.click(getHeaderCheckbox());
+
+      await user.click(screen.getByRole("button", { name: selectionText.archive }));
+
+      expect(screen.getByRole("alert")).toHaveTextContent(selectionText.failed);
+      expect(getBar(2)).toBeVisible();
+    });
+
+    it("does not claim nothing changed when the request breaks off", async () => {
+      const bulkActions = {
+        ...buildBulkActions(),
+        delete: vi.fn(() => Promise.reject(new Error("offline"))),
+      };
+      renderList([globex, hooli], { bulkActions });
+      const user = userEvent.setup();
+      await user.click(getHeaderCheckbox());
+
+      await user.click(screen.getByRole("button", { name: selectionText.delete }));
+      await user.click(screen.getByRole("button", { name: selectionText.deleteDialog.confirm }));
+
+      expect(screen.getByRole("alert")).toHaveTextContent(selectionText.unknown);
+      expect(getBar(2)).toBeVisible();
+    });
+
+    it("forgets what the last action came to once the selection is changed", async () => {
+      const bulkActions = {
+        ...buildBulkActions(),
+        archive: vi.fn(() => Promise.resolve({ succeededIds: [globex.id] })),
+      };
+      renderList([globex, hooli], { bulkActions });
+      const user = userEvent.setup();
+      await user.click(getHeaderCheckbox());
+      await user.click(screen.getByRole("button", { name: selectionText.archive }));
+      expect(screen.getByRole("alert")).toHaveTextContent(selectionText.partlyFailed(1, 1));
+
+      await user.click(screen.getByRole("button", { name: selectionText.clear }));
+      await user.click(getRowCheckbox(hooli));
+
+      expect(getBar(1)).toBeVisible();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("forgets a row that stops matching, so it is not ticked again when it matches once more", async () => {
+      const { rerender } = renderList([globex, hooli]);
+      const user = userEvent.setup();
+      await user.click(getRowCheckbox(globex));
+
+      rerender(buildListElement([hooli]));
+      rerender(buildListElement([globex, hooli]));
+
+      expect(getRowCheckbox(globex)).not.toBeChecked();
+      expect(queryActions()).not.toBeInTheDocument();
+    });
+
+    it(`sends a selection larger than ${MAX_BULK_APPLICATIONS} in batches, one after another`, async () => {
+      const many = Array.from({ length: MAX_BULK_APPLICATIONS + 1 }, (_, index) =>
+        buildApplication({
+          id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+          companyName: `Company ${index}`,
+        }),
+      );
+      const bulkActions = buildBulkActions();
+      renderList(many.slice(0, 1), { allMatching: many, bulkActions });
+      const user = userEvent.setup();
+      await user.click(getHeaderCheckbox());
+      await user.click(
+        screen.getByRole("button", { name: selectionText.selectAllMatching(many.length) }),
+      );
+
+      await user.click(screen.getByRole("button", { name: selectionText.archive }));
+
+      const ids = many.map(({ id }) => id);
+      expect(bulkActions.archive).toHaveBeenCalledTimes(2);
+      expect(bulkActions.archive).toHaveBeenNthCalledWith(1, ids.slice(0, MAX_BULK_APPLICATIONS));
+      expect(bulkActions.archive).toHaveBeenNthCalledWith(2, ids.slice(MAX_BULK_APPLICATIONS));
+      expect(queryActions()).not.toBeInTheDocument();
+    });
+
+    it("unticks the batches done and says the rest is unknown when a later batch breaks off", async () => {
+      const many = Array.from({ length: MAX_BULK_APPLICATIONS + 1 }, (_, index) =>
+        buildApplication({
+          id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+          companyName: `Company ${index}`,
+        }),
+      );
+      const bulkActions = {
+        ...buildBulkActions(),
+        archive: vi
+          .fn<ApplicationBulkActions["archive"]>()
+          .mockImplementationOnce((ids) => Promise.resolve({ succeededIds: ids }))
+          .mockImplementationOnce(() => Promise.reject(new Error("timed out"))),
+      };
+      renderList(many.slice(0, 1), { allMatching: many, bulkActions });
+      const user = userEvent.setup();
+      await user.click(getHeaderCheckbox());
+      await user.click(
+        screen.getByRole("button", { name: selectionText.selectAllMatching(many.length) }),
+      );
+
+      await user.click(screen.getByRole("button", { name: selectionText.archive }));
+
+      expect(screen.getByRole("alert")).toHaveTextContent(selectionText.unknown);
+      expect(getBar(1)).toBeVisible();
+    });
   });
 });

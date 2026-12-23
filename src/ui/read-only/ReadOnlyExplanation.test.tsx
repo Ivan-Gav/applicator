@@ -10,6 +10,9 @@ import {
   type CreateApplicationAction,
   type UpdateApplicationAction,
 } from "@/ui/applications/ApplicationForm";
+import { ApplicationSelectionProvider } from "@/ui/applications/ApplicationSelectionProvider";
+import { type ApplicationBulkActions, SelectionBar } from "@/ui/applications/SelectionBar";
+import { SelectRowCheckbox } from "@/ui/applications/SelectRowCheckbox";
 import { StatusTag } from "@/ui/applications/StatusTag";
 import { DocumentList, type DocumentListActions } from "@/ui/documents/DocumentList";
 import { messages } from "@/ui/messages";
@@ -243,6 +246,77 @@ describe("on the applications list, for a read-only user", () => {
     expect(getExplanation()).toBeVisible();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(actions.delete).not.toHaveBeenCalled();
+  });
+});
+
+describe("on the selection bar, for a read-only user", () => {
+  const selectionText = applicationsText.selection;
+
+  // One row ticked, so the bar shows.
+  async function renderSelectionBar() {
+    const bulkActions = {
+      changeStatus: vi.fn<ApplicationBulkActions["changeStatus"]>(),
+      archive: vi.fn<ApplicationBulkActions["archive"]>(),
+      unarchive: vi.fn<ApplicationBulkActions["unarchive"]>(),
+      delete: vi.fn<ApplicationBulkActions["delete"]>(),
+    };
+    const { user } = renderAs(
+      true,
+      <ApplicationSelectionProvider
+        scope="/list"
+        shownIds={[application.id]}
+        allMatching={[application]}
+      >
+        <SelectRowCheckbox id={application.id} name={name} />
+        <SelectionBar isArchived={false} actions={bulkActions} />
+      </ApplicationSelectionProvider>,
+    );
+    await user.click(screen.getByRole("checkbox", { name: selectionText.row(name) }));
+    return { bulkActions, user };
+  }
+
+  it("opens the status menu, and explains instead of changing the status", async () => {
+    const { bulkActions, user } = await renderSelectionBar();
+    const trigger = screen.getByRole("button", { name: selectionText.changeStatus });
+
+    await user.click(trigger);
+    await user.click(within(screen.getByRole("menu")).getAllByRole("menuitem")[0] as HTMLElement);
+
+    expect(await screen.findByRole("dialog", { name: readOnlyText.title })).toHaveFocus();
+    expect(bulkActions.changeStatus).not.toHaveBeenCalled();
+    await user.click(within(getExplanation()).getByRole("button", { name: readOnlyText.gotIt }));
+    expect(trigger).toHaveFocus();
+  });
+
+  it("explains instead of archiving", async () => {
+    const { bulkActions, user } = await renderSelectionBar();
+
+    await user.click(screen.getByRole("button", { name: selectionText.archive }));
+
+    expect(getExplanation()).toBeVisible();
+    expect(bulkActions.archive).not.toHaveBeenCalled();
+  });
+
+  it("explains instead of opening the delete confirmation", async () => {
+    const { bulkActions, user } = await renderSelectionBar();
+
+    await user.click(screen.getByRole("button", { name: selectionText.delete }));
+
+    expect(getExplanation()).toBeVisible();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(bulkActions.delete).not.toHaveBeenCalled();
+  });
+
+  it("still selects, and every action stays enabled", async () => {
+    await renderSelectionBar();
+
+    for (const action of [
+      selectionText.changeStatus,
+      selectionText.archive,
+      selectionText.delete,
+    ]) {
+      expect(screen.getByRole("button", { name: action })).toBeEnabled();
+    }
   });
 });
 

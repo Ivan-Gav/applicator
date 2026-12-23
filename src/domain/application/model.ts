@@ -127,6 +127,11 @@ export const StatusChangeFailure = {
 } as const;
 export type StatusChangeFailure = (typeof StatusChangeFailure)[keyof typeof StatusChangeFailure];
 
+/** What one action on several applications came to; any other application asked for was not done. */
+export type BulkOutcome = {
+  succeededIds: string[];
+};
+
 /**
  * A document attached to an application, naming the version that was sent.
  * Stored as given: a newer version of the document leaves it as it is.
