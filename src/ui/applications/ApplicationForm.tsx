@@ -251,7 +251,11 @@ export function ApplicationForm({
   const isContactShown =
     isContactOpen || errors.contact !== undefined || contactPasteRejected.length > 0;
   const isJobDescriptionInvalid = errors.jobDescription !== undefined;
-  const isJobDescriptionShown = isJobDescriptionOpen || isJobDescriptionInvalid;
+  const jobDescriptionPasteRejected = pasteRejected.filter(
+    ({ field }) => field === "jobDescription",
+  );
+  const isJobDescriptionShown =
+    isJobDescriptionOpen || isJobDescriptionInvalid || jobDescriptionPasteRejected.length > 0;
   const salarySummary = formatAdvertisedSalary(advertisedSalary);
   const contactSummary = t.contact.summary(
     contactNameAndRole.filter(
@@ -338,6 +342,10 @@ export function ApplicationForm({
     }
     if (reading.values.contact) {
       setIsContactOpen(true);
+    }
+    if (reading.values.jobDescription !== undefined) {
+      setIsJobDescriptionOpen(true);
+      setJobDescriptionView(JobDescriptionView.Read);
     }
   }
 
@@ -688,6 +696,8 @@ export function ApplicationForm({
           register={register}
           text={typeof jobDescription === "string" ? jobDescription : ""}
           isInvalid={isJobDescriptionInvalid}
+          pastedValues={jobDescriptionPasteRejected}
+          onLeaveEmpty={() => handleLeaveEmpty(["jobDescription"])}
           isOpen={isJobDescriptionShown}
           onOpenChange={setIsJobDescriptionOpen}
           view={jobDescriptionView}

@@ -1,7 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it, vi } from "vitest";
-import { applicationStatuses } from "@/domain/application/model";
+import { applicationStatuses, MAX_JOB_DESCRIPTION_LENGTH } from "@/domain/application/model";
 import { buildStatusTransition } from "@/domain/application/rules";
 import { type CreateApplicationInput, createApplicationSchema } from "@/domain/application/schema";
 import type {
@@ -11,7 +11,13 @@ import type {
 } from "@/domain/document/model";
 import { InMemoryApplicationRepository } from "@/test/in-memory-application.repository";
 import { InMemoryDocumentRepository } from "@/test/in-memory-document.repository";
-import { AttachRefusal, CreateRefusal, createTrackerServer, ToolName } from "./tracker-server";
+import {
+  APPLICATIONS_PER_PAGE,
+  AttachRefusal,
+  CreateRefusal,
+  createTrackerServer,
+  ToolName,
+} from "./tracker-server";
 
 const OWNER = "00000000-0000-4000-8000-00000000000a";
 const SOMEONE_ELSE = "00000000-0000-4000-8000-00000000000b";
@@ -75,6 +81,27 @@ async function connectTracker() {
   };
 }
 
+type ListedPage = {
+  total: number;
+  applications: { id: string; application: Record<string, unknown> }[];
+  nextCursor?: string;
+};
+
+type Tracker = Awaited<ReturnType<typeof connectTracker>>;
+
+// Every page of list_applications, following nextCursor until there is none.
+async function walkApplications(tracker: Tracker, filter: { company?: string } = {}) {
+  const pages: ListedPage[] = [];
+  let cursor: string | undefined;
+  do {
+    const { value } = await tracker.call(ToolName.ListApplications, { ...filter, cursor });
+    const page = value as ListedPage;
+    pages.push(page);
+    cursor = page.nextCursor;
+  } while (cursor !== undefined);
+  return pages;
+}
+
 describe("the tool list", () => {
   it("offers the tools that read and the ones that add", async () => {
     const tracker = await connectTracker();
@@ -109,31 +136,34 @@ describe("the applications tool", () => {
     const { isError, value } = await tracker.call(ToolName.ListApplications);
 
     expect(isError).toBe(false);
-    expect(value).toEqual([
-      {
-        id: globex.id,
-        application: {
-          companyName: "Globex",
-          positionTitle: "SRE",
-          status: "draft",
-          channel: "direct",
+    expect(value).toEqual({
+      total: 2,
+      applications: [
+        {
+          id: globex.id,
+          application: {
+            companyName: "Globex",
+            positionTitle: "SRE",
+            status: "draft",
+            channel: "direct",
+          },
+          statusChangedAt: FIRST_DAY_THERE,
+          archivedAt: LATER_DAY_THERE,
         },
-        statusChangedAt: FIRST_DAY_THERE,
-        archivedAt: LATER_DAY_THERE,
-      },
-      {
-        id: initech.id,
-        application: {
-          companyName: "Initech",
-          positionTitle: "Platform Engineer",
-          status: "applied",
-          appliedAt: FIRST_DAY_THERE,
-          workMode: "remote",
-          channel: "direct",
+        {
+          id: initech.id,
+          application: {
+            companyName: "Initech",
+            positionTitle: "Platform Engineer",
+            status: "applied",
+            appliedAt: FIRST_DAY_THERE,
+            workMode: "remote",
+            channel: "direct",
+          },
+          statusChangedAt: FIRST_DAY_THERE,
         },
-        statusChangedAt: FIRST_DAY_THERE,
-      },
-    ]);
+      ],
+    });
   });
 
   it("filters by company name, ignoring case, accents and punctuation", async () => {
@@ -146,7 +176,88 @@ describe("the applications tool", () => {
 
     const { value } = await tracker.call(ToolName.ListApplications, { company: "ZURICH" });
 
-    expect(value).toEqual([expect.objectContaining({ id: zurich.id })]);
+    expect(value).toEqual({
+      total: 1,
+      applications: [expect.objectContaining({ id: zurich.id })],
+    });
+  });
+
+  it("returns a page at a time, walking every application once with the cursor", async () => {
+    const tracker = await connectTracker();
+    const total = APPLICATIONS_PER_PAGE * 2 + 3;
+    const stored = [];
+    for (let index = 0; index < total; index++) {
+      stored.push(
+        await tracker.stored(OWNER, { companyName: `Company ${index}`, positionTitle: "Engineer" }),
+      );
+    }
+
+    const pages = await walkApplications(tracker);
+
+    expect(pages.map(({ applications }) => applications.length)).toEqual([
+      APPLICATIONS_PER_PAGE,
+      APPLICATIONS_PER_PAGE,
+      3,
+    ]);
+    expect(pages.every((page) => page.total === total)).toBe(true);
+    expect(pages.at(-1)?.nextCursor).toBeUndefined();
+    expect(pages.flatMap(({ applications }) => applications.map(({ id }) => id))).toEqual(
+      stored.map(({ id }) => id).reverse(),
+    );
+  });
+
+  it("pages through the applications to one company, counting only those", async () => {
+    const tracker = await connectTracker();
+    const initechIds: string[] = [];
+    for (let index = 0; index < APPLICATIONS_PER_PAGE + 1; index++) {
+      await tracker.stored(OWNER, { companyName: `Globex ${index}`, positionTitle: "Engineer" });
+      const initech = await tracker.stored(OWNER, {
+        companyName: `Initech ${index}`,
+        positionTitle: "Engineer",
+      });
+      initechIds.push(initech.id);
+    }
+
+    const pages = await walkApplications(tracker, { company: "initech" });
+
+    expect(pages.map(({ total }) => total)).toEqual([
+      APPLICATIONS_PER_PAGE + 1,
+      APPLICATIONS_PER_PAGE + 1,
+    ]);
+    expect(pages.flatMap(({ applications }) => applications.map(({ id }) => id))).toEqual(
+      initechIds.reverse(),
+    );
+  });
+
+  it("refuses a cursor that names no listed application", async () => {
+    const tracker = await connectTracker();
+    await tracker.stored(OWNER, { companyName: "Initech", positionTitle: "Engineer" });
+    const globex = await tracker.stored(OWNER, { companyName: "Globex", positionTitle: "SRE" });
+
+    const { isError } = await tracker.call(ToolName.ListApplications, {
+      company: "initech",
+      cursor: globex.id,
+    });
+
+    expect(isError).toBe(true);
+  });
+
+  it("never returns the job description, on any page or with any filter", async () => {
+    const tracker = await connectTracker();
+    for (let index = 0; index < APPLICATIONS_PER_PAGE + 1; index++) {
+      await tracker.stored(OWNER, {
+        companyName: `Initech ${index}`,
+        positionTitle: "Engineer",
+        jobDescription: "## The role",
+      });
+    }
+
+    const pages = [
+      ...(await walkApplications(tracker)),
+      ...(await walkApplications(tracker, { company: "initech" })),
+    ];
+
+    expect(JSON.stringify(pages)).not.toContain("The role");
   });
 });
 
@@ -335,9 +446,8 @@ describe("the create tool", () => {
   it("accepts the application object another tool returned", async () => {
     const tracker = await connectTracker();
     await tracker.call(ToolName.CreateApplication, { application: sent });
-    const [listed] = (await tracker.call(ToolName.ListApplications)).value as {
-      application: Record<string, unknown>;
-    }[];
+    const [listed] = ((await tracker.call(ToolName.ListApplications)).value as ListedPage)
+      .applications;
 
     const { isError, value } = await tracker.call(ToolName.CreateApplication, {
       application: { ...listed?.application, companyName: "Globex" },
@@ -345,6 +455,57 @@ describe("the create tool", () => {
 
     expect(isError).toBe(false);
     expect(value).toMatchObject({ application: { ...listed?.application, companyName: "Globex" } });
+  });
+
+  it("stores the job description, which the application read back returns unchanged", async () => {
+    const tracker = await connectTracker();
+    const jobDescription =
+      "  ## Platform Engineer\n\n- Go, *Kubernetes*\n- <b>raw</b> stays text\n\nZürich — 100%\n";
+
+    const created = await tracker.call(ToolName.CreateApplication, {
+      application: { ...sent, jobDescription },
+    });
+    const { id } = created.value as { id: string };
+    const { value } = await tracker.call(ToolName.GetApplication, { id });
+
+    expect(created.isError).toBe(false);
+    expect(created.value).not.toHaveProperty("application.jobDescription");
+    expect(value).toMatchObject({ application: { ...sent, jobDescription } });
+  });
+
+  it("accepts the application object the one-application tool returned, its description too", async () => {
+    const tracker = await connectTracker();
+    const created = await tracker.call(ToolName.CreateApplication, {
+      application: { ...sent, jobDescription: "## The role" },
+    });
+    const { id } = created.value as { id: string };
+    const { application } = (await tracker.call(ToolName.GetApplication, { id })).value as {
+      application: Record<string, unknown>;
+    };
+
+    const copied = await tracker.call(ToolName.CreateApplication, {
+      application: { ...application, companyName: "Globex" },
+    });
+    const { id: copiedId } = copied.value as { id: string };
+    const { value } = await tracker.call(ToolName.GetApplication, { id: copiedId });
+
+    expect(copied.isError).toBe(false);
+    expect(value).toMatchObject({ application: { jobDescription: "## The role" } });
+  });
+
+  it("refuses a job description longer than the form allows", async () => {
+    const tracker = await connectTracker();
+
+    const { isError, value } = await tracker.call(ToolName.CreateApplication, {
+      application: { ...sent, jobDescription: "x".repeat(MAX_JOB_DESCRIPTION_LENGTH + 1) },
+    });
+
+    expect(isError).toBe(true);
+    expect(value).toMatchObject({
+      refusal: CreateRefusal.Invalid,
+      invalidFields: ["jobDescription"],
+    });
+    expect(await tracker.applications.listActive(OWNER)).toHaveLength(0);
   });
 
   it("refuses, returning what exists, when the company has been applied to, archived or not", async () => {

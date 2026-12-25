@@ -179,6 +179,12 @@ shape, read by `readApplicationObject` and checked by `createApplicationSchema`
 like the form. Creating refuses a company already applied to
 (`findApplicationsToCompany`). No tool updates or deletes.
 
+The format carries the job description (`jobDescription`):
+`create_application` accepts it and `get_application` returns it.
+**`list_applications` never returns it**, nor does any other tool, and it answers a page at a time
+(`APPLICATIONS_PER_PAGE`) with the total and a cursor, the id of the last
+application shown, so a walk is not shifted by applications created meanwhile.
+
 **`attach_document` is the only tool that links a document to an application**,
 a newly uploaded one included. It adds one version
 (`ApplicationRepository.attachVersion`, atomic because tools are called in
@@ -273,8 +279,11 @@ typed or pasted (blank becomes null; its length is checked by the schema only).
 so raw HTML shows as text; a link becomes its text and an image is dropped, so
 nothing in it can run code or make the browser fetch anything. The same holds
 for any writer, the demo seed and assistants included. Do not add `rehype-raw`,
-links or images. The JSON format does not carry it, and nothing outside the
-application page reads it.
+links or images. The JSON format carries it, so it can be pasted into the
+form, imported and written by an assistant; of the MCP tools only
+`get_application` returns it (see MCP server). The reader takes text of any
+length as given and the schema checks it, so an overlong paste fills the field
+and is refused on saving, where it can be shortened.
 
 ### Status history
 

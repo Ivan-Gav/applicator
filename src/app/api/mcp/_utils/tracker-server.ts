@@ -11,6 +11,7 @@ import {
   DEFAULT_CURRENCY,
   DEFAULT_SALARY_PERIOD,
   DEFAULT_STATUS,
+  MAX_JOB_DESCRIPTION_LENGTH,
   MAX_NAME_LENGTH,
   salaryPeriods,
   seniorities,
@@ -38,6 +39,7 @@ import { getDayInZone } from "@/lib/calendar-day";
 import { getStartOfDayIn } from "@/lib/date";
 import { formatFileSize } from "@/lib/file-size";
 import { SortDirection } from "@/lib/sort-direction";
+import { takePageAfter } from "@/lib/take-page-after";
 import packageJson from "../../../../../package.json" with { type: "json" };
 import {
   toApplicationRecord,
@@ -84,6 +86,9 @@ export type TrackerServerOptions = {
   issueUploadPermission: (details: DocumentDetails) => Promise<UploadPermission>;
 };
 
+/** The most applications list_applications returns in one answer. */
+export const APPLICATIONS_PER_PAGE = 50;
+
 const quoteValues = (values: readonly string[]) => values.map((value) => `"${value}"`).join(", ");
 
 // The JSON format, field by field. Listed for the assistant only: what is
@@ -103,6 +108,9 @@ const formatFields = {
   sourceUrl: "The vacancy's web address, http:// or https://.",
   applicationUrl: "Where to apply, http:// or https://.",
   notes: "Free text.",
+  jobDescription:
+    `The vacancy's text as markdown, up to ${MAX_JOB_DESCRIPTION_LENGTH} characters, stored ` +
+    `exactly as sent. Only ${ToolName.GetApplication} returns it.`,
   salary:
     'An object: "advertised" (what the vacancy states), "estimated" and "asked" (what the ' +
     'application asks for) are ranges { "min": whole number, "max": whole number }, either ' +
@@ -133,7 +141,8 @@ const INSTRUCTIONS =
   `${ToolName.ListDocuments} shows which CVs and letters exist, so they need not be written ` +
   "from scratch. Days are YYYY-MM-DD in the owner's time zone. Applications are read and " +
   `created in one shape; ${ToolName.CreateApplication} takes the "application" object the ` +
-  "other tools return. To send documents with an application: record it with " +
+  `other tools return; only ${ToolName.GetApplication} includes the job description. ` +
+  "To send documents with an application: record it with " +
   `${ToolName.CreateApplication}; for a file not in the tracker yet, ask for permission with ` +
   `${ToolName.RequestDocumentUpload} and post the file over HTTP, which returns its versionId; ` +
   `then attach each version sent, new or already stored, with ${ToolName.AttachDocument}. ` +
@@ -176,8 +185,12 @@ export function createTrackerServer({
     {
       title: "Applications",
       description:
-        "Every application, archived ones included, most recently created first. Unknown " +
-        "fields are left out; an archivedAt day marks an archived one.",
+        "Applications, archived ones included, most recently created first, at most " +
+        `${APPLICATIONS_PER_PAGE} in one answer. Returns "total", how many there are in all ` +
+        '(with a company filter, how many match it), "applications", and "nextCursor" when ' +
+        'more follow: call again with it as "cursor", and the same company filter, for the ' +
+        "next ones. Unknown fields are left out; an archivedAt day marks an archived one. " +
+        `The job description is never included; ${ToolName.GetApplication} returns it.`,
       inputSchema: {
         company: z
           .string()
@@ -185,13 +198,32 @@ export function createTrackerServer({
           .describe(
             "Only applications whose company name contains this, ignoring case, accents and punctuation.",
           ),
+        cursor: z
+          .string()
+          .optional()
+          .describe(
+            'The "nextCursor" of the previous answer; left out, the list starts at the newest.',
+          ),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ company }) => {
+    async ({ company, cursor }) => {
       const all = await listAllApplications();
-      const shown = company === undefined ? all : all.filter((one) => matchesCompany(one, company));
-      return toJsonResult(shown.map(toRecord));
+      const matching =
+        company === undefined ? all : all.filter((one) => matchesCompany(one, company));
+      const page = takePageAfter(matching, cursor, APPLICATIONS_PER_PAGE);
+      if (!page) {
+        return toRefusedResult({
+          error:
+            "The cursor names no application listed with this company filter: start again without a cursor.",
+        });
+      }
+      const lastShown = page.items.at(-1);
+      return toJsonResult({
+        total: matching.length,
+        applications: page.items.map(toRecord),
+        ...(page.hasMore && lastShown ? { nextCursor: lastShown.id } : {}),
+      });
     },
   );
 
@@ -200,8 +232,8 @@ export function createTrackerServer({
     {
       title: "One application",
       description:
-        "One application whole: every field, its status history (oldest first) and the " +
-        "document versions sent with it.",
+        "One application whole: every field, its job description included, its status " +
+        "history (oldest first) and the document versions sent with it.",
       inputSchema: { id: applicationIdSchema.describe("The application's id.") },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -250,7 +282,8 @@ export function createTrackerServer({
         `nothing and says why when the fields are not valid ("${CreateRefusal.Invalid}"), or ` +
         `when an application to the same company exists ("${CreateRefusal.Duplicate}", ` +
         "with those applications): company names count as the same when they differ only in " +
-        "case, accents, punctuation and spacing. Returns the stored application.",
+        "case, accents, punctuation and spacing. Returns the stored application as " +
+        `${ToolName.ListApplications} shows it, without the job description.`,
       inputSchema: { application: applicationInput },
       annotations: {
         readOnlyHint: false,

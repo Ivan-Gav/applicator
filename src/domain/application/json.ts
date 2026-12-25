@@ -44,6 +44,8 @@ export type ApplicationJson = {
   sourceUrl?: string;
   applicationUrl?: string;
   notes?: string;
+  /** Markdown, kept exactly as given. */
+  jobDescription?: string;
   salary?: Partial<Pick<Salary, SalaryAmount | "period">> & { currency?: string };
   contact?: Partial<Record<ContactPart, string>>;
 };
@@ -357,17 +359,15 @@ function readContact(findings: Findings, value: unknown): ApplicationJson["conta
   return Object.keys(contact).length > 0 ? contact : undefined;
 }
 
-// The format does not carry the job description.
-const knownKeys = Object.keys(applicationFieldsSchema.shape).filter(
-  (key) => key !== "jobDescription",
-);
+const knownKeys = Object.keys(applicationFieldsSchema.shape);
 
 /**
  * Reads one application from a parsed JSON object, field by field: a value
  * that fits fills its field, one that does not is rejected on its own and
  * never keeps the others from being read. Fixed sets match ignoring case,
  * spaces and punctuation, and take common variants ("Full time" fits no work
- * mode and is rejected). Dates are read by parseDay().
+ * mode and is rejected). Dates are read by parseDay(). The job description is
+ * taken as given, whatever its length: createApplicationSchema checks that.
  */
 export function readApplicationObject(object: JsonObject): ApplicationJsonReading {
   const values: ApplicationJson = {};
@@ -387,6 +387,14 @@ export function readApplicationObject(object: JsonObject): ApplicationJsonReadin
       reject(findings, field, given);
     } else {
       values[field] = accepted;
+    }
+  }
+
+  if (!isBlank(object.jobDescription)) {
+    if (typeof object.jobDescription === "string") {
+      values.jobDescription = object.jobDescription;
+    } else {
+      reject(findings, "jobDescription", object.jobDescription);
     }
   }
 
@@ -459,6 +467,9 @@ export function writeApplicationJson(
     if (value !== null) {
       json[field] = value;
     }
+  }
+  if (application.jobDescription !== null) {
+    json.jobDescription = application.jobDescription;
   }
 
   const amounts = salaryAmounts.filter(

@@ -121,8 +121,10 @@ describe("POST /api/mcp", () => {
 
     const listed = await readToolResult(await postRpc(buildToolCall(ToolName.ListApplications)));
 
-    expect(listed).toHaveLength(1);
-    expect(listed).toMatchObject([{ application: { companyName: "Initech" } }]);
+    expect(listed).toMatchObject({
+      total: 1,
+      applications: [{ application: { companyName: "Initech" } }],
+    });
   });
 
   it("issues an upload permission under the caller's token, for an address of this app", async () => {

@@ -2,6 +2,7 @@
 
 import { type KeyboardEvent, useRef } from "react";
 import type { UseFormRegister } from "react-hook-form";
+import type { RejectedValue } from "@/domain/application/json";
 import type { CreateApplicationInput } from "@/domain/application/schema";
 import { cn } from "@/lib/utils";
 import { FieldError } from "@/ui/kit/field";
@@ -15,7 +16,9 @@ import {
 } from "@/ui/segmented";
 import { FormPanel } from "./FormPanel";
 import { JobDescriptionSheet } from "./JobDescriptionSheet";
+import { LeaveEmptyButton } from "./LeaveEmptyButton";
 import { JobDescriptionView, jobDescriptionViews } from "./job-description-view";
+import { toPastedValueError } from "./pasted-values";
 
 const t = messages.applications.form.jobDescription;
 const FIELD_ID = "jobDescription";
@@ -30,7 +33,12 @@ export type JobDescriptionPanelProps = {
   register: UseFormRegister<CreateApplicationInput>;
   /** The field's current text. */
   text: string;
+  /** Whether the text fails the schema. */
   isInvalid: boolean;
+  /** Values pasted into the field that it rejected. */
+  pastedValues: readonly RejectedValue[];
+  /** Accepts the field empty, dropping its pasted values. */
+  onLeaveEmpty: () => void;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   view: JobDescriptionView;
@@ -41,6 +49,8 @@ export function JobDescriptionPanel({
   register,
   text,
   isInvalid,
+  pastedValues,
+  onLeaveEmpty,
   isOpen,
   onOpenChange,
   view,
@@ -48,6 +58,12 @@ export function JobDescriptionPanel({
 }: JobDescriptionPanelProps) {
   const tabRefs = useRef<Partial<Record<JobDescriptionView, HTMLButtonElement | null>>>({});
   const hasText = text.trim() !== "";
+  const hasPastedValues = pastedValues.length > 0;
+  const isMarked = isInvalid || hasPastedValues;
+  const fieldErrors = [
+    ...(isInvalid ? [{ message: t.error }] : []),
+    ...pastedValues.map(toPastedValueError),
+  ];
   // Nothing to read until there is text.
   const shownView = hasText ? view : JobDescriptionView.Edit;
 
@@ -134,12 +150,13 @@ export function JobDescriptionPanel({
                 aria-label={t.label}
                 placeholder={t.placeholder}
                 spellCheck={false}
-                aria-invalid={isInvalid ? true : undefined}
-                aria-describedby={isInvalid ? ERROR_ID : undefined}
+                aria-invalid={isMarked ? true : undefined}
+                aria-describedby={isMarked ? ERROR_ID : undefined}
                 className="h-90 min-h-40 resize-y px-3.5 py-3 font-mono text-[13px] leading-[1.6] field-sizing-fixed placeholder:font-sans placeholder:text-sm max-medium:h-80 md:text-[13px]"
                 {...register("jobDescription")}
               />
-              <FieldError id={ERROR_ID} errors={isInvalid ? [{ message: t.error }] : []} />
+              <FieldError id={ERROR_ID} errors={fieldErrors} />
+              {hasPastedValues && <LeaveEmptyButton field={t.label} onClick={onLeaveEmpty} />}
             </div>
           )}
         </div>

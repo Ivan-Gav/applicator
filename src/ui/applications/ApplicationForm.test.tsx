@@ -887,6 +887,77 @@ describe("ApplicationForm filled in from JSON", () => {
 
     expect(screen.queryByText(pasteText.title)).not.toBeInTheDocument();
   });
+
+  it("opens a pasted job description for reading and saves it unchanged", async () => {
+    const { mockCreate, user } = renderForm();
+    const jobDescription = "  ## The role\n\n- Go\n- Kubernetes\n";
+
+    await pasteJson(user, { ...pasted, jobDescription });
+
+    expect(screen.getByRole("tab", { name: t.jobDescription.read })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("heading", { name: "The role" })).toBeVisible();
+    await user.click(getSubmitButton());
+
+    await vi.waitFor(() => expect(mockCreate).toHaveBeenCalledOnce());
+    expect(mockCreate.mock.calls[0]?.[0]).toMatchObject({ jobDescription });
+  });
+
+  it("marks a job description that is not text, and saves once it is left empty", async () => {
+    const { mockCreate, user } = renderForm();
+
+    await pasteJson(user, { ...pasted, jobDescription: { text: "## The role" } });
+    await user.click(getSubmitButton());
+
+    const description = getTextbox(t.jobDescription.label);
+    expect(description).toBeVisible();
+    expect(description).toBeInvalid();
+    expect(description).toHaveAccessibleDescription(
+      pasteText.rejectedValue(JSON.stringify({ text: "## The role" })),
+    );
+    expect(description).toHaveFocus();
+    expect(mockCreate).not.toHaveBeenCalled();
+
+    await user.click(
+      screen.getByRole("button", { name: pasteText.leaveEmptyLabel(t.jobDescription.label) }),
+    );
+
+    expect(getTextbox(t.jobDescription.label)).toBeVisible();
+    expect(getTextbox(t.jobDescription.label)).toHaveFocus();
+    await user.click(getSubmitButton());
+
+    await vi.waitFor(() => expect(mockCreate).toHaveBeenCalledOnce());
+    expect(mockCreate.mock.calls[0]?.[0]).toMatchObject({ jobDescription: null });
+  });
+
+  it("keeps a marked job description open while it is typed in", async () => {
+    const { user } = renderForm();
+
+    await pasteJson(user, { ...pasted, jobDescription: { text: "## The role" } });
+    await user.type(getTextbox(t.jobDescription.label), "R");
+
+    expect(getTextbox(t.jobDescription.label)).toBeVisible();
+    expect(getTextbox(t.jobDescription.label)).toHaveFocus();
+    expect(getTextbox(t.jobDescription.label)).toBeValid();
+  });
+
+  it("fills in a job description that is too long, and asks to shorten it before saving", async () => {
+    const { mockCreate, user } = renderForm();
+
+    await pasteJson(user, {
+      ...pasted,
+      jobDescription: "x".repeat(MAX_JOB_DESCRIPTION_LENGTH + 1),
+    });
+    await user.click(screen.getByRole("tab", { name: t.jobDescription.edit }));
+    await user.click(getSubmitButton());
+
+    const description = getTextbox(t.jobDescription.label);
+    expect(description).toHaveValue("x".repeat(MAX_JOB_DESCRIPTION_LENGTH + 1));
+    expect(description).toHaveAccessibleDescription(t.jobDescription.error);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
 });
 
 describe("ApplicationForm job description", () => {

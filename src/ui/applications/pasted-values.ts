@@ -40,6 +40,7 @@ const controlsInFormOrder: readonly FormControl[] = [
   "salary.currency",
   "salary.period",
   ...contactParts.map((part) => `contact.${part}` as const),
+  "jobDescription",
 ];
 
 /** The control a rejected value is shown at, where focus goes to point it out. */

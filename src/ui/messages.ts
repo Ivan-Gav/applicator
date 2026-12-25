@@ -397,6 +397,8 @@ export const messages = {
             sourceUrl: "https://example.com/jobs/platform-engineer",
             applicationUrl: "https://example.com/jobs/platform-engineer/apply",
             notes: "Kubernetes and Go. Team of six, on call one week in eight.",
+            jobDescription:
+              "## Senior Platform Engineer\n\nYou run our Kubernetes platform.\n\n- 5+ years with Go\n- Terraform\n",
             salary: {
               advertised: { min: 75000, max: 90000 },
               asked: { min: 85000, max: 85000 },
