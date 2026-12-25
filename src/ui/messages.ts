@@ -2,6 +2,7 @@ import {
   type ApplicationStatus,
   type Channel,
   type ContactPart,
+  MAX_JOB_DESCRIPTION_LENGTH,
   MAX_NAME_LENGTH,
   type SalaryAmount,
   type SalaryPeriod,
@@ -396,6 +397,8 @@ export const messages = {
             sourceUrl: "https://example.com/jobs/platform-engineer",
             applicationUrl: "https://example.com/jobs/platform-engineer/apply",
             notes: "Kubernetes and Go. Team of six, on call one week in eight.",
+            jobDescription:
+              "## Senior Platform Engineer\n\nYou run our Kubernetes platform.\n\n- 5+ years with Go\n- Terraform\n",
             salary: {
               advertised: { min: 75000, max: 90000 },
               asked: { min: 85000, max: 85000 },
@@ -506,6 +509,23 @@ export const messages = {
           phone: "Enter a phone number or leave the field empty.",
           url: "Enter a full web address starting with http:// or https://.",
         } satisfies Record<ContactPart, string>,
+      },
+      panel: {
+        // Read after the title of a closed panel that holds nothing yet.
+        add: "Add",
+      },
+      jobDescription: {
+        title: "Job description",
+        label: "Job description",
+        viewLabel: "Job description view",
+        read: "Read",
+        edit: "Edit",
+        placeholder: "Paste the job description",
+        error: `Shorten the job description to ${MAX_JOB_DESCRIPTION_LENGTH.toLocaleString("en-US")} characters or fewer.`,
+        showAll: "Show all",
+        showLess: "Show less",
+        // The accessible name of a task list checkbox, by its state.
+        task: (isDone: boolean) => (isDone ? "Done" : "Not done"),
       },
       documents: {
         title: "Documents",

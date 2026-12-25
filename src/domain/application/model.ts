@@ -33,6 +33,9 @@ export const MAX_SALARY_AMOUNT = 2 ** 31 - 1;
 /** The longest company name or position title. */
 export const MAX_NAME_LENGTH = 200;
 
+/** The longest job description, in characters. */
+export const MAX_JOB_DESCRIPTION_LENGTH = 50_000;
+
 /**
  * Encoding convention, so that no extra flags are needed:
  *   exact figure  -> min = max
@@ -103,6 +106,8 @@ export type Application = {
   salary: Salary;
   contact: Contact;
   notes: string | null;
+  /** Markdown, as it was typed or pasted. */
+  jobDescription: string | null;
   archivedAt: Date | null;
 };
 

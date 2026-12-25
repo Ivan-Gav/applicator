@@ -2,11 +2,13 @@ import type { ApplicationJsonReading } from "@/domain/application/json";
 import {
   type Application,
   type Contact,
+  contactParts,
   DEFAULT_CHANNEL,
   DEFAULT_CURRENCY,
   DEFAULT_SALARY_PERIOD,
   DEFAULT_STATUS,
   type SalaryRange,
+  salaryAmounts,
 } from "@/domain/application/model";
 import type { CreateApplicationInput } from "@/domain/application/schema";
 import { getStartOfLocalDay } from "@/lib/date";
@@ -43,6 +45,7 @@ export function toApplicationFormValues(application?: Application): CreateApplic
       sourceUrl: "",
       applicationUrl: "",
       notes: "",
+      jobDescription: "",
       salary: {
         advertised: unknownRange,
         estimated: unknownRange,
@@ -67,6 +70,7 @@ export function toApplicationFormValues(application?: Application): CreateApplic
     sourceUrl: toText(application.sourceUrl),
     applicationUrl: toText(application.applicationUrl),
     notes: toText(application.notes),
+    jobDescription: toText(application.jobDescription),
     salary: {
       advertised: application.salary.advertised,
       estimated: application.salary.estimated,
@@ -83,17 +87,28 @@ export function hasContact(contact: Contact): boolean {
   return Object.values(contact).some((value) => value !== null);
 }
 
-/** Whether any salary detail beyond the default currency and period is known. */
-export function hasSalary({
-  advertised,
-  estimated,
-  asked,
-  period,
-}: Application["salary"]): boolean {
+/** Whether any salary amount is known; currency and period say nothing alone. */
+export function hasSalary(salary: Application["salary"]): boolean {
+  return salaryAmounts.some((amount) => salary[amount].min !== null || salary[amount].max !== null);
+}
+
+// A form value holds something unless it is absent or blank text.
+function isFilled(value: unknown): boolean {
   return (
-    [advertised, estimated, asked].some(({ min, max }) => min !== null || max !== null) ||
-    period !== DEFAULT_SALARY_PERIOD
+    value !== null && value !== undefined && !(typeof value === "string" && value.trim() === "")
   );
+}
+
+/** Whether the salary boxes of the form hold any amount, valid or not. */
+export function hasSalaryInput(salary: CreateApplicationInput["salary"]): boolean {
+  return salaryAmounts.some(
+    (amount) => isFilled(salary?.[amount]?.min) || isFilled(salary?.[amount]?.max),
+  );
+}
+
+/** Whether any contact field of the form holds text. */
+export function hasContactInput(contact: CreateApplicationInput["contact"]): boolean {
+  return contactParts.some((part) => isFilled(contact?.[part]));
 }
 
 /**

@@ -38,8 +38,17 @@ saves.
 | `sourceUrl`      | string | The vacancy's web address, starting with `http://` or `https://`.                                                               |
 | `applicationUrl` | string | Where to apply, starting with `http://` or `https://`.                                                                          |
 | `notes`          | string | Free text. Do not put the cover letter here unless asked.                                                                       |
+| `jobDescription` | string | The vacancy's text as Markdown, copied as it stands, up to 50,000 characters. Line breaks are `\n` inside the JSON string. See [Job description](#job-description). |
 | `salary`         | object | See [Salary](#salary).                                                                                                          |
 | `contact`        | object | See [Contact](#contact).                                                                                                        |
+
+### Job description
+
+The text of the vacancy, in Markdown: headings, lists, emphasis and tables are
+shown as such. Copy it rather than summarise it, and leave out what is not
+part of the vacancy (cookie banners, navigation, "similar jobs"). It is kept
+exactly as sent. Raw HTML is shown as text, a link shows as its text only, and
+an image is left out, so convert those to plain Markdown text or leave them out.
 
 ### Salary
 
@@ -94,6 +103,7 @@ One person, as an object with any of these fields, all strings:
   "sourceUrl": "https://example.com/jobs/platform-engineer",
   "applicationUrl": "https://example.com/jobs/platform-engineer/apply",
   "notes": "Kubernetes and Go. Team of six, on call one week in eight.",
+  "jobDescription": "## Senior Platform Engineer\n\nYou run our Kubernetes platform.\n\n- 5+ years with Go\n- Terraform\n",
   "salary": {
     "advertised": { "min": 75000, "max": 90000 },
     "asked": { "min": 85000, "max": 85000 },
@@ -131,3 +141,5 @@ forgiving, so that a slightly different object still fills the form:
   rejected rather than guessed.
 - A day becomes the start of that day in the time zone of the browser it is
   pasted in, exactly as a day picked in the form does.
+- A job description longer than 50,000 characters still fills the field, which
+  then asks for it to be shortened before saving.

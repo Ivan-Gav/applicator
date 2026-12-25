@@ -13,12 +13,13 @@ import type { CalendarDay } from "@/lib/calendar-day";
 export type DayOf = (instant: Date) => CalendarDay;
 
 /**
- * An application as every tool returns it: its fields in the JSON format,
- * which is what create_application accepts, beside what only the tracker writes.
+ * An application as the tools return it: its fields in the JSON format,
+ * which is what create_application accepts, beside what only the tracker
+ * writes. Only the full record carries the job description.
  */
 export type ApplicationRecord = {
   id: string;
-  application: ApplicationJson;
+  application: Omit<ApplicationJson, "jobDescription">;
   /** The day the current status was entered. */
   statusChangedAt: string;
   lastContactAt?: string;
@@ -39,7 +40,8 @@ export type SentDocumentRecord = {
   uploadedAt: string;
 };
 
-export type FullApplicationRecord = ApplicationRecord & {
+export type FullApplicationRecord = Omit<ApplicationRecord, "application"> & {
+  application: ApplicationJson;
   /** Oldest first. */
   statusHistory: StatusEventRecord[];
   documentsSent: SentDocumentRecord[];
@@ -65,7 +67,7 @@ export type DocumentRecord = {
 export function toApplicationRecord(application: Application, day: DayOf): ApplicationRecord {
   const record: ApplicationRecord = {
     id: application.id,
-    application: writeApplicationJson(application, day),
+    application: writeApplicationJson({ ...application, jobDescription: null }, day),
     statusChangedAt: day(application.statusChangedAt),
   };
   if (application.lastContactAt !== null) {
@@ -117,6 +119,7 @@ export function toFullApplicationRecord(
 ): FullApplicationRecord {
   return {
     ...toApplicationRecord(application, day),
+    application: writeApplicationJson(application, day),
     statusHistory: history.map(({ status, occurredAt }) => ({
       status,
       occurredAt: day(occurredAt),

@@ -51,13 +51,16 @@ import {
   toApplicationFormValues,
   jsonReadingToFormValues,
   hasContact,
+  hasContactInput,
   hasSalary,
+  hasSalaryInput,
 } from "./application-form-values";
 import type { AttachableDocument } from "./attachable-documents";
 import { CityField } from "./CityField";
 import { ContactFields } from "./ContactFields";
 import { DocumentsPanel } from "./DocumentsPanel";
 import { FormActions } from "./FormActions";
+import { JobDescriptionPanel } from "./JobDescriptionPanel";
 import { JsonPaste } from "./JsonPaste";
 import { LabelledField } from "./LabelledField";
 import {
@@ -69,6 +72,7 @@ import {
 import { SalaryFields } from "./SalaryFields";
 import { formatAdvertisedSalary } from "./salary-text";
 import { SourceField } from "./SourceField";
+import { JobDescriptionView } from "./job-description-view";
 
 const t = messages.applications.form;
 // Web addresses read better in a fixed-width face.
@@ -199,6 +203,11 @@ export function ApplicationForm({
   const [isContactOpen, setIsContactOpen] = useState(
     application !== undefined && hasContact(application.contact),
   );
+  // Closed when the page opens, whatever it holds: a description can be very long.
+  const [isJobDescriptionOpen, setIsJobDescriptionOpen] = useState(false);
+  const [jobDescriptionView, setJobDescriptionView] = useState<JobDescriptionView>(
+    application?.jobDescription ? JobDescriptionView.Read : JobDescriptionView.Edit,
+  );
   // Pasted values that fit no field; each is shown until its field is changed.
   const [pasteRejected, setPasteRejected] = useState<readonly RejectedValue[]>([]);
   // Whether a save was refused for the marks; said only while some remain.
@@ -228,6 +237,9 @@ export function ApplicationForm({
     control,
     name: ["salary.advertised.min", "salary.advertised.max", "salary.currency", "salary.period"],
   });
+  const salaryInput = useWatch({ control, name: "salary" });
+  const contactInput = useWatch({ control, name: "contact" });
+  const jobDescription = useWatch({ control, name: "jobDescription" });
 
   const isPending = isSaving || isSubmitting;
   // An edit with nothing changed has nothing to save.
@@ -238,6 +250,12 @@ export function ApplicationForm({
     isSalaryOpen || errors.salary !== undefined || salaryPasteRejected.length > 0;
   const isContactShown =
     isContactOpen || errors.contact !== undefined || contactPasteRejected.length > 0;
+  const isJobDescriptionInvalid = errors.jobDescription !== undefined;
+  const jobDescriptionPasteRejected = pasteRejected.filter(
+    ({ field }) => field === "jobDescription",
+  );
+  const isJobDescriptionShown =
+    isJobDescriptionOpen || isJobDescriptionInvalid || jobDescriptionPasteRejected.length > 0;
   const salarySummary = formatAdvertisedSalary(advertisedSalary);
   const contactSummary = t.contact.summary(
     contactNameAndRole.filter(
@@ -297,9 +315,13 @@ export function ApplicationForm({
     const shownFields = [
       ...invalidFields.filter(isApplicationFormField),
       ...invalidFields.filter(isSalaryFormField),
+      ...invalidFields.filter((field) => field === "jobDescription"),
     ];
     for (const field of shownFields) {
       setError(field, { type: "server" });
+    }
+    if (shownFields.includes("jobDescription")) {
+      setJobDescriptionView(JobDescriptionView.Edit);
     }
     if (invalidFields.includes("attachments")) {
       setFailure(t.documents.refused);
@@ -320,6 +342,10 @@ export function ApplicationForm({
     }
     if (reading.values.contact) {
       setIsContactOpen(true);
+    }
+    if (reading.values.jobDescription !== undefined) {
+      setIsJobDescriptionOpen(true);
+      setJobDescriptionView(JobDescriptionView.Read);
     }
   }
 
@@ -385,6 +411,10 @@ export function ApplicationForm({
         }
         if (invalid.contact) {
           setIsContactOpen(true);
+        }
+        if (invalid.jobDescription) {
+          setIsJobDescriptionOpen(true);
+          setJobDescriptionView(JobDescriptionView.Edit);
         }
       });
     },
@@ -637,6 +667,7 @@ export function ApplicationForm({
           pasteRejected={salaryPasteRejected}
           onLeaveEmpty={handleLeaveEmpty}
           summary={salarySummary}
+          isEmpty={!hasSalaryInput(salaryInput)}
           errors={errors.salary}
           isOpen={isSalaryShown}
           onOpenChange={setIsSalaryOpen}
@@ -647,6 +678,7 @@ export function ApplicationForm({
           pasteRejected={contactPasteRejected}
           onLeaveEmpty={handleLeaveEmpty}
           summary={contactSummary}
+          isEmpty={!hasContactInput(contactInput)}
           errors={errors.contact}
           isOpen={isContactShown}
           onOpenChange={setIsContactOpen}
@@ -658,6 +690,18 @@ export function ApplicationForm({
           onChange={setAttachments}
           upload={uploadDocument}
           onUploaded={setAwaitedUpload}
+        />
+
+        <JobDescriptionPanel
+          register={register}
+          text={typeof jobDescription === "string" ? jobDescription : ""}
+          isInvalid={isJobDescriptionInvalid}
+          pastedValues={jobDescriptionPasteRejected}
+          onLeaveEmpty={() => handleLeaveEmpty(["jobDescription"])}
+          isOpen={isJobDescriptionShown}
+          onOpenChange={setIsJobDescriptionOpen}
+          view={jobDescriptionView}
+          onViewChange={setJobDescriptionView}
         />
 
         {isPasteBlocked && pasteRejected.length > 0 && (

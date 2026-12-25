@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildApplication } from "@/test/application.fixture";
+import { MAX_JOB_DESCRIPTION_LENGTH } from "./model";
 import {
   type ApplicationJsonReading,
   JsonReadFailure,
@@ -31,6 +32,7 @@ const fullObject = {
   sourceUrl: "https://example.com/jobs/1",
   applicationUrl: "https://example.com/apply/1",
   notes: "Cover letter drafted.",
+  jobDescription: "## Platform Engineer\n\n- Go\n",
   salary: {
     advertised: { min: 60000, max: 70000 },
     estimated: { min: 65000, max: null },
@@ -209,6 +211,33 @@ describe("readApplicationJson", () => {
     ]);
   });
 
+  it("keeps a job description exactly as given, surrounding whitespace included", () => {
+    const jobDescription = "  ## Role\n\n<b>raw</b>\n\n";
+
+    expect(readObject({ jobDescription }).values).toEqual({ jobDescription });
+  });
+
+  it("takes a job description of any length, which the schema checks", () => {
+    const jobDescription = "x".repeat(MAX_JOB_DESCRIPTION_LENGTH + 1);
+
+    expect(readObject({ jobDescription })).toEqual({
+      values: { jobDescription },
+      rejected: [],
+      unknownKeys: [],
+    });
+  });
+
+  it("rejects a job description that is not text, and leaves out a blank one", () => {
+    expect(readObject({ jobDescription: ["## Role"] }).rejected).toEqual([
+      { field: "jobDescription", value: ["## Role"] },
+    ]);
+    expect(readObject({ jobDescription: "  " })).toEqual({
+      values: {},
+      rejected: [],
+      unknownKeys: [],
+    });
+  });
+
   it("lists keys the format does not know and reads the rest", () => {
     expect(
       readObject({
@@ -290,6 +319,7 @@ describe("writeApplicationJson", () => {
       sourceUrl: "https://example.com/jobs/1",
       applicationUrl: "https://example.com/apply/1",
       notes: "Go and Kubernetes.",
+      jobDescription: "## Platform Engineer\n",
       salary: {
         advertised: { min: 75_000, max: 90_000 },
         estimated: { min: null, max: null },
@@ -316,6 +346,7 @@ describe("writeApplicationJson", () => {
       sourceUrl: "https://example.com/jobs/1",
       applicationUrl: "https://example.com/apply/1",
       notes: "Go and Kubernetes.",
+      jobDescription: "## Platform Engineer\n",
       salary: {
         advertised: { min: 75_000, max: 90_000 },
         asked: { min: 85_000, max: null },

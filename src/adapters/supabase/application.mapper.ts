@@ -69,6 +69,7 @@ export function toDomain(row: ApplicationRow): Application {
       url: row.contact_url,
     },
     notes: row.notes,
+    jobDescription: row.job_description,
     archivedAt: toDateOrNull(row.archived_at),
   };
 }
@@ -102,6 +103,7 @@ export function toRow(userId: string, application: CreateApplication): Applicati
     contact_phone: application.contact.phone,
     contact_url: application.contact.url,
     notes: application.notes,
+    job_description: application.jobDescription,
   };
 }
 
@@ -120,6 +122,7 @@ export function toUpdateRow(patch: UpdateApplication): ApplicationUpdateRow {
     source_url: patch.sourceUrl,
     application_url: patch.applicationUrl,
     notes: patch.notes,
+    job_description: patch.jobDescription,
     ...(salary && {
       salary_advertised_min: salary.advertised.min,
       salary_advertised_max: salary.advertised.max,

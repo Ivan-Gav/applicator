@@ -19,6 +19,7 @@ export type Database = {
           country: string | null;
           created_at: string;
           id: string;
+          job_description: string | null;
           last_contact_at: string | null;
           notes: string | null;
           position_title: string;
@@ -55,6 +56,7 @@ export type Database = {
           country?: string | null;
           created_at?: string;
           id?: string;
+          job_description?: string | null;
           last_contact_at?: string | null;
           notes?: string | null;
           position_title: string;
@@ -90,6 +92,7 @@ export type Database = {
           country?: string | null;
           created_at?: string;
           id?: string;
+          job_description?: string | null;
           last_contact_at?: string | null;
           notes?: string | null;
           position_title?: string;

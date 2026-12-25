@@ -1,0 +1,27 @@
+/* Opening and closing slide the content instead of jumping. Browsers without
+   ::details-content or interpolate-size open at once. */
+.panel {
+  interpolate-size: allow-keywords;
+}
+
+/* The bottom padding, taken back by the margin, keeps the focus ring of a
+   control at the very end inside the clipped box. */
+.panel::details-content {
+  block-size: 0;
+  margin-bottom: -4px;
+  padding-bottom: 4px;
+  overflow-y: clip;
+  transition:
+    block-size 200ms ease-out,
+    content-visibility 200ms allow-discrete;
+}
+
+.panel[open]::details-content {
+  block-size: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel::details-content {
+    transition: none;
+  }
+}
