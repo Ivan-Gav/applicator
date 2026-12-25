@@ -70,6 +70,64 @@ const english = ["cv-en", "letter"];
 const englishCvOnly = ["cv-en"];
 const german = ["cv-de", "anlagen"];
 
+// Job descriptions as an applicant pastes them: one long, one short.
+const elmvardeDescription = `## About Elmvarde
+
+Elmvarde connects logistics companies across northern Europe: carriers, warehouses and customs brokers exchange shipment data through our platform, about 40 million messages a day.
+
+## The role
+
+You join the Integrations team, six engineers who own every connection between our platform and the systems of our customers. Most of them speak EDI, some speak REST, a few still send files at night.
+
+### What you will do
+
+- Design and build connectors to carrier and warehouse systems
+  - EDIFACT and X12 message mapping
+  - REST and webhook integrations
+- Keep the ingestion pipeline fast and observable
+- Take part in the on-call rotation, one week in eight
+- Review code and pair with the rest of the team
+
+### What you bring
+
+1. Five or more years of backend development, ideally in **Go** or **Kotlin**
+2. Experience with message queues (we run *Kafka*)
+3. A habit of writing tests before you are asked to
+4. English at a professional level; German is a plus
+
+### Our stack
+
+| Area | Tools |
+| --- | --- |
+| Languages | Go, Kotlin |
+| Data | PostgreSQL, Kafka |
+| Infrastructure | Kubernetes, Terraform |
+| Observability | OpenTelemetry, Grafana |
+
+> We review every application within two weeks and answer each one.
+
+## The process
+
+1. A call with the recruiter, 30 minutes
+2. A technical conversation with two engineers, 60 minutes
+3. A system design session with the platform team
+4. A final conversation with the head of engineering
+
+---
+
+#### What we offer
+
+- 30 days of holiday
+- A training budget of 2,000 EUR a year
+- Remote within Germany, with a team week in Hamburg every quarter
+- ~~Free fruit~~ A proper coffee machine`;
+
+const lindqvaraDescription = `Backend engineer for the **event ingestion** team.
+
+- Java or Kotlin, Spring Boot
+- Kafka and PostgreSQL
+- Hybrid, two days a week in the Amsterdam office`;
+
 const de = { country: "Germany" };
 const at = { country: "Austria" };
 const nl = { country: "Netherlands" };
@@ -614,6 +672,7 @@ const applications: readonly ApplicationEntry[] = [
       workMode: "remote",
       source: "LinkedIn",
       notes: "Second round scheduled with the platform team.",
+      jobDescription: elmvardeDescription,
     },
     history: [
       ["applied", 41],
@@ -633,6 +692,7 @@ const applications: readonly ApplicationEntry[] = [
       source: "Company careers page",
       salary: buildYearlySalary(70000, 82000),
       notes: "Take-home: an event ingestion service, due in a week.",
+      jobDescription: lindqvaraDescription,
     },
     history: [
       ["applied", 33],

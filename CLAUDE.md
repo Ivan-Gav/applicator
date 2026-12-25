@@ -264,6 +264,18 @@ follows the same rule. Different names for one place ("Munich", "München")
 stay apart. Do not reintroduce resolving a stored city against the list: that
 made two sources of truth. GeoNames is CC BY 4.0, credited in the footer.
 
+### Job description
+
+`application.job_description` is markdown from the open web, stored exactly as
+typed or pasted (blank becomes null; its length is checked by the schema only).
+**Safety lives in the display, never in the stored text.**
+`JobDescriptionMarkdown` renders an allowlist of elements without `rehype-raw`,
+so raw HTML shows as text; a link becomes its text and an image is dropped, so
+nothing in it can run code or make the browser fetch anything. The same holds
+for any writer, the demo seed and assistants included. Do not add `rehype-raw`,
+links or images. The JSON format does not carry it, and nothing outside the
+application page reads it.
+
 ### Status history
 
 `application.status` holds the current status. A trigger on `application`

@@ -209,6 +209,14 @@ describe("readApplicationJson", () => {
     ]);
   });
 
+  it("does not read a job description, which the format does not carry", () => {
+    expect(readObject({ companyName: "Acme", jobDescription: "## Role" })).toEqual({
+      values: { companyName: "Acme" },
+      rejected: [],
+      unknownKeys: ["jobDescription"],
+    });
+  });
+
   it("lists keys the format does not know and reads the rest", () => {
     expect(
       readObject({

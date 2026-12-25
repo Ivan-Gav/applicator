@@ -53,6 +53,8 @@ export type SalaryFieldsProps = {
   onLeaveEmpty: (fields: readonly JsonApplicationField[]) => void;
   /** Shown at the end of the title line, e.g. "60,000–70,000 EUR per year"; empty for none. */
   summary: string;
+  /** Whether none of its boxes holds anything. */
+  isEmpty: boolean;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
 };
@@ -63,6 +65,7 @@ export function SalaryFields({
   pasteRejected,
   onLeaveEmpty,
   summary,
+  isEmpty,
   isOpen,
   onOpenChange,
 }: SalaryFieldsProps) {
@@ -81,6 +84,7 @@ export function SalaryFields({
       title={t.title}
       summary={summary}
       isSummaryMonospaced
+      isEmpty={isEmpty}
       isOpen={isOpen}
       onOpenChange={onOpenChange}
     >

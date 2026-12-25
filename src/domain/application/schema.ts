@@ -8,6 +8,7 @@ import {
   DEFAULT_CURRENCY,
   DEFAULT_SALARY_PERIOD,
   DEFAULT_STATUS,
+  MAX_JOB_DESCRIPTION_LENGTH,
   MAX_NAME_LENGTH,
   MAX_SALARY_AMOUNT,
   salaryPeriods,
@@ -19,6 +20,11 @@ import { isAppliedDateRequired } from "./rules";
 const optionalText = z.preprocess(blankToNull, z.string().trim().min(1).nullable());
 const optionalUrl = z.preprocess(blankToNull, z.url({ protocol: /^https?$/ }).nullable());
 const optionalEmail = z.preprocess(blankToNull, z.email().nullable());
+// Kept exactly as given, leading and trailing whitespace included: markdown reads it.
+const optionalMarkdown = z.preprocess(
+  blankToNull,
+  z.string().max(MAX_JOB_DESCRIPTION_LENGTH).nullable(),
+);
 const optionalSource = z.preprocess(blankToNull, z.string().transform(cleanSource).nullable());
 
 // An instant. A day picked in a form becomes one in the browser, which alone
@@ -76,6 +82,7 @@ const editableFields = {
   salary: salarySchema,
   contact: contactSchema,
   notes: optionalText,
+  jobDescription: optionalMarkdown,
 };
 
 /** Every field of the form, checked one by one; see {@link createApplicationSchema}. */
@@ -108,6 +115,7 @@ export const applicationFieldsSchema = z.object({
     url: null,
   }),
   notes: editableFields.notes.default(null),
+  jobDescription: editableFields.jobDescription.default(null),
 });
 
 const appliedDateFields = applicationFieldsSchema.pick({ status: true, appliedAt: true });

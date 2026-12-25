@@ -49,6 +49,7 @@ const fullRow: ApplicationRow = {
   contact_phone: "+49 30 1234567",
   contact_url: "https://linkedin.com/in/jane",
   notes: "Referred by Max",
+  job_description: "## About us\n\n  We ship *daily*.  ",
   archived_at: "2026-09-20T08:00:00+00:00",
   created_at: "2026-08-31T10:00:00+00:00",
   updated_at: "2026-09-20T08:00:00+00:00",
@@ -85,6 +86,7 @@ const fullApplication: Application = {
     url: "https://linkedin.com/in/jane",
   },
   notes: "Referred by Max",
+  jobDescription: "## About us\n\n  We ship *daily*.  ",
   archivedAt: new Date("2026-09-20T08:00:00.000Z"),
 };
 
@@ -115,6 +117,7 @@ const emptyRow: ApplicationRow = {
   contact_phone: null,
   contact_url: null,
   notes: null,
+  job_description: null,
   archived_at: null,
 };
 
@@ -134,6 +137,7 @@ const fullInput: CreateApplication = {
   salary: fullApplication.salary,
   contact: fullApplication.contact,
   notes: "Referred by Max",
+  jobDescription: "## About us\n\n  We ship *daily*.  ",
 };
 
 const emptyInput: CreateApplication = {
@@ -158,6 +162,7 @@ const emptyInput: CreateApplication = {
   },
   contact: { name: null, role: null, email: null, phone: null, url: null },
   notes: null,
+  jobDescription: null,
 };
 
 // What the database adds to an insert: the columns toRow leaves to defaults.
@@ -198,6 +203,7 @@ describe("toDomain", () => {
       salary: emptyInput.salary,
       contact: emptyInput.contact,
       notes: null,
+      jobDescription: null,
       archivedAt: null,
     } satisfies Application);
   });
@@ -258,6 +264,7 @@ describe("toRow", () => {
       contact_phone: "+49 30 1234567",
       contact_url: "https://linkedin.com/in/jane",
       notes: "Referred by Max",
+      job_description: "## About us\n\n  We ship *daily*.  ",
     } satisfies ApplicationInsertRow);
   });
 
@@ -288,6 +295,7 @@ describe("toRow", () => {
       contact_phone: null,
       contact_url: null,
       notes: null,
+      job_description: null,
     });
   });
 
@@ -358,6 +366,7 @@ describe("toUpdateRow", () => {
       contact_phone: "+49 30 1234567",
       contact_url: "https://linkedin.com/in/jane",
       notes: "Referred by Max",
+      job_description: "## About us\n\n  We ship *daily*.  ",
     });
   });
 

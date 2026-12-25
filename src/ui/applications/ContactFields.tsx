@@ -34,6 +34,8 @@ export type ContactFieldsProps = {
   onLeaveEmpty: (fields: readonly JsonApplicationField[]) => void;
   /** Shown beside the title, e.g. "Jane Doe · Recruiter"; empty for none. */
   summary: string;
+  /** Whether none of its boxes holds anything. */
+  isEmpty: boolean;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
 };
@@ -44,13 +46,20 @@ export function ContactFields({
   pasteRejected,
   onLeaveEmpty,
   summary,
+  isEmpty,
   isOpen,
   onOpenChange,
 }: ContactFieldsProps) {
   const pastedContact = pasteRejected.filter(({ field }) => field === "contact");
 
   return (
-    <FormPanel title={t.title} summary={summary} isOpen={isOpen} onOpenChange={onOpenChange}>
+    <FormPanel
+      title={t.title}
+      summary={summary}
+      isEmpty={isEmpty}
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+    >
       <div className="mt-3 grid gap-3.5 medium:grid-cols-2">
         <FieldError
           className="medium:col-span-2"

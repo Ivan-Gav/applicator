@@ -27,6 +27,7 @@ export function buildApplication(overrides: Partial<Application> = {}): Applicat
     },
     contact: { name: null, role: null, email: null, phone: null, url: null },
     notes: null,
+    jobDescription: null,
     archivedAt: null,
     ...overrides,
   };

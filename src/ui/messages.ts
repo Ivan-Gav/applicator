@@ -2,6 +2,7 @@ import {
   type ApplicationStatus,
   type Channel,
   type ContactPart,
+  MAX_JOB_DESCRIPTION_LENGTH,
   MAX_NAME_LENGTH,
   type SalaryAmount,
   type SalaryPeriod,
@@ -506,6 +507,23 @@ export const messages = {
           phone: "Enter a phone number or leave the field empty.",
           url: "Enter a full web address starting with http:// or https://.",
         } satisfies Record<ContactPart, string>,
+      },
+      panel: {
+        // Read after the title of a closed panel that holds nothing yet.
+        add: "Add",
+      },
+      jobDescription: {
+        title: "Job description",
+        label: "Job description",
+        viewLabel: "Job description view",
+        read: "Read",
+        edit: "Edit",
+        placeholder: "Paste the job description",
+        error: `Shorten the job description to ${MAX_JOB_DESCRIPTION_LENGTH.toLocaleString("en-US")} characters or fewer.`,
+        showAll: "Show all",
+        showLess: "Show less",
+        // The accessible name of a task list checkbox, by its state.
+        task: (isDone: boolean) => (isDone ? "Done" : "Not done"),
       },
       documents: {
         title: "Documents",

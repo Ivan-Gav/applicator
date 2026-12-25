@@ -61,4 +61,16 @@ describe("demoDataset", () => {
       }
     }
   });
+
+  it("gives a job description to a few applications, one long and one short", () => {
+    const lengths = dataset.applications
+      .map(({ fields }) => fields.jobDescription)
+      .filter((text): text is string => typeof text === "string")
+      .map((text) => text.length);
+
+    expect(lengths.length).toBeGreaterThanOrEqual(2);
+    expect(lengths.length).toBeLessThan(dataset.applications.length / 2);
+    expect(Math.max(...lengths)).toBeGreaterThan(1500);
+    expect(Math.min(...lengths)).toBeLessThan(300);
+  });
 });

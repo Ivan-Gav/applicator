@@ -357,7 +357,10 @@ function readContact(findings: Findings, value: unknown): ApplicationJson["conta
   return Object.keys(contact).length > 0 ? contact : undefined;
 }
 
-const knownKeys = [...Object.keys(applicationFieldsSchema.shape)];
+// The format does not carry the job description.
+const knownKeys = Object.keys(applicationFieldsSchema.shape).filter(
+  (key) => key !== "jobDescription",
+);
 
 /**
  * Reads one application from a parsed JSON object, field by field: a value

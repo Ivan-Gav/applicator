@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applicationStatuses } from "./model";
+import { applicationStatuses, MAX_JOB_DESCRIPTION_LENGTH } from "./model";
 import { isAppliedDateRequired } from "./rules";
 import {
   applicationIdSchema,
@@ -144,6 +144,7 @@ describe("createApplicationSchema", () => {
       },
       contact: { name: null, role: null, email: null, phone: null, url: null },
       notes: null,
+      jobDescription: null,
     });
   });
 
@@ -388,6 +389,33 @@ describe("createApplicationSchema", () => {
 
     expect(parsed).not.toHaveProperty("userId");
     expect(parsed).not.toHaveProperty("user_id");
+  });
+
+  it("keeps the job description exactly as given, its whitespace and markup included", () => {
+    const jobDescription = "    indented code\n\n<b>raw</b> **bold**  \n";
+
+    expect(createApplicationSchema.parse({ ...required, jobDescription }).jobDescription).toBe(
+      jobDescription,
+    );
+  });
+
+  it.each(["", "  \n\t "])("stores a blank job description %j as null", (jobDescription) => {
+    expect(
+      createApplicationSchema.parse({ ...required, jobDescription }).jobDescription,
+    ).toBeNull();
+  });
+
+  it("accepts a job description up to its limit and rejects a longer one", () => {
+    const longest = "a".repeat(MAX_JOB_DESCRIPTION_LENGTH);
+
+    expect(
+      createApplicationSchema.safeParse({ ...required, jobDescription: longest }).success,
+    ).toBe(true);
+    expect(
+      listIssuePaths(
+        createApplicationSchema.safeParse({ ...required, jobDescription: `${longest}a` }),
+      ),
+    ).toEqual(["jobDescription"]);
   });
 });
 

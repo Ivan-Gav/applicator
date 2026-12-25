@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import {
   type Application,
   contactParts,
+  MAX_JOB_DESCRIPTION_LENGTH,
   type SalaryPeriod,
   salaryAmounts,
 } from "@/domain/application/model";
@@ -566,17 +567,14 @@ describe("ApplicationForm editing an application", () => {
     );
   }
 
-  it("keeps the salary section closed when it holds only the default period", () => {
-    renderWithPeriodAlone("year");
+  it.each(["year", "month"] as const)(
+    "keeps the salary section closed when it holds no amount, the period %s alone",
+    (period) => {
+      renderWithPeriodAlone(period);
 
-    expect(getTextbox(t.salary.amounts.advertised.from)).not.toBeVisible();
-  });
-
-  it("opens the salary section for any other period, even without an amount", () => {
-    renderWithPeriodAlone("month");
-
-    expect(getTextbox(t.salary.amounts.advertised.from)).toBeVisible();
-  });
+      expect(getTextbox(t.salary.amounts.advertised.from)).not.toBeVisible();
+    },
+  );
 
   it("offers no status or applied date, which change only through transitions", () => {
     renderEdit();
@@ -888,5 +886,136 @@ describe("ApplicationForm filled in from JSON", () => {
     renderForm(undefined, buildApplication());
 
     expect(screen.queryByText(pasteText.title)).not.toBeInTheDocument();
+  });
+});
+
+describe("ApplicationForm job description", () => {
+  const descriptionText = t.jobDescription;
+
+  // A panel is a group; its title is its own, exactly.
+  function getPanel(title: string) {
+    const panel = screen
+      .getAllByRole("group")
+      .find((group) => within(group).queryByText(title) !== null);
+    if (panel === undefined) {
+      throw new Error(`no panel titled ${title}`);
+    }
+    return panel;
+  }
+
+  function getTab(name: string) {
+    return screen.getByRole("tab", { name });
+  }
+
+  async function openDescription(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByText(descriptionText.title));
+  }
+
+  it("starts closed, even when it holds text", () => {
+    renderForm(undefined, buildApplication({ jobDescription: "## The role" }));
+
+    expect(screen.getByRole("heading", { name: "The role" })).not.toBeVisible();
+  });
+
+  it("offers to add to an empty panel and not to one with data", () => {
+    renderForm(
+      undefined,
+      buildApplication({
+        jobDescription: "Text",
+        contact: { name: "Jane Doe", role: null, email: null, phone: null, url: null },
+      }),
+    );
+
+    expect(within(getPanel(descriptionText.title)).queryByText(t.panel.add)).toBeNull();
+    expect(within(getPanel(t.contact.title)).queryByText(t.panel.add)).toBeNull();
+    expect(within(getPanel(t.salary.title)).getByText(t.panel.add)).toBeInTheDocument();
+  });
+
+  it("opens an empty description for editing, with Read inactive until there is text", async () => {
+    const { user } = renderForm();
+
+    await openDescription(user);
+
+    expect(screen.getByRole("tablist", { name: descriptionText.viewLabel })).toBeVisible();
+    expect(getTab(descriptionText.edit)).toHaveAttribute("aria-selected", "true");
+    expect(getTab(descriptionText.read)).toHaveAttribute("aria-disabled", "true");
+    expect(getTextbox(descriptionText.label)).toHaveAttribute(
+      "placeholder",
+      descriptionText.placeholder,
+    );
+
+    await user.click(getTab(descriptionText.read));
+
+    expect(getTab(descriptionText.edit)).toHaveAttribute("aria-selected", "true");
+
+    await user.type(getTextbox(descriptionText.label), "**Go**");
+    await user.click(getTab(descriptionText.read));
+
+    expect(getTab(descriptionText.read)).toHaveAttribute("aria-selected", "true");
+    expect(getTab(descriptionText.read)).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Go");
+  });
+
+  it("opens saved text for reading, and switching views changes and saves nothing", async () => {
+    const jobDescription = "We build **payments**.";
+    const { mockUpdate, user } = renderForm(undefined, buildApplication({ jobDescription }));
+
+    await openDescription(user);
+
+    expect(getTab(descriptionText.read)).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("payments").tagName).toBe("STRONG");
+
+    await user.click(getTab(descriptionText.edit));
+
+    expect(getTextbox(descriptionText.label)).toHaveValue(jobDescription);
+    expect(getSaveChangesButton()).toBeDisabled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("moves between the views with the arrow keys", async () => {
+    const { user } = renderForm(undefined, buildApplication({ jobDescription: "Text" }));
+    await openDescription(user);
+
+    getTab(descriptionText.read).focus();
+    await user.keyboard("{ArrowRight}");
+
+    expect(getTab(descriptionText.edit)).toHaveFocus();
+    expect(getTab(descriptionText.edit)).toHaveAttribute("aria-selected", "true");
+
+    await user.keyboard("{ArrowLeft}");
+
+    expect(getTab(descriptionText.read)).toHaveFocus();
+    expect(getTab(descriptionText.read)).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("saves the text exactly as typed, whitespace included", async () => {
+    const { mockUpdate, user } = renderForm(undefined, buildApplication());
+    await openDescription(user);
+
+    await user.type(getTextbox(descriptionText.label), "    code{Enter}");
+    await user.click(getSaveChangesButton());
+
+    expect(mockUpdate).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ jobDescription: "    code\n" }),
+      undefined,
+    );
+  });
+
+  it("refuses text over the limit, showing it for editing with the error", async () => {
+    const { mockCreate, user } = renderForm();
+    await fillRequired(user);
+    await openDescription(user);
+    await user.click(getTextbox(descriptionText.label));
+    await user.paste("a".repeat(MAX_JOB_DESCRIPTION_LENGTH + 1));
+    await user.click(getTab(descriptionText.read));
+    await user.click(screen.getByText(descriptionText.title));
+
+    await user.click(getSubmitButton());
+
+    expect(getTextbox(descriptionText.label)).toBeVisible();
+    expect(getTextbox(descriptionText.label)).toBeInvalid();
+    expect(getTextbox(descriptionText.label)).toHaveAccessibleDescription(descriptionText.error);
+    expect(mockCreate).not.toHaveBeenCalled();
   });
 });
