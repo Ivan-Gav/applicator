@@ -19,6 +19,8 @@ export type LabelledFieldProps = {
   hint?: string;
   /** Accepts the field empty, dropping its pasted values. */
   onLeaveEmpty: (fields: readonly JsonApplicationField[]) => void;
+  /** Its place in the grid. */
+  className?: string;
   /** The control. */
   children: ReactNode;
 };
@@ -33,10 +35,11 @@ export function LabelledField({
   pastedValues,
   hint,
   onLeaveEmpty,
+  className,
   children,
 }: LabelledFieldProps) {
   return (
-    <Field data-invalid={isInvalid ? true : undefined}>
+    <Field data-invalid={isInvalid ? true : undefined} className={className}>
       <FieldLabel htmlFor={field}>{t.labels[field]}</FieldLabel>
       {children}
       {hint !== undefined && <FieldDescription id={`${field}-hint`}>{hint}</FieldDescription>}

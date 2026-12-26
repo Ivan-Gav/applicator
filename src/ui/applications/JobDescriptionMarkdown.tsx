@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
@@ -83,12 +83,18 @@ export type JobDescriptionMarkdownProps = {
   text: string;
 };
 
-/** A job description as formatted text: no links, no images, no HTML. */
-export function JobDescriptionMarkdown({ text }: JobDescriptionMarkdownProps) {
+/**
+ * A job description as formatted text: no links, no images, no HTML.
+ * Memoised: parsing 50,000 characters takes about 200 ms.
+ */
+export const JobDescriptionMarkdown = memo(function JobDescriptionMarkdown({
+  text,
+}: JobDescriptionMarkdownProps) {
   return (
     <div className={styles.markdown}>
       <Markdown
-        remarkPlugins={[remarkGfm, remarkBreaks]}
+        // A single tilde is a range (60~70k), not strikethrough.
+        remarkPlugins={[[remarkGfm, { singleTilde: false }], remarkBreaks]}
         allowedElements={ALLOWED_ELEMENTS}
         unwrapDisallowed
         components={components}
@@ -97,4 +103,4 @@ export function JobDescriptionMarkdown({ text }: JobDescriptionMarkdownProps) {
       </Markdown>
     </div>
   );
-}
+});

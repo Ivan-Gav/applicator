@@ -1,11 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import type {
-  Application,
-  ApplicationStatus,
-  StatusChangeFailure,
-} from "@/domain/application/model";
+import type { ApplicationStatus, StatusChangeFailure } from "@/domain/application/model";
 import { groupNextStatuses } from "@/domain/application/rules";
 import type { StatusChange } from "@/domain/application/schema";
 import { cn } from "@/lib/utils";
@@ -35,7 +31,8 @@ export const StatusTagSize = {
 export type StatusTagSize = (typeof StatusTagSize)[keyof typeof StatusTagSize];
 
 export type StatusTagProps = {
-  application: Application;
+  /** Only what the tag uses: these props go to the browser with every row. */
+  application: { id: string; name: string; status: ApplicationStatus };
   changeStatus: ChangeStatus;
   size?: StatusTagSize;
 };
@@ -57,7 +54,7 @@ export function StatusTag({
   const explanation = useReadOnlyExplanation();
   // A read-only user's choice, explained at the tag once the menu has closed.
   const shouldExplainOnCloseRef = useRef(false);
-  const { id, status } = application;
+  const { id, name, status } = application;
   const label = t.status[status];
   const tagClass = cn(styles.tag, size === StatusTagSize.Page && styles.page);
 
@@ -111,7 +108,7 @@ export function StatusTag({
               data-status={status}
               className={tagClass}
               disabled={isSaving || !isHydrated}
-              aria-label={statusChangeText.trigger(label, t.name(application))}
+              aria-label={statusChangeText.trigger(label, name)}
             >
               <span>{label}</span>
               <svg

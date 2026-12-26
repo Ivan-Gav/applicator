@@ -20,6 +20,7 @@ import { StatusTag, StatusTagSize } from "@/ui/applications/StatusTag";
 import { StatusHistory } from "@/ui/applications/StatusHistory";
 import { messages } from "@/ui/messages";
 import { ColumnWidth, PageColumn } from "@/ui/shell/PageColumn";
+import { ScaledContent } from "@/ui/shell/ScaledContent";
 import { uploadDocument } from "../../documents/actions";
 import { changeApplicationStatus, updateApplication } from "../actions";
 
@@ -76,57 +77,59 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
   if (application === null) {
     notFound();
   }
-  const { companyName, positionTitle } = application;
+  const { companyName, positionTitle, status } = application;
 
   return (
-    <PageColumn width={ColumnWidth.Narrow}>
-      <div className="flex flex-col gap-4.5">
-        <Link
-          href={buildApplicationsPath()}
-          className="inline-flex items-center self-start text-[13px] text-muted-foreground underline-offset-4 hover:underline max-wide:min-h-11"
-        >
-          {t.back}
-        </Link>
-        <div className="flex flex-col gap-1">
-          <h1 className="text-[30px] leading-tight font-semibold max-medium:text-[26px]">
-            {companyName}
-          </h1>
-          <p className="text-lg text-muted-foreground max-medium:text-base">{positionTitle}</p>
+    <PageColumn width={ColumnWidth.Wide}>
+      <ScaledContent>
+        <div className="flex flex-col gap-4.5">
+          <Link
+            href={buildApplicationsPath()}
+            className="inline-flex items-center self-start text-[13px] text-muted-foreground underline-offset-4 hover:underline max-wide:min-h-11"
+          >
+            {t.back}
+          </Link>
+          <div className="flex flex-col gap-1">
+            <h1 className="text-[30px] leading-tight font-semibold max-medium:text-[26px]">
+              {companyName}
+            </h1>
+            <p className="text-lg text-muted-foreground max-medium:text-base">{positionTitle}</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-7 gap-y-3">
+            <StatusTag
+              application={{ id: application.id, name: t.name(application), status }}
+              changeStatus={changeApplicationStatus}
+              size={StatusTagSize.Page}
+            />
+            <ApplicationFacts application={application} timeZone={timeZone} now={new Date()} />
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-7 gap-y-3">
-          <StatusTag
+        <StatusHistory events={history} timeZone={timeZone} />
+
+        {/* No box of its own, so that the form's buttons stick within the whole column. */}
+        <section aria-labelledby="application-details-title" className="contents">
+          <h2 id="application-details-title" className="-mb-3.5 text-xl font-medium">
+            {t.page.details}
+          </h2>
+          <ApplicationForm
             application={application}
-            changeStatus={changeApplicationStatus}
-            size={StatusTagSize.Page}
+            update={updateApplication}
+            backHref={buildApplicationsPath()}
+            citySearch={citySearch}
+            sourceSearch={sourceSearch}
+            documents={toAttachableDocuments(
+              documents,
+              buildDocumentFileOpenPath,
+              timeZone,
+              new Date(),
+            )}
+            attached={attached}
+            uploadDocument={uploadDocument}
           />
-          <ApplicationFacts application={application} timeZone={timeZone} now={new Date()} />
-        </div>
-      </div>
-
-      <StatusHistory events={history} timeZone={timeZone} />
-
-      {/* No box of its own, so that the form's buttons stick within the whole column. */}
-      <section aria-labelledby="application-details-title" className="contents">
-        <h2 id="application-details-title" className="-mb-3.5 text-xl font-medium">
-          {t.page.details}
-        </h2>
-        <ApplicationForm
-          application={application}
-          update={updateApplication}
-          backHref={buildApplicationsPath()}
-          citySearch={citySearch}
-          sourceSearch={sourceSearch}
-          documents={toAttachableDocuments(
-            documents,
-            buildDocumentFileOpenPath,
-            timeZone,
-            new Date(),
-          )}
-          attached={attached}
-          uploadDocument={uploadDocument}
-        />
-      </section>
+        </section>
+      </ScaledContent>
     </PageColumn>
   );
 }

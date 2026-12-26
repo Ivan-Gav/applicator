@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
-  type Application,
   type ApplicationStatus,
   applicationStatuses,
   StatusChangeFailure,
@@ -12,13 +11,17 @@ import { getLikelyNextStatuses, getOtherNextStatuses } from "@/domain/applicatio
 import type { StatusChange } from "@/domain/application/schema";
 import { buildApplication } from "@/test/application.fixture";
 import { messages } from "@/ui/messages";
-import { StatusTag } from "./StatusTag";
+import { StatusTag, type StatusTagProps } from "./StatusTag";
 
 const t = messages.applications;
 const statusChangeText = t.statusChange;
 const name = t.name({ companyName: "Acme", positionTitle: "Engineer" });
 
-function renderTag(application: Application) {
+function buildTagApplication(status: ApplicationStatus) {
+  return { id: buildApplication().id, name, status };
+}
+
+function renderTag(application: StatusTagProps["application"]) {
   const mockChangeStatus = vi.fn<
     (id: string, change: StatusChange) => Promise<StatusChangeFailure | null>
   >(() => Promise.resolve(null));
@@ -37,7 +40,7 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>, status: Applic
 
 describe("StatusTag", () => {
   it.each(applicationStatuses)("shows %s as a menu button led by its label", (status) => {
-    renderTag(buildApplication({ status }));
+    renderTag(buildTagApplication(status));
 
     expect(getTrigger(status)).toHaveAttribute("aria-haspopup", "menu");
     expect(getTrigger(status)).toHaveTextContent(t.status[status]);
@@ -46,7 +49,7 @@ describe("StatusTag", () => {
   it.each(applicationStatuses)(
     "offers from %s the likely moves first, then every other status past a separator",
     async (status) => {
-      const { user } = renderTag(buildApplication({ status }));
+      const { user } = renderTag(buildTagApplication(status));
       const likely = getLikelyNextStatuses(status);
 
       const menu = await openMenu(user, status);
@@ -67,7 +70,7 @@ describe("StatusTag", () => {
   );
 
   it("moves a closed application on, as when an offer follows a rejection", async () => {
-    const { changeStatus, user } = renderTag(buildApplication({ status: "rejected" }));
+    const { changeStatus, user } = renderTag(buildTagApplication("rejected"));
 
     const menu = await openMenu(user, "rejected");
     await user.click(within(menu).getByRole("menuitem", { name: t.status.offer }));
@@ -78,7 +81,7 @@ describe("StatusTag", () => {
   });
 
   it("calls a repeated interview another round, not a plain interview", async () => {
-    const { user } = renderTag(buildApplication({ status: "interview" }));
+    const { user } = renderTag(buildTagApplication("interview"));
 
     const menu = await openMenu(user, "interview");
 
@@ -91,7 +94,7 @@ describe("StatusTag", () => {
   });
 
   it("moves at once to the status picked, sending only the status: the server dates it", async () => {
-    const { changeStatus, user } = renderTag(buildApplication({ status: "applied" }));
+    const { changeStatus, user } = renderTag(buildTagApplication("applied"));
 
     const menu = await openMenu(user, "applied");
     await user.click(within(menu).getByRole("menuitem", { name: t.status.screening }));
@@ -106,7 +109,7 @@ describe("StatusTag", () => {
   it.each([StatusChangeFailure.Outdated, StatusChangeFailure.Invalid])(
     "explains a %s refusal",
     async (failure) => {
-      const { changeStatus, user } = renderTag(buildApplication({ status: "applied" }));
+      const { changeStatus, user } = renderTag(buildTagApplication("applied"));
       changeStatus.mockResolvedValue(failure);
 
       const menu = await openMenu(user, "applied");
@@ -117,7 +120,7 @@ describe("StatusTag", () => {
   );
 
   it("says so when the change fails outright", async () => {
-    const { changeStatus, user } = renderTag(buildApplication({ status: "applied" }));
+    const { changeStatus, user } = renderTag(buildTagApplication("applied"));
     changeStatus.mockRejectedValue(new Error("network down"));
 
     const menu = await openMenu(user, "applied");
@@ -129,7 +132,7 @@ describe("StatusTag", () => {
   it("stays disabled until hydration, as a click then would be lost", () => {
     const container = document.createElement("div");
     container.innerHTML = renderToString(
-      <StatusTag application={buildApplication({ status: "applied" })} changeStatus={vi.fn()} />,
+      <StatusTag application={buildTagApplication("applied")} changeStatus={vi.fn()} />,
     );
 
     expect(within(container).getByRole("button")).toBeDisabled();

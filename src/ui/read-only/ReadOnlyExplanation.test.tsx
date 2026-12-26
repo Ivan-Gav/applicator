@@ -201,7 +201,10 @@ describe("on the applications list, for a read-only user", () => {
     const mockChangeStatus = vi.fn(() => Promise.resolve(null));
     const { user } = renderAs(
       true,
-      <StatusTag application={application} changeStatus={mockChangeStatus} />,
+      <StatusTag
+        application={{ id: application.id, name, status: application.status }}
+        changeStatus={mockChangeStatus}
+      />,
     );
     const tag = screen.getByRole("button", {
       name: applicationsText.statusChange.trigger(
@@ -424,7 +427,10 @@ describe("for a user who may write", () => {
     const mockChangeStatus = vi.fn(() => Promise.resolve(null));
     const { user } = renderAs(
       false,
-      <StatusTag application={application} changeStatus={mockChangeStatus} />,
+      <StatusTag
+        application={{ id: application.id, name, status: application.status }}
+        changeStatus={mockChangeStatus}
+      />,
     );
 
     await user.click(

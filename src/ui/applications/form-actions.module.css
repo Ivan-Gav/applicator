@@ -7,9 +7,16 @@
   scroll-padding-bottom: 5.5rem;
 }
 
+/* On wide the block is scaled by up to 1.2 (ScaledContent); <html> is not. */
+@media (width >= 64rem) {
+  :global(html):has(.actions) {
+    scroll-padding-bottom: 6.6rem;
+  }
+}
+
 /* The block lies within that padding: without this, focusing its buttons scrolls the page. */
 .actions * {
-  scroll-margin-bottom: -5.5rem;
+  scroll-margin-bottom: -6.6rem;
 }
 
 /* Browsers without scroll-state queries (Safari, Firefox) keep the panel's surface throughout. */

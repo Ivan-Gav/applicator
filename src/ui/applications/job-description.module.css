@@ -1,5 +1,5 @@
 /* The job description as read: someone else's document, quoted on a sheet of
-   the page colour inside the panel. */
+   the page colour that runs the full width of the panel. */
 
 .sheet {
   /* The height a long text is cut at; read by script to tell whether it is. */
@@ -10,8 +10,9 @@
   overflow: hidden;
   interpolate-size: allow-keywords;
   transition: max-height 250ms ease-out;
-  border: 1px solid var(--border);
-  border-radius: 3px;
+  /* The panel's side padding, taken back. */
+  margin-inline: -16px;
+  border-block: 1px solid var(--border);
   background: var(--background);
 }
 
@@ -43,17 +44,11 @@
 }
 
 .markdown {
-  padding: 20px 24px 24px;
+  padding: 16px 16px 20px;
   font-size: 14px;
   line-height: 1.65;
   color: var(--foreground);
   overflow-wrap: anywhere;
-}
-
-@media (width < 40rem) {
-  .markdown {
-    padding: 16px 16px 20px;
-  }
 }
 
 .markdown > :first-child {
@@ -247,4 +242,28 @@
 
 .tableScroll tr:last-child td {
   border-bottom: 0;
+}
+
+@media (width >= 64rem) {
+  .markdown {
+    font-size: 18px;
+    line-height: 1.6;
+  }
+
+  .markdown h3 {
+    font-size: 22px;
+  }
+
+  .markdown h4 {
+    font-size: 19px;
+  }
+
+  .markdown h5 {
+    font-size: 18px;
+  }
+
+  .markdown ol > li::marker,
+  .tableScroll table {
+    font-size: 15px;
+  }
 }

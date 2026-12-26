@@ -101,6 +101,33 @@ every application the account holds**, with its history and attachments, and
 documents stay. The production account is in real use: an import there
 destroys everything recorded since the last one.
 
+## Loading job descriptions
+
+The maintenance script writes job descriptions collected by hand into
+applications that already exist:
+
+```bash
+npx tsx --env-file=.env.hosted scripts/maintenance.mts load-descriptions <email> <file> --dry-run
+npx tsx --env-file=.env.hosted scripts/maintenance.mts load-descriptions <email> <file>
+```
+
+The file is an array with one entry per application:
+`{ "id", "company", "appliedAt", "result", "markdown" }`. `result` is
+`collected`, `gone`, `blocked` or `empty`; only `collected` entries carry text
+and only they are written. The others leave their application untouched.
+
+Every entry is checked before anything is written, and one problem refuses the
+whole file: an id the account does not hold or the file repeats, a `collected`
+entry without text, any other entry with text, a text over the form's limit, or
+one with a character the database cannot store (NUL, half of a surrogate pair).
+`company` only names an entry in the output; `appliedAt` is not read.
+
+`--dry-run` ends after the report. Without it the same report comes first, and
+the descriptions are written after `yes` is typed, replacing any already there,
+edits made in the app included. The writes are not one transaction: if one
+fails, the run stops and says how many were written. Running the same file
+again is safe and completes it.
+
 ## MCP server for an assistant
 
 `/api/mcp` exposes the tracker to an AI assistant over MCP (Streamable

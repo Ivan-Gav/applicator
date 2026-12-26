@@ -69,7 +69,7 @@ export function ApplicationRow({ application, href, timeZone, now, actions }: Ap
         {workMode !== null && <span className={SECOND_LINE_CLASS}>{t.workMode[workMode]}</span>}
       </TableCell>
       <TableCell>
-        <StatusTag application={application} changeStatus={actions.changeStatus} />
+        <StatusTag application={{ id, name, status }} changeStatus={actions.changeStatus} />
       </TableCell>
       <TableCell
         className={cn(

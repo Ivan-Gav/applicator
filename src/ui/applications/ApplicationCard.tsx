@@ -63,7 +63,7 @@ export function ApplicationCard({
           {t.positionAndCity(positionTitle, city)}
         </p>
         <div className="flex items-center gap-2.5">
-          <StatusTag application={application} changeStatus={actions.changeStatus} />
+          <StatusTag application={{ id, name, status }} changeStatus={actions.changeStatus} />
           <div className="ml-auto">
             <ApplicationActions
               application={{ id, name, isArchived: archivedAt !== null }}

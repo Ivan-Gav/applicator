@@ -26,7 +26,14 @@
  *     DELETES THE ACCOUNT'S APPLICATIONS, their status history and
  *     attachments, whatever was recorded since the last import.
  *
- * Each mode lists what it would remove and removes nothing until "yes" is typed.
+ *   npm run maintenance -- load-descriptions <email> <file> [--dry-run]
+ *     Writes collected job descriptions into applications the account already
+ *     holds, found by id, replacing any description there. The file is an
+ *     array of { id, company, appliedAt, result, markdown }; only entries with
+ *     the result "collected" are written. One refused entry refuses the file.
+ *     With --dry-run it reports what it would write and ends there.
+ *
+ * Each mode says what it would change and changes nothing until "yes" is typed.
  * Before any mode runs, a target other than the local stack is named, and the
  * run goes on only once its project reference is typed.
  *
@@ -54,7 +61,14 @@ import {
 } from "@/adapters/supabase/maintenance";
 import type { MaintenanceTarget } from "@/adapters/supabase/maintenance-target";
 import { readDemoAccount } from "@/app/auth/_utils/demo-account";
-import { applicationStatuses } from "@/domain/application/model";
+import { applicationStatuses, MAX_JOB_DESCRIPTION_LENGTH } from "@/domain/application/model";
+import {
+  type DescriptionPlan,
+  DescriptionProblemKind,
+  type DescriptionWrite,
+  planDescriptions,
+  writeDescriptions,
+} from "@/domain/dataset/descriptions";
 import {
   type ImportProblem,
   ImportProblemKind,
@@ -72,7 +86,10 @@ const Mode = {
   SeedDemo: "seed-demo",
   RemoveUnreferencedFiles: "remove-unreferenced-files",
   ImportApplications: "import-applications",
+  LoadDescriptions: "load-descriptions",
 } as const;
+
+const DRY_RUN_FLAG = "--dry-run";
 
 const USAGE = `Usage:
   npm run maintenance -- ${Mode.DeleteUser} <email>
@@ -80,7 +97,8 @@ const USAGE = `Usage:
   npm run maintenance -- ${Mode.RemoveUnreferencedFiles}
   npm run maintenance -- ${Mode.ImportApplications} <email> <file>
     REPLACES, never adds: first DELETES ALL the account's applications,
-    with their history and attachments, then loads the file.`;
+    with their history and attachments, then loads the file.
+  npm run maintenance -- ${Mode.LoadDescriptions} <email> <file> [${DRY_RUN_FLAG}]`;
 
 function printFiles(files: readonly StoredFile[]) {
   for (const file of files) {
@@ -288,8 +306,120 @@ async function importApplications(email: string, path: string): Promise<void> {
   console.log(`  ${movedPastAppliedCount} reached a status beyond applied.`);
 }
 
+const descriptionProblemTexts: Record<DescriptionProblemKind, string> = {
+  [DescriptionProblemKind.Malformed]: "not an entry with a valid id, result and markdown",
+  [DescriptionProblemKind.RepeatedId]: "the id is in the file more than once",
+  [DescriptionProblemKind.UnknownApplication]: "the account has no application with this id",
+  [DescriptionProblemKind.MissingText]: "collected, but without text",
+  [DescriptionProblemKind.UnexpectedText]: "not collected, but with text",
+  [DescriptionProblemKind.TooLong]: `the text is over ${MAX_JOB_DESCRIPTION_LENGTH} characters`,
+  [DescriptionProblemKind.UnstorableText]:
+    "the text holds a character the database cannot store (NUL or half of a surrogate pair)",
+};
+
+function describeEntry(entry: unknown): string {
+  if (typeof entry !== "object" || entry === null) {
+    return "";
+  }
+  const { id, company } = entry as Record<string, unknown>;
+  return ` (${String(company)}, ${String(id)})`;
+}
+
+function printWriteCounts(writes: readonly DescriptionWrite[]) {
+  const replacedCount = writes.filter((write) => write.isReplacement).length;
+  console.log(`  ${writes.length - replacedCount} without a description before`);
+  console.log(`  ${replacedCount} replacing one already there`);
+}
+
+function printSkippedCounts({ skippedCountByResult }: DescriptionPlan) {
+  const counts = Object.entries(skippedCountByResult);
+  console.log(`Skipped: ${counts.reduce((total, [, count]) => total + count, 0)}`);
+  for (const [result, count] of counts) {
+    console.log(`  ${count} ${result}`);
+  }
+}
+
+/** The array the file holds, or null when it holds anything else. */
+async function readJsonArray(path: string): Promise<unknown[] | null> {
+  const text = await readFile(path, "utf8");
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+async function loadDescriptions(
+  email: string,
+  path: string,
+  { isDryRun }: { isDryRun: boolean },
+): Promise<void> {
+  const entries = await readJsonArray(path);
+  if (entries === null) {
+    console.error(`${path} does not hold a JSON array. Nothing changed.`);
+    process.exitCode = 1;
+    return;
+  }
+  const user = await findUser(email);
+  if (user === null || user.isReadOnly) {
+    console.error(
+      user === null
+        ? `No user has the address ${email}. Nothing changed.`
+        : `${email} is a read-only account. Nothing changed.`,
+    );
+    process.exitCode = 1;
+    return;
+  }
+
+  const applications = createApplicationRepositoryOfAllUsers();
+  const check = await planDescriptions(applications, user.id, entries);
+  if (!check.isOk) {
+    console.error(`${path} is refused; ${check.problems.length} problem(s):`);
+    for (const { index, kind } of check.problems) {
+      console.error(
+        `  Entry ${index + 1}${describeEntry(entries[index])}: ${descriptionProblemTexts[kind]}`,
+      );
+    }
+    console.error("Nothing changed.");
+    process.exitCode = 1;
+    return;
+  }
+
+  const { plan } = check;
+  console.log(`${path} holds ${entries.length} entries; all pass.`);
+  console.log(`To write into ${email} (${user.id}): ${plan.writes.length}`);
+  printWriteCounts(plan.writes);
+  printSkippedCounts(plan);
+  if (isDryRun) {
+    console.log("Dry run. Nothing changed.");
+    return;
+  }
+  if (plan.writes.length === 0) {
+    console.log("Nothing to write. Nothing changed.");
+    return;
+  }
+  if (!(await askConfirmation(`Write ${plan.writes.length} description(s)?`))) {
+    console.log("Nothing changed.");
+    return;
+  }
+
+  const { written, error } = await writeDescriptions(applications, user.id, plan.writes);
+  console.log(`Written: ${written.length}`);
+  printWriteCounts(written);
+  printSkippedCounts(plan);
+  if (error !== null) {
+    console.error(
+      `Stopped with ${plan.writes.length - written.length} not confirmed as written. Run the same file again to finish.`,
+      error,
+    );
+    process.exitCode = 1;
+  }
+}
+
 nextEnv.loadEnvConfig(process.cwd());
-const [mode, argument, secondArgument] = process.argv.slice(2);
+const [mode, argument, secondArgument, ...options] = process.argv.slice(2);
+const isDryRun = options.length === 1 && options[0] === DRY_RUN_FLAG;
 
 if (!(await confirmTarget(getMaintenanceTarget()))) {
   console.error("That is not the project reference. Nothing was read or changed.");
@@ -302,6 +432,14 @@ if (!(await confirmTarget(getMaintenanceTarget()))) {
   await removeUnreferencedFiles();
 } else if (mode === Mode.ImportApplications && argument && secondArgument) {
   await importApplications(argument, secondArgument);
+} else if (
+  mode === Mode.LoadDescriptions &&
+  argument &&
+  secondArgument &&
+  // Anything else, such as a misspelt flag, must not become a real run.
+  (options.length === 0 || isDryRun)
+) {
+  await loadDescriptions(argument, secondArgument, { isDryRun });
 } else {
   console.error(USAGE);
   process.exitCode = 1;
