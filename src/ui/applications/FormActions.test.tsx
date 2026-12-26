@@ -13,6 +13,11 @@ function stubVisualViewport({ height, offsetTop = 0, scale = 1 }: VisibleArea) {
   return viewport;
 }
 
+// Screen pixels, divided by the scale of the page's content.
+function scaledBottom(insetPx: number) {
+  return `calc(${insetPx}px / var(--content-scale, 1))`;
+}
+
 // The element that sticks: the outermost one, around the surface that holds the buttons.
 function renderActions() {
   const { container } = render(
@@ -31,42 +36,42 @@ describe("FormActions", () => {
   it("sticks to the bottom of the viewport where the browser reports no visible area", () => {
     vi.stubGlobal("visualViewport", null);
 
-    expect(renderActions()).toHaveStyle({ bottom: "0px" });
+    expect(renderActions()).toHaveStyle({ bottom: scaledBottom(0) });
   });
 
   it("rises above a keyboard that covers the page, and returns when it closes", () => {
     const viewport = stubVisualViewport({ height: LAYOUT_HEIGHT_PX });
     const view = renderActions();
-    expect(view).toHaveStyle({ bottom: "0px" });
+    expect(view).toHaveStyle({ bottom: scaledBottom(0) });
 
     act(() => {
       viewport.height = 500;
       viewport.dispatchEvent(new Event("resize"));
     });
-    expect(view).toHaveStyle({ bottom: "300px" });
+    expect(view).toHaveStyle({ bottom: scaledBottom(300) });
 
     act(() => {
       viewport.offsetTop = 100;
       viewport.dispatchEvent(new Event("scroll"));
     });
-    expect(view).toHaveStyle({ bottom: "200px" });
+    expect(view).toHaveStyle({ bottom: scaledBottom(200) });
 
     act(() => {
       Object.assign(viewport, { height: LAYOUT_HEIGHT_PX, offsetTop: 0 });
       viewport.dispatchEvent(new Event("resize"));
     });
-    expect(view).toHaveStyle({ bottom: "0px" });
+    expect(view).toHaveStyle({ bottom: scaledBottom(0) });
   });
 
   it("stays in place when a browser toolbar takes some of the height", () => {
     stubVisualViewport({ height: LAYOUT_HEIGHT_PX - 80 });
 
-    expect(renderActions()).toHaveStyle({ bottom: "0px" });
+    expect(renderActions()).toHaveStyle({ bottom: scaledBottom(0) });
   });
 
   it("stays in place when the page is pinch-zoomed", () => {
     stubVisualViewport({ height: LAYOUT_HEIGHT_PX / 2, scale: 2 });
 
-    expect(renderActions()).toHaveStyle({ bottom: "0px" });
+    expect(renderActions()).toHaveStyle({ bottom: scaledBottom(0) });
   });
 });

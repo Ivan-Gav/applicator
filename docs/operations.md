@@ -118,7 +118,8 @@ and only they are written. The others leave their application untouched.
 
 Every entry is checked before anything is written, and one problem refuses the
 whole file: an id the account does not hold or the file repeats, a `collected`
-entry without text, any other entry with text, or a text over the form's limit.
+entry without text, any other entry with text, a text over the form's limit, or
+one with a character the database cannot store (NUL, half of a surrogate pair).
 `company` only names an entry in the output; `appliedAt` is not read.
 
 `--dry-run` ends after the report. Without it the same report comes first, and

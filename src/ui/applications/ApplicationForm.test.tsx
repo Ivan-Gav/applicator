@@ -985,7 +985,8 @@ describe("ApplicationForm job description", () => {
   it("starts closed, even when it holds text", () => {
     renderForm(undefined, buildApplication({ jobDescription: "## The role" }));
 
-    expect(screen.getByRole("heading", { name: "The role" })).not.toBeVisible();
+    expect(screen.getByText(descriptionText.title)).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "The role" })).not.toBeInTheDocument();
   });
 
   it("offers to add to an empty panel and not to one with data", () => {
@@ -1071,6 +1072,156 @@ describe("ApplicationForm job description", () => {
       expect.objectContaining({ jobDescription: "    code\n" }),
       undefined,
     );
+  });
+
+  it("leaves a description it did not change out of the save", async () => {
+    const { mockUpdate, user } = renderForm(undefined, buildApplication({ jobDescription: null }));
+
+    await user.type(getTextbox(t.labels.notes), "Called back");
+    await user.click(getSaveChangesButton());
+
+    await vi.waitFor(() => expect(mockUpdate).toHaveBeenCalledOnce());
+    expect(mockUpdate.mock.calls[0]?.[1]).toMatchObject({ notes: "Called back" });
+    expect(mockUpdate.mock.calls[0]?.[1]).not.toHaveProperty("jobDescription");
+  });
+
+  it("sends a cleared description once, and leaves it out of the next save", async () => {
+    const { mockUpdate, user } = renderForm(
+      undefined,
+      buildApplication({ jobDescription: "Text" }),
+    );
+    await openDescription(user);
+    await user.click(getTab(descriptionText.edit));
+
+    await user.clear(getTextbox(descriptionText.label));
+    await user.click(getSaveChangesButton());
+
+    expect(await screen.findByText(t.saved)).toBeVisible();
+    expect(mockUpdate.mock.calls[0]?.[1]).toHaveProperty("jobDescription", null);
+
+    await user.type(getTextbox(t.labels.notes), "Called back");
+    await user.click(getSaveChangesButton());
+
+    await vi.waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(2));
+    expect(mockUpdate.mock.calls[1]?.[1]).not.toHaveProperty("jobDescription");
+  });
+
+  describe("when the page is refreshed with a description written elsewhere", () => {
+    function renderStored(jobDescription: string | null) {
+      const stored = buildApplication({ jobDescription });
+      const mockUpdate = vi.fn<UpdateApplicationAction>(() =>
+        Promise.resolve({ invalidFields: [] }),
+      );
+      const buildElement = (application: Application) => (
+        <ApplicationForm
+          application={application}
+          update={mockUpdate}
+          backHref="/list"
+          citySearch={citySearch}
+          sourceSearch={sourceSearch}
+          documents={[]}
+          uploadDocument={vi.fn()}
+        />
+      );
+      const { rerender } = render(buildElement(stored));
+      return {
+        mockUpdate,
+        user: userEvent.setup(),
+        refresh: (nextDescription: string | null) =>
+          rerender(buildElement({ ...stored, jobDescription: nextDescription })),
+      };
+    }
+
+    it("shows it in an unchanged field, with nothing to save", async () => {
+      const { user, refresh } = renderStored(null);
+      await openDescription(user);
+
+      refresh("Written elsewhere");
+
+      expect(getTextbox(descriptionText.label)).toHaveValue("Written elsewhere");
+      expect(getSaveChangesButton()).toBeDisabled();
+    });
+
+    it("shows it while the text is read, and builds an edit on it", async () => {
+      const { mockUpdate, user, refresh } = renderStored("Old text");
+      await openDescription(user);
+
+      refresh("New text");
+
+      expect(screen.getByRole("tabpanel")).toHaveTextContent("New text");
+      expect(getSaveChangesButton()).toBeDisabled();
+
+      await user.click(getTab(descriptionText.edit));
+      await user.type(getTextbox(descriptionText.label), "!");
+      await user.click(getSaveChangesButton());
+
+      await vi.waitFor(() => expect(mockUpdate).toHaveBeenCalledOnce());
+      expect(mockUpdate.mock.calls[0]?.[1]).toHaveProperty("jobDescription", "New text!");
+    });
+
+    it("shows it when it arrives with the save of another field", async () => {
+      const { mockUpdate, user, refresh } = renderStored(null);
+      let finishSaving: (rejection: ApplicationRejection) => void = () => {};
+      mockUpdate.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finishSaving = resolve;
+          }),
+      );
+      await openDescription(user);
+
+      await user.type(getTextbox(t.labels.notes), "Called back");
+      await user.click(getSaveChangesButton());
+      await vi.waitFor(() => expect(mockUpdate).toHaveBeenCalledOnce());
+      refresh("Written elsewhere");
+      finishSaving({ invalidFields: [] });
+
+      await vi.waitFor(() =>
+        expect(getTextbox(descriptionText.label)).toHaveValue("Written elsewhere"),
+      );
+      expect(getTextbox(t.labels.notes)).toHaveValue("Called back");
+      expect(getSaveChangesButton()).toBeDisabled();
+    });
+
+    it("keeps the text typed here, and takes the stored one once that is undone", async () => {
+      const { user, refresh } = renderStored(null);
+      await openDescription(user);
+      const field = getTextbox(descriptionText.label);
+      await user.type(field, "Mine");
+
+      refresh("Written elsewhere");
+      expect(field).toHaveValue("Mine");
+      expect(getSaveChangesButton()).toBeEnabled();
+
+      await user.clear(field);
+      expect(field).toHaveValue("Written elsewhere");
+    });
+
+    it("keeps the text typed while a save runs", async () => {
+      let finishSaving: (rejection: ApplicationRejection) => void = () => {};
+      const { mockUpdate, user, refresh } = renderStored(null);
+      mockUpdate.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishSaving = resolve;
+          }),
+      );
+      await openDescription(user);
+      const field = getTextbox(descriptionText.label);
+      await user.type(field, "First");
+      await user.click(getSaveChangesButton());
+      await vi.waitFor(() => expect(mockUpdate).toHaveBeenCalledOnce());
+      await user.type(field, " and second");
+
+      refresh("First");
+      finishSaving({ invalidFields: [] });
+
+      await vi.waitFor(() => expect(getSaveChangesButton()).toBeEnabled());
+      expect(field).toHaveValue("First and second");
+      await user.click(getSaveChangesButton());
+      await vi.waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(2));
+      expect(mockUpdate.mock.calls[1]?.[1]).toHaveProperty("jobDescription", "First and second");
+    });
   });
 
   it("refuses text over the limit, showing it for editing with the error", async () => {

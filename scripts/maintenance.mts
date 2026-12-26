@@ -313,6 +313,8 @@ const descriptionProblemTexts: Record<DescriptionProblemKind, string> = {
   [DescriptionProblemKind.MissingText]: "collected, but without text",
   [DescriptionProblemKind.UnexpectedText]: "not collected, but with text",
   [DescriptionProblemKind.TooLong]: `the text is over ${MAX_JOB_DESCRIPTION_LENGTH} characters`,
+  [DescriptionProblemKind.UnstorableText]:
+    "the text holds a character the database cannot store (NUL or half of a surrogate pair)",
 };
 
 function describeEntry(entry: unknown): string {

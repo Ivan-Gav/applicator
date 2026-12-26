@@ -1,17 +1,19 @@
 "use client";
 
-import { Fragment } from "react";
-import type { FieldErrors, UseFormRegister } from "react-hook-form";
+import { type Control, type FieldErrors, type UseFormRegister, useWatch } from "react-hook-form";
 import type { JsonApplicationField, RejectedValue } from "@/domain/application/json";
 import { salaryAmounts, salaryPeriods } from "@/domain/application/model";
-import type { CreateApplicationInput } from "@/domain/application/schema";
+import type { CreateApplication, CreateApplicationInput } from "@/domain/application/schema";
+import { cn } from "@/lib/utils";
 import { Field, FieldError, FieldLabel } from "@/ui/kit/field";
 import { Input } from "@/ui/kit/input";
 import { NativeSelect, NativeSelectOption } from "@/ui/kit/native-select";
 import { messages } from "@/ui/messages";
+import { hasSalaryInput } from "./application-form-values";
 import { FormPanel } from "./FormPanel";
 import { LeaveEmptyButton } from "./LeaveEmptyButton";
 import { toPastedValueError, findRejectedWithin } from "./pasted-values";
+import { formatAdvertisedSalary } from "./salary-text";
 
 const t = messages.applications.form.salary;
 const pasteText = messages.applications.form.paste;
@@ -45,30 +47,32 @@ function buildAriaProps({ isInvalid, errorId, hasHint = false }: AriaPropsOption
 }
 
 export type SalaryFieldsProps = {
+  /** Watched here, not in the form, so that typing re-renders this panel only. */
+  control: Control<CreateApplicationInput, unknown, CreateApplication>;
   register: UseFormRegister<CreateApplicationInput>;
   errors: FieldErrors<CreateApplicationInput>["salary"];
   /** Pasted values meant for the salary that fit no field, each shown where it was meant to go. */
   pasteRejected: readonly RejectedValue[];
   /** Accepts the marked fields empty. */
   onLeaveEmpty: (fields: readonly JsonApplicationField[]) => void;
-  /** Shown at the end of the title line, e.g. "60,000–70,000 EUR per year"; empty for none. */
-  summary: string;
-  /** Whether none of its boxes holds anything. */
-  isEmpty: boolean;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
 };
 
 export function SalaryFields({
+  control,
   register,
   errors,
   pasteRejected,
   onLeaveEmpty,
-  summary,
-  isEmpty,
   isOpen,
   onOpenChange,
 }: SalaryFieldsProps) {
+  const salaryInput = useWatch({ control, name: "salary" });
+  const advertisedSalary = useWatch({
+    control,
+    name: ["salary.advertised.min", "salary.advertised.max", "salary.currency", "salary.period"],
+  });
   const pastedSalary = pasteRejected.filter(({ field }) => field === "salary");
   const pastedCurrency = findPastedValues("currency");
   const pastedPeriod = findPastedValues("period");
@@ -82,9 +86,9 @@ export function SalaryFields({
   return (
     <FormPanel
       title={t.title}
-      summary={summary}
+      summary={formatAdvertisedSalary(advertisedSalary)}
       isSummaryMonospaced
-      isEmpty={isEmpty}
+      isEmpty={!hasSalaryInput(salaryInput)}
       isOpen={isOpen}
       onOpenChange={onOpenChange}
     >
@@ -104,14 +108,21 @@ export function SalaryFields({
         )}
 
         {/* A row per amount: its label, then the from and to boxes, which carry their own names.
-            On narrow the label takes a line of its own; from and to stay side by side, as one range. */}
-        <div className="grid grid-cols-[7rem_1fr_1fr] items-center gap-x-2.5 gap-y-2 max-medium:grid-cols-2">
-          {salaryAmounts.map((amount) => {
+            On narrow the label takes a line of its own; from and to stay side by side, as one range.
+            On wide the amounts share one row, each with its errors under its own boxes. */}
+        <div className="grid grid-cols-[7rem_1fr_1fr] gap-x-2.5 gap-y-2 max-medium:grid-cols-2 wide:grid-cols-[repeat(3,auto_minmax(0,1fr)_minmax(0,1fr))] wide:items-start">
+          {salaryAmounts.map((amount, index) => {
             const pastedValues = findPastedValues(amount);
             const isInvalid = errors?.[amount] !== undefined || pastedValues.length > 0;
             const errorId = `salary-${amount}-error`;
             return (
-              <Fragment key={amount}>
+              <div
+                key={amount}
+                className={cn(
+                  "col-span-3 grid grid-cols-subgrid items-center gap-y-2 max-medium:col-span-2",
+                  index > 0 && "wide:pl-4.5",
+                )}
+              >
                 <span aria-hidden className="text-[13px] font-semibold max-medium:col-span-2">
                   {t.rows[amount]}
                 </span>
@@ -134,24 +145,24 @@ export function SalaryFields({
                 {isInvalid && (
                   <FieldError
                     id={errorId}
-                    className="col-span-3 max-medium:col-span-2"
+                    className="col-span-full"
                     errors={[{ message: t.errors.amount }, ...pastedValues.map(toPastedValueError)]}
                   />
                 )}
                 {pastedValues.length > 0 && (
-                  <div className="col-span-3 max-medium:col-span-2">
+                  <div className="col-span-full">
                     <LeaveEmptyButton
                       field={t.rows[amount]}
                       onClick={() => onLeaveEmpty(pastedValues.map(({ field }) => field))}
                     />
                   </div>
                 )}
-              </Fragment>
+              </div>
             );
           })}
         </div>
 
-        <div className="grid grid-cols-[7rem_1fr] gap-2.5 max-medium:grid-cols-1">
+        <div className="grid grid-cols-[7rem_1fr] gap-2.5 max-medium:grid-cols-1 wide:grid-cols-[7rem_16rem]">
           <Field data-invalid={isCurrencyInvalid ? true : undefined}>
             <FieldLabel htmlFor="salary-currency">{t.currency}</FieldLabel>
             <Input

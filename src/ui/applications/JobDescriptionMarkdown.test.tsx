@@ -92,6 +92,17 @@ describe("JobDescriptionMarkdown", () => {
     expect(screen.getByRole("separator")).toBeInTheDocument();
   });
 
+  it("keeps the tildes of ranges, and strikes out only between double ones", () => {
+    const { container } = render(
+      <JobDescriptionMarkdown text="Base 60~70k EUR, total 80~90k EUR, ~~relocation~~" />,
+    );
+
+    expect(container).toHaveTextContent("Base 60~70k EUR, total 80~90k EUR, relocation");
+    expect(screen.getAllByRole("deletion").map((element) => element.textContent)).toEqual([
+      "relocation",
+    ]);
+  });
+
   it("shows a task list's boxes, which cannot be changed", () => {
     renderMarkdown("- [x] Shipped\n- [ ] Planned");
 

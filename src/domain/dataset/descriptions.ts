@@ -25,6 +25,8 @@ export const DescriptionProblemKind = {
   MissingText: "missing_text",
   UnexpectedText: "unexpected_text",
   TooLong: "too_long",
+  // A NUL character or half of a surrogate pair: JSON can carry them, storage refuses them.
+  UnstorableText: "unstorable_text",
 } as const;
 export type DescriptionProblemKind =
   (typeof DescriptionProblemKind)[keyof typeof DescriptionProblemKind];
@@ -54,6 +56,10 @@ const entrySchema = z.object({
   result: z.enum(CollectionResult),
   markdown: z.string().nullable(),
 });
+
+function isStorableText(text: string): boolean {
+  return !text.includes("\0") && text.isWellFormed();
+}
 
 /**
  * Checks every entry of a descriptions file against the user's applications
@@ -102,6 +108,8 @@ export async function planDescriptions(
       problems.push({ index, kind: DescriptionProblemKind.TooLong });
     } else if (patch.data.jobDescription === null) {
       problems.push({ index, kind: DescriptionProblemKind.MissingText });
+    } else if (markdown !== null && !isStorableText(markdown)) {
+      problems.push({ index, kind: DescriptionProblemKind.UnstorableText });
     } else if (application !== null) {
       plan.writes.push({
         applicationId: id,

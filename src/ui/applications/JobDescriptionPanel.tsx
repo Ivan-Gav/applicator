@@ -1,6 +1,6 @@
 "use client";
 
-import { type KeyboardEvent, useRef } from "react";
+import { type KeyboardEvent, useRef, useState } from "react";
 import type { UseFormRegister } from "react-hook-form";
 import type { RejectedValue } from "@/domain/application/json";
 import type { CreateApplicationInput } from "@/domain/application/schema";
@@ -57,6 +57,11 @@ export function JobDescriptionPanel({
   onViewChange,
 }: JobDescriptionPanelProps) {
   const tabRefs = useRef<Partial<Record<JobDescriptionView, HTMLButtonElement | null>>>({});
+  // A long text is slow to render, so it waits until the panel is first opened.
+  const [hasBeenOpen, setHasBeenOpen] = useState(isOpen);
+  if (isOpen && !hasBeenOpen) {
+    setHasBeenOpen(true);
+  }
   const hasText = text.trim() !== "";
   const hasPastedValues = pastedValues.length > 0;
   const isMarked = isInvalid || hasPastedValues;
@@ -142,7 +147,7 @@ export function JobDescriptionPanel({
 
         <div role="tabpanel" id={VIEW_PANEL_ID} aria-labelledby={toTabId(shownView)}>
           {shownView === JobDescriptionView.Read ? (
-            <JobDescriptionSheet text={text} />
+            hasBeenOpen && <JobDescriptionSheet text={text} />
           ) : (
             <div className="flex flex-col gap-1.5">
               <Textarea

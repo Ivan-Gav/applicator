@@ -95,7 +95,7 @@ describe("planDescriptions", () => {
 
   it("accepts a text of exactly the longest length", async () => {
     const id = await storeApplication();
-    const markdown = "x".repeat(MAX_JOB_DESCRIPTION_LENGTH);
+    const markdown = "🚀".padEnd(MAX_JOB_DESCRIPTION_LENGTH, "x");
 
     const { writes } = await planAccepted([buildEntry(id, { markdown })]);
 
@@ -106,6 +106,8 @@ describe("planDescriptions", () => {
     ["a text over the limit", { markdown: "x".repeat(MAX_JOB_DESCRIPTION_LENGTH + 1) }, "TooLong"],
     ["a collected entry without text", { markdown: null }, "MissingText"],
     ["a collected entry with blank text", { markdown: " \n" }, "MissingText"],
+    ["a text with a NUL character", { markdown: "a\u0000b" }, "UnstorableText"],
+    ["a text with half of a surrogate pair", { markdown: "a\ud800b" }, "UnstorableText"],
     ["another entry with text", { result: "gone" }, "UnexpectedText"],
     ["an unknown result", { result: "lost" }, "Malformed"],
     ["an entry without markdown", { markdown: undefined }, "Malformed"],

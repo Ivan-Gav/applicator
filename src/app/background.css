@@ -75,10 +75,6 @@ html {
   --content-width: 1200px;
 }
 
-.app-bg:has([data-column="narrow"]) {
-  --content-width: 760px;
-}
-
 .app-skin {
   position: fixed;
   inset: 0 auto 0 0;

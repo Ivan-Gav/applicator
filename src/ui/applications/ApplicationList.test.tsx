@@ -1,4 +1,4 @@
-import { render, screen, waitForElementToBeRemoved, within } from "@testing-library/react";
+import { render, screen, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Application } from "@/domain/application/model";
@@ -645,7 +645,7 @@ describe("ApplicationList", () => {
         status: "screening",
         isAnotherRound: false,
       });
-      expect(queryActions()).not.toBeInTheDocument();
+      await waitFor(() => expect(queryActions()).not.toBeInTheDocument());
     });
 
     it("offers applications in different statuses every status, in process order", async () => {
@@ -699,9 +699,7 @@ describe("ApplicationList", () => {
       );
 
       expect(bulkActions.delete).toHaveBeenCalledWith([globex.id, hooli.id]);
-      expect(
-        screen.queryByRole("alertdialog", { name: selectionText.deleteDialog.title(2) }),
-      ).not.toBeInTheDocument();
+      await waitFor(() => expect(confirm).not.toBeInTheDocument());
     });
 
     it("says how many were done when some fail, and keeps those selected", async () => {
@@ -715,7 +713,7 @@ describe("ApplicationList", () => {
 
       await user.click(screen.getByRole("button", { name: selectionText.archive }));
 
-      expect(screen.getByRole("alert")).toHaveTextContent(selectionText.partlyFailed(1, 1));
+      expect(await screen.findByRole("alert")).toHaveTextContent(selectionText.partlyFailed(1, 1));
       expect(getRowCheckbox(hooli)).toBeChecked();
       expect(getRowCheckbox(globex)).not.toBeChecked();
       expect(screen.getByRole("status")).toHaveTextContent(selectionText.count(1));
@@ -828,7 +826,7 @@ describe("ApplicationList", () => {
 
       await user.click(screen.getByRole("button", { name: selectionText.archive }));
 
-      expect(screen.getByRole("alert")).toHaveTextContent(selectionText.failed);
+      expect(await screen.findByRole("alert")).toHaveTextContent(selectionText.failed);
       expect(getBar(2)).toBeVisible();
     });
 
@@ -844,7 +842,7 @@ describe("ApplicationList", () => {
       await user.click(screen.getByRole("button", { name: selectionText.delete }));
       await user.click(screen.getByRole("button", { name: selectionText.deleteDialog.confirm }));
 
-      expect(screen.getByRole("alert")).toHaveTextContent(selectionText.unknown);
+      expect(await screen.findByRole("alert")).toHaveTextContent(selectionText.unknown);
       expect(getBar(2)).toBeVisible();
     });
 
@@ -857,7 +855,7 @@ describe("ApplicationList", () => {
       const user = userEvent.setup();
       await user.click(getHeaderCheckbox());
       await user.click(screen.getByRole("button", { name: selectionText.archive }));
-      expect(screen.getByRole("alert")).toHaveTextContent(selectionText.partlyFailed(1, 1));
+      expect(await screen.findByRole("alert")).toHaveTextContent(selectionText.partlyFailed(1, 1));
 
       await user.click(screen.getByRole("button", { name: selectionText.clear }));
       await user.click(getRowCheckbox(hooli));
@@ -896,10 +894,10 @@ describe("ApplicationList", () => {
       await user.click(screen.getByRole("button", { name: selectionText.archive }));
 
       const ids = many.map(({ id }) => id);
-      expect(bulkActions.archive).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(bulkActions.archive).toHaveBeenCalledTimes(2));
       expect(bulkActions.archive).toHaveBeenNthCalledWith(1, ids.slice(0, MAX_BULK_APPLICATIONS));
       expect(bulkActions.archive).toHaveBeenNthCalledWith(2, ids.slice(MAX_BULK_APPLICATIONS));
-      expect(queryActions()).not.toBeInTheDocument();
+      await waitFor(() => expect(queryActions()).not.toBeInTheDocument());
     });
 
     it("unticks the batches done and says the rest is unknown when a later batch breaks off", async () => {
@@ -925,7 +923,7 @@ describe("ApplicationList", () => {
 
       await user.click(screen.getByRole("button", { name: selectionText.archive }));
 
-      expect(screen.getByRole("alert")).toHaveTextContent(selectionText.unknown);
+      expect(await screen.findByRole("alert")).toHaveTextContent(selectionText.unknown);
       expect(getBar(1)).toBeVisible();
     });
   });

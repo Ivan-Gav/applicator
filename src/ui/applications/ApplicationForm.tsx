@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
@@ -51,9 +51,7 @@ import {
   toApplicationFormValues,
   jsonReadingToFormValues,
   hasContact,
-  hasContactInput,
   hasSalary,
-  hasSalaryInput,
 } from "./application-form-values";
 import type { AttachableDocument } from "./attachable-documents";
 import { CityField } from "./CityField";
@@ -70,7 +68,6 @@ import {
   findRejectedWithin,
 } from "./pasted-values";
 import { SalaryFields } from "./SalaryFields";
-import { formatAdvertisedSalary } from "./salary-text";
 import { SourceField } from "./SourceField";
 import { JobDescriptionView } from "./job-description-view";
 
@@ -133,14 +130,18 @@ export type CreateApplicationAction = (
   attachedVersionIds: string[],
 ) => Promise<ApplicationRejection>;
 
+export type ApplicationEdit = Omit<CreateApplication, "jobDescription"> &
+  Partial<Pick<CreateApplication, "jobDescription">>;
+
 /**
- * Saves an edit; resolves with the rejected fields, none once saved. The attached
- * versions are undefined when the form did not change them, and stay as stored:
- * others may have been attached since the page was loaded.
+ * Saves an edit; resolves with the rejected fields, none once saved. The job
+ * description and the attached versions are left out when the form did not
+ * change them, and stay as stored: either may have been written elsewhere since
+ * the page was loaded.
  */
 export type UpdateApplicationAction = (
   id: string,
-  input: CreateApplication,
+  input: ApplicationEdit,
   attachedVersionIds: string[] | undefined,
 ) => Promise<ApplicationRejection>;
 
@@ -190,8 +191,9 @@ export function ApplicationForm({
     setError,
     getValues,
     reset,
+    resetField,
     subscribe,
-    formState: { errors, isSubmitting, isDirty, isSubmitted },
+    formState: { errors, isSubmitting, isDirty, dirtyFields, isSubmitted },
   } = useForm<CreateApplicationInput, unknown, CreateApplication>({
     // An edit neither shows nor saves status and applied date, so it does not check them together.
     resolver: zodResolver(isEditing ? applicationFieldsSchema : createApplicationSchema),
@@ -232,13 +234,6 @@ export function ApplicationForm({
     setAwaitedUpload(null);
     setAttachments(attachDocument(attachments, uploadedDocument));
   }
-  const contactNameAndRole = useWatch({ control, name: ["contact.name", "contact.role"] });
-  const advertisedSalary = useWatch({
-    control,
-    name: ["salary.advertised.min", "salary.advertised.max", "salary.currency", "salary.period"],
-  });
-  const salaryInput = useWatch({ control, name: "salary" });
-  const contactInput = useWatch({ control, name: "contact" });
   const jobDescription = useWatch({ control, name: "jobDescription" });
 
   const isPending = isSaving || isSubmitting;
@@ -256,12 +251,22 @@ export function ApplicationForm({
   );
   const isJobDescriptionShown =
     isJobDescriptionOpen || isJobDescriptionInvalid || jobDescriptionPasteRejected.length > 0;
-  const salarySummary = formatAdvertisedSalary(advertisedSalary);
-  const contactSummary = t.contact.summary(
-    contactNameAndRole.filter(
-      (part): part is string => typeof part === "string" && part.trim() !== "",
-    ),
-  );
+  const storedDescription = application?.jobDescription ?? "";
+  // The stored description the field was last set to.
+  const syncedDescriptionRef = useRef(storedDescription);
+  const isDescriptionChanged = dirtyFields.jobDescription === true;
+
+  // A refresh may bring a description written elsewhere; an unchanged field takes it over.
+  // Not during a save, which ends by making the submitted values the baseline.
+  useEffect(() => {
+    if (isSaving || isDescriptionChanged || syncedDescriptionRef.current === storedDescription) {
+      return;
+    }
+    syncedDescriptionRef.current = storedDescription;
+    // resetField ignores an unregistered field, and no textarea registers it while it is read.
+    register("jobDescription");
+    resetField("jobDescription", { defaultValue: storedDescription });
+  }, [storedDescription, isDescriptionChanged, isSaving, register, resetField]);
 
   useEffect(() => {
     return subscribe({
@@ -304,9 +309,10 @@ export function ApplicationForm({
     if (target.application === undefined) {
       return target.create(values, attachedVersionIds);
     }
+    const { jobDescription: submittedDescription, ...otherValues } = values;
     return target.update(
       target.application.id,
-      values,
+      isDescriptionChanged ? { ...otherValues, jobDescription: submittedDescription } : otherValues,
       hasAttachmentChanges ? attachedVersionIds : undefined,
     );
   }
@@ -428,20 +434,21 @@ export function ApplicationForm({
           <JsonPaste onRead={handleJsonRead} formatHref={jsonFormatHref} />
         )}
 
-        <LabelledField
-          field="companyName"
-          {...getFieldState("companyName")}
-          onLeaveEmpty={handleLeaveEmpty}
-        >
-          <Input
-            id="companyName"
-            autoComplete="organization"
-            {...getAriaProps("companyName")}
-            {...register("companyName")}
-          />
-        </LabelledField>
+        <div className="grid gap-x-3.5 gap-y-4.5 medium:grid-cols-[2fr_1fr] wide:grid-cols-[4fr_5fr_3fr]">
+          <LabelledField
+            field="companyName"
+            className="medium:col-span-2 wide:col-span-1"
+            {...getFieldState("companyName")}
+            onLeaveEmpty={handleLeaveEmpty}
+          >
+            <Input
+              id="companyName"
+              autoComplete="organization"
+              {...getAriaProps("companyName")}
+              {...register("companyName")}
+            />
+          </LabelledField>
 
-        <div className="grid gap-3.5 medium:grid-cols-[2fr_1fr]">
           <LabelledField
             field="positionTitle"
             {...getFieldState("positionTitle")}
@@ -477,7 +484,7 @@ export function ApplicationForm({
         </div>
 
         {!isEditing && (
-          <div className="grid gap-3.5 medium:grid-cols-2">
+          <div className="grid gap-3.5 medium:grid-cols-2 wide:grid-cols-4">
             <LabelledField
               field="status"
               {...getFieldState("status")}
@@ -522,8 +529,7 @@ export function ApplicationForm({
           </div>
         )}
 
-        {/* Medium: two columns, work mode wrapping under city. */}
-        <div className="grid gap-3.5 medium:grid-cols-2 wide:grid-cols-3">
+        <div className="grid gap-x-3.5 gap-y-4.5 medium:grid-cols-2 wide:grid-cols-4">
           <LabelledField
             field="city"
             {...getFieldState("city")}
@@ -580,9 +586,7 @@ export function ApplicationForm({
               ))}
             </NativeSelect>
           </LabelledField>
-        </div>
 
-        <div className="grid gap-3.5 medium:grid-cols-2">
           <LabelledField
             field="channel"
             {...getFieldState("channel")}
@@ -601,9 +605,12 @@ export function ApplicationForm({
               ))}
             </NativeSelect>
           </LabelledField>
+        </div>
 
+        <div className="grid gap-x-3.5 gap-y-4.5 medium:grid-cols-2 wide:grid-cols-3">
           <LabelledField
             field="source"
+            className="medium:col-span-2 wide:col-span-1"
             {...getFieldState("source")}
             hint={t.source.hint}
             onLeaveEmpty={handleLeaveEmpty}
@@ -624,9 +631,7 @@ export function ApplicationForm({
               )}
             />
           </LabelledField>
-        </div>
 
-        <div className="grid gap-3.5 medium:grid-cols-2">
           <LabelledField
             field="sourceUrl"
             {...getFieldState("sourceUrl")}
@@ -663,22 +668,20 @@ export function ApplicationForm({
         </LabelledField>
 
         <SalaryFields
+          control={control}
           register={register}
           pasteRejected={salaryPasteRejected}
           onLeaveEmpty={handleLeaveEmpty}
-          summary={salarySummary}
-          isEmpty={!hasSalaryInput(salaryInput)}
           errors={errors.salary}
           isOpen={isSalaryShown}
           onOpenChange={setIsSalaryOpen}
         />
 
         <ContactFields
+          control={control}
           register={register}
           pasteRejected={contactPasteRejected}
           onLeaveEmpty={handleLeaveEmpty}
-          summary={contactSummary}
-          isEmpty={!hasContactInput(contactInput)}
           errors={errors.contact}
           isOpen={isContactShown}
           onOpenChange={setIsContactOpen}

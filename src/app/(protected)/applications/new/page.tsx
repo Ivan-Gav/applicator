@@ -13,6 +13,7 @@ import { ApplicationForm } from "@/ui/applications/ApplicationForm";
 import { toAttachableDocuments } from "@/ui/applications/attachable-documents";
 import { messages } from "@/ui/messages";
 import { ColumnWidth, PageColumn } from "@/ui/shell/PageColumn";
+import { ScaledContent } from "@/ui/shell/ScaledContent";
 import { uploadDocument } from "../../documents/actions";
 import { createApplication } from "../actions";
 
@@ -33,24 +34,26 @@ export default async function NewApplicationPage() {
   ]);
 
   return (
-    <PageColumn width={ColumnWidth.Narrow}>
-      <h1 className="text-[30px] leading-tight font-semibold">
-        {messages.applications.form.title}
-      </h1>
-      <ApplicationForm
-        create={createApplication}
-        backHref={routes.applications}
-        citySearch={citySearch}
-        sourceSearch={sourceSearch}
-        jsonFormatHref={APPLICATION_JSON_FORMAT_URL}
-        documents={toAttachableDocuments(
-          documents,
-          buildDocumentFileOpenPath,
-          timeZone,
-          new Date(),
-        )}
-        uploadDocument={uploadDocument}
-      />
+    <PageColumn width={ColumnWidth.Wide}>
+      <ScaledContent>
+        <h1 className="text-[30px] leading-tight font-semibold">
+          {messages.applications.form.title}
+        </h1>
+        <ApplicationForm
+          create={createApplication}
+          backHref={routes.applications}
+          citySearch={citySearch}
+          sourceSearch={sourceSearch}
+          jsonFormatHref={APPLICATION_JSON_FORMAT_URL}
+          documents={toAttachableDocuments(
+            documents,
+            buildDocumentFileOpenPath,
+            timeZone,
+            new Date(),
+          )}
+          uploadDocument={uploadDocument}
+        />
+      </ScaledContent>
     </PageColumn>
   );
 }

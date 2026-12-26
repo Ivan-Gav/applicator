@@ -1,0 +1,24 @@
+/* Registered, so that a browser that cannot divide lengths falls back to 1. */
+@property --content-scale {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+.container {
+  container-type: inline-size;
+}
+
+/* 960px is the content width shown at scale 1; 100cqw is the container's width. */
+@media (width >= 64rem) {
+  .content {
+    --content-scale: clamp(1, 100cqw / 960px, 1.2);
+
+    zoom: var(--content-scale);
+  }
+
+  /* Radix places a popover in screen pixels, so one rendered in here is scaled back to 1. */
+  .content [data-radix-popper-content-wrapper] {
+    zoom: calc(1 / var(--content-scale));
+  }
+}

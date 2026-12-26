@@ -25,9 +25,10 @@ const widths = [
   {
     name: "wide",
     width: 1280,
-    cutHeight: 520,
-    textareaHeight: 360,
-    tabHeight: 30,
+    // The page's content is scaled by 1.2 here.
+    cutHeight: 520 * 1.2,
+    textareaHeight: 360 * 1.2,
+    tabHeight: 30 * 1.2,
     isSwitchFullWidth: false,
   },
   {
@@ -216,6 +217,43 @@ test.describe("job description", () => {
     await expect(panel.locator("p br")).toHaveCount(1);
   });
 
+  test("saving a form opened earlier keeps a description written since", async ({ page }) => {
+    const id = await seedApplication(page);
+    await page.goto(buildApplicationPath(id));
+    const elsewhere = await page.context().newPage();
+    await elsewhere.goto(buildApplicationPath(id));
+    await getSummary(elsewhere, t.title).click();
+    await getTextarea(elsewhere).fill("Written elsewhere");
+    await elsewhere.getByRole("button", { name: form.saveChanges }).click();
+    await expect(elsewhere.getByText(form.saved)).toBeVisible();
+
+    await page.getByRole("textbox", { name: form.labels.notes }).fill("Called back");
+    await page.getByRole("button", { name: form.saveChanges }).click();
+    await expect(page.getByText(form.saved)).toBeVisible();
+
+    // The form shows it at once, so that the next save does not replace it unseen.
+    await getSummary(page, t.title).click();
+    await expect(getTextarea(page)).toHaveValue("Written elsewhere");
+    await expect(page.getByRole("button", { name: form.saveChanges })).toBeDisabled();
+
+    await page.reload();
+    await getSummary(page, t.title).click();
+    await expect(page.getByText("Written elsewhere")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: form.labels.notes })).toHaveValue("Called back");
+  });
+
+  test("the applications list does not send descriptions to the browser", async ({ page }) => {
+    const marker = randomUUID();
+    const companyName = `List Corp ${marker.slice(0, 8)}`;
+    await seedApplication(page, { companyName, jobDescription: `Secret ${marker}` });
+
+    const response = await page.goto(routes.applications);
+    const html = (await response?.text()) ?? "";
+
+    expect(html).toContain(companyName);
+    expect(html).not.toContain(marker);
+  });
+
   test("a long text is cut until shown in full", async ({ page }) => {
     const id = await seedApplication(page, { jobDescription: longDescription });
     await page.goto(buildApplicationPath(id));
@@ -337,14 +375,14 @@ test.describe("job description", () => {
         const sheet = page.getByRole("tabpanel").locator("> div > div").first();
 
         await expect(page.getByRole("button", { name: t.showAll })).toBeVisible();
-        expect(await measureHeight(sheet)).toBe(cutHeight);
-        expect(await measureHeight(getTab(page, t.read))).toBe(tabHeight);
+        expect(await measureHeight(sheet)).toBeCloseTo(cutHeight, 0);
+        expect(await measureHeight(getTab(page, t.read))).toBeCloseTo(tabHeight, 0);
         const tablistWidth = (await page.getByRole("tablist").boundingBox())?.width ?? 0;
         const panelWidth = (await getPanel(page, t.title).boundingBox())?.width ?? 0;
         expect(tablistWidth > panelWidth / 2).toBe(isSwitchFullWidth);
 
         await getTab(page, t.edit).click();
-        expect(await measureHeight(getTextarea(page))).toBe(textareaHeight);
+        expect(await measureHeight(getTextarea(page))).toBeCloseTo(textareaHeight, 0);
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         );

@@ -1,11 +1,7 @@
 import type { ReactNode } from "react";
-import { cn } from "@/lib/utils";
 
 export const ColumnWidth = {
-  // Lists, the dashboard and the landing page's sections.
   Wide: "wide",
-  // One application, and forms.
-  Narrow: "narrow",
 } as const;
 export type ColumnWidth = (typeof ColumnWidth)[keyof typeof ColumnWidth];
 
@@ -22,10 +18,7 @@ export function PageColumn({ width, children }: PageColumnProps) {
   return (
     <div
       data-column={width}
-      className={cn(
-        "mx-auto flex w-full max-w-(--content-width) flex-col px-4 medium:px-6",
-        width === ColumnWidth.Wide ? "gap-4.5" : "gap-8",
-      )}
+      className="mx-auto flex w-full max-w-(--content-width) flex-col gap-4.5 px-4 medium:px-6"
     >
       {children}
     </div>

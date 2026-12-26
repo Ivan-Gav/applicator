@@ -20,7 +20,8 @@ export function FormActions({ children }: FormActionsProps) {
 
   return (
     <div
-      style={{ bottom: keyboardInset }}
+      // The inset is in screen pixels, the block's own lengths are scaled (ScaledContent).
+      style={{ bottom: `calc(${keyboardInset}px / var(--content-scale, 1))` }}
       // Under the form's suggestion lists (z-20) and the header (z-40).
       className={cn(styles.actions, "sticky z-10 -mt-3.5")}
     >
