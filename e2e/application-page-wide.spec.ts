@@ -188,7 +188,7 @@ test.describe("on a stored application", () => {
   });
 
   for (const { width, fontSize } of [
-    { width: 1280, fontSize: "18px" },
+    { width: 1280, fontSize: "16px" },
     { width: 768, fontSize: "14px" },
   ]) {
     test(`the description runs from side to side of its panel at ${width}px`, async ({ page }) => {
