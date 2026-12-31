@@ -228,8 +228,7 @@ a local value that should not reach the hosted project goes into the block.
 2. **Redirect URLs** (`additional_redirect_urls`):
    `https://<app>/auth/callback?**`. The callback carries `redirectTo` in its
    query, and the `?**` is needed to match it; a link to an address not on the
-   list silently goes to the Site URL instead. Add a preview deployment's
-   address the same way if previews should sign in.
+   list silently goes to the Site URL instead.
 3. **New user sign-ups** (`enable_signup`). Requesting a magic link creates an
    account for an address that has none, so with sign-ups on, anyone who
    opens `/sign-in` gets an account. The top level turns them on for the local
@@ -270,6 +269,31 @@ a local value that should not reach the hosted project goes into the block.
    `DEMO_ACCOUNT_*`.
 5. **The demo account.** Run `seed-demo` against the project, as described in
    [Read-only accounts and the demo](#read-only-accounts-and-the-demo).
+
+## Releasing a change
+
+Merging a pull request into `main` releases it: Vercel deploys `main` to
+production at once, and no other branch (`vercel.json`).
+
+A ruleset on `main` in GitHub refuses direct pushes and allows a merge only
+when the `Quality` and `E2E` checks are green and the branch contains the
+current `main`. The checks run on pull requests only; nothing runs again after
+the merge.
+
+1. Push `dev` and open a pull request to `main`.
+2. **If the pull request adds a migration, apply it to the hosted project
+   before merging**, once the checks are green: `npx supabase db push --remote`
+   (see [Setting up a Supabase project](#setting-up-a-supabase-project)). Until
+   the deployment finishes, the previous version of the app runs on the new
+   schema, so a migration must not remove or rename anything that version uses.
+   Leave auto-merge off for such a pull request: it does not wait for this step.
+3. Merge with a merge commit. After a squash or a rebase the next step fails.
+4. On `dev`, run `git pull --ff-only origin main`. The merge commit reaches the
+   remote `dev` with the next push.
+
+The Node version is set in two places, to be changed together: `.nvmrc` for
+development and the checks, `engines` in `package.json` for Vercel, where it
+overrides the project setting.
 
 ## Checking production
 

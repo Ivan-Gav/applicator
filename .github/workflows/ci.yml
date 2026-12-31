@@ -1,8 +1,6 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
 
@@ -13,6 +11,7 @@ concurrency:
 permissions:
   contents: read
 
+# The ruleset on `main` in GitHub requires both jobs by name before a merge.
 jobs:
   quality:
     name: Quality
