@@ -71,10 +71,15 @@ npm run db:test        # database, needs the local stack
 npm run e2e            # end-to-end; first run: npx playwright install chromium
 ```
 
-On each pull request and push to `main`, GitHub Actions runs two jobs. One runs
-lint, type check, format check and unit tests with coverage. The other starts
+On each pull request to `main`, GitHub Actions runs two jobs. One runs lint,
+type check, format check and unit tests with coverage. The other starts
 Supabase, runs the database tests, builds the app and runs the end-to-end tests
 against that build.
+
+`main` takes no direct pushes. A pull request can be merged only when both jobs
+are green and its branch contains the current `main`, so what is merged is
+exactly what was tested. Each merge deploys to Vercel; no other branch does.
+[Operations](docs/operations.md#releasing-a-change) lists the steps.
 
 ## Project structure
 
