@@ -350,14 +350,14 @@ describe("buildDashboardPath and parseDashboardQuery", () => {
   it("keeps the days of a range that is not custom out of the path", () => {
     const path = buildDashboardPath({
       ...defaultDashboardQuery,
-      range: DashboardRange.Last30Days,
+      range: DashboardRange.ThisWeek,
       from: "2026-08-10",
     });
 
     expect(toUrl(path).searchParams.has(dashboardSearchParam.from)).toBe(false);
     expect(parseQuery(path)).toEqual({
       ...defaultDashboardQuery,
-      range: DashboardRange.Last30Days,
+      range: DashboardRange.ThisWeek,
     });
   });
 
@@ -380,7 +380,7 @@ describe("buildDashboardPath and parseDashboardQuery", () => {
   it("ignores what it does not know, and a day that is not one", () => {
     expect(
       parseQuery(
-        `${routes.dashboard}?range=week&step=year&lines=sent,ghosted&archived=yes&from=2026-02-30`,
+        `${routes.dashboard}?range=30&step=year&lines=sent,ghosted&archived=yes&from=2026-02-30`,
       ),
     ).toEqual({ ...defaultDashboardQuery, lines: [ChartSeries.Sent] });
     expect(parseQuery(`${routes.dashboard}?range=custom&from=yesterday&to=2026-11-01`)).toEqual({
