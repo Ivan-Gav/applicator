@@ -11,10 +11,9 @@ export type SummaryCardProps = {
   summary: Summary;
   /** The period, as shown beside the title. */
   span: string;
-  shouldShowShares: boolean;
 };
 
-export function SummaryCard({ summary, span, shouldShowShares }: SummaryCardProps) {
+export function SummaryCard({ summary, span }: SummaryCardProps) {
   const { total, sent, drafts, statuses } = summary;
 
   return (
@@ -29,7 +28,7 @@ export function SummaryCard({ summary, span, shouldShowShares }: SummaryCardProp
         className="grid grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-2.5 max-medium:grid-cols-2"
       >
         {statuses.map((tally) => (
-          <StatusBox key={tally.status} tally={tally} shouldShowShare={shouldShowShares} />
+          <StatusBox key={tally.status} tally={tally} />
         ))}
       </ul>
     </DashboardCard>
@@ -38,22 +37,16 @@ export function SummaryCard({ summary, span, shouldShowShares }: SummaryCardProp
 
 type StatusBoxProps = {
   tally: StatusTally;
-  shouldShowShare: boolean;
 };
 
-function StatusBox({ tally, shouldShowShare }: StatusBoxProps) {
-  const { status, count, share } = tally;
+function StatusBox({ tally }: StatusBoxProps) {
+  const { status, count } = tally;
 
   return (
     <li data-status={status} className={styles.box}>
       {status === "draft" && <DashedCorners />}
       <span className="text-xs leading-none">{statusText[status]}</span>
-      <span className="flex items-baseline gap-1.5">
-        <span className="font-display text-[34px] leading-none font-semibold">{count}</span>
-        {shouldShowShare && share !== null && (
-          <span className="font-mono text-xs font-normal">{t.share(share)}</span>
-        )}
-      </span>
+      <span className="font-display text-[34px] leading-none font-semibold">{count}</span>
     </li>
   );
 }

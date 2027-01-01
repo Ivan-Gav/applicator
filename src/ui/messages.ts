@@ -777,8 +777,9 @@ export const messages = {
       label: "Period",
       ranges: {
         [DashboardRange.All]: "All time",
-        [DashboardRange.Last30Days]: "Last 30 days",
-        [DashboardRange.Last90Days]: "Last 90 days",
+        [DashboardRange.Today]: "Today",
+        [DashboardRange.ThisWeek]: "This week",
+        [DashboardRange.ThisMonth]: "This month",
       },
       from: "From",
       to: "to",
@@ -791,7 +792,7 @@ export const messages = {
       applications: (count: number) => (count === 1 ? "application" : "applications"),
       sentAndDrafts: (sent: number, drafts: number) =>
         `${sent} sent, ${drafts} ${drafts === 1 ? "draft" : "drafts"}`,
-      statuses: "Current status",
+      statuses: "Statuses in the period",
       share: (percent: number) => `${percent}%`,
     },
     firstResponse: {

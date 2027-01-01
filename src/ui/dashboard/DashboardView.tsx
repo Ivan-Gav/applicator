@@ -30,7 +30,12 @@ import { WaitingCard } from "./WaitingCard";
 
 const t = messages.dashboard;
 
-const ranges = [DashboardRange.All, DashboardRange.Last30Days, DashboardRange.Last90Days] as const;
+const ranges = [
+  DashboardRange.All,
+  DashboardRange.Today,
+  DashboardRange.ThisWeek,
+  DashboardRange.ThisMonth,
+] as const;
 
 // Cards in one row share a basis, so they are equal and fill the row; a card alone takes it all.
 const ROW_CLASS = "flex flex-wrap items-stretch gap-5 [&>*]:min-w-0";
@@ -103,7 +108,7 @@ export function DashboardView({
         onChange={handleQueryChange}
       />
       <div className={cn(ROW_CLASS, "[&>*]:basis-105 [&>*]:grow")}>
-        <SummaryCard summary={summary} span={span} shouldShowShares={shouldShowShares} />
+        <SummaryCard summary={summary} span={span} />
         <div className="flex flex-col gap-5">
           <FirstResponseCard firstResponse={firstResponse} span={span} />
           <ResponseRateCard responseRate={responseRate} span={span} />

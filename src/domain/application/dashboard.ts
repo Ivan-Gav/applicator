@@ -17,7 +17,6 @@ import {
   type Application,
   type ApplicationStatus,
   type ApplicationWithHistory,
-  applicationStatuses,
   type StatusEvent,
 } from "./model";
 import { isWaiting } from "./rules";
@@ -74,8 +73,11 @@ export function toDashboardApplication({
 // The period the dashboard covers.
 export const DashboardRange = {
   All: "all",
-  Last30Days: "30",
-  Last90Days: "90",
+  Today: "today",
+  /** From Monday. */
+  ThisWeek: "week",
+  /** From the first. */
+  ThisMonth: "month",
   Custom: "custom",
 } as const;
 export type DashboardRange = (typeof DashboardRange)[keyof typeof DashboardRange];
@@ -114,7 +116,7 @@ export const chartSeries: readonly ChartSeries[] = [
   ChartSeries.Withdrawn,
 ];
 
-// Every series but Sent counts each entry into one status.
+// Every series but Sent counts each entry into one status; Sent goes by the day applied.
 const seriesStatus = {
   [ChartSeries.Screening]: "screening",
   [ChartSeries.Assignments]: "assignment",
@@ -170,9 +172,15 @@ function isCounted(application: DashboardApplication, shouldIncludeArchived: boo
   return shouldIncludeArchived || application.archivedAt === null;
 }
 
+/** When a draft still not sent was created; `null` for any other application. */
+function getDraftCreatedAt({ status, appliedAt, history }: DashboardApplication): Date | null {
+  const isUnsentDraft = status === "draft" && appliedAt === null;
+  return isUnsentDraft ? (history[0]?.occurredAt ?? null) : null;
+}
+
 /**
- * The days the query covers, in `timeZone`. All time runs from the first day
- * an application was sent to today. A custom period is kept within all time
+ * The days the query covers, in `timeZone`. All time runs to today from the first
+ * day an application was sent or a draft still not sent was created. A custom period is kept within all time
  * and put in order; a missing end takes all time's.
  */
 export function calculateDashboardPeriod(
@@ -183,23 +191,27 @@ export function calculateDashboardPeriod(
 ): Period {
   const dayOf = getDayInZone(timeZone);
   const today = dayOf(now);
-  const sentDays = applications
+  const firstDay = applications
     .filter((application) => isCounted(application, query.shouldIncludeArchived))
-    .flatMap(({ appliedAt }) => (appliedAt ? [dayOf(appliedAt)] : []));
-  const firstSent = sentDays.reduce(getEarlierDay, today);
+    .flatMap((application) => {
+      const startedAt = application.appliedAt ?? getDraftCreatedAt(application);
+      return startedAt ? [dayOf(startedAt)] : [];
+    })
+    .reduce(getEarlierDay, today);
 
   switch (query.range) {
     case DashboardRange.All:
-      return { from: firstSent, to: today };
-    case DashboardRange.Last30Days:
-      return { from: addDays(today, -29), to: today };
-    case DashboardRange.Last90Days:
-      return { from: addDays(today, -89), to: today };
+      return { from: firstDay, to: today };
+    case DashboardRange.Today:
+      return { from: today, to: today };
+    case DashboardRange.ThisWeek:
+      return { from: getMondayOf(today), to: today };
+    case DashboardRange.ThisMonth:
+      return { from: getFirstOfMonth(today), to: today };
     case DashboardRange.Custom: {
-      const clampToSentRange = (day: CalendarDay) =>
-        getLaterDay(firstSent, getEarlierDay(day, today));
-      const from = clampToSentRange(query.from ?? firstSent);
-      const to = clampToSentRange(query.to ?? today);
+      const clampToAllTime = (day: CalendarDay) => getLaterDay(firstDay, getEarlierDay(day, today));
+      const from = clampToAllTime(query.from ?? firstDay);
+      const to = clampToAllTime(query.to ?? today);
       return from <= to ? { from, to } : { from: to, to: from };
     }
   }
@@ -383,39 +395,47 @@ export function calculateShare(count: number, sent: number): number | null {
 
 export type StatusTally = {
   status: ApplicationStatus;
+  /** Moves to the status in the period; for drafts, {@link Summary.drafts}. */
   count: number;
-  /** Of the applications sent in the period; never for drafts. */
-  share: number | null;
 };
 
 export type Summary = {
-  /** Sent in the period, and drafts. */
+  /** Sent in the period, and drafts created in it. */
   total: number;
   sent: number;
-  /** Never sent, so in no period; counted whatever the period. */
+  /** Created in the period and still not sent. */
   drafts: number;
-  /** Every status in process order, zeros included, by current status. */
+  /** Every status in process order, zeros included. */
   statuses: StatusTally[];
 };
 
-function isUnsentDraft(application: DashboardApplication): boolean {
-  return application.status === "draft" && application.appliedAt === null;
+/** Drafts still not sent, by the day they were created. */
+function countDrafts(
+  applications: readonly DashboardApplication[],
+  period: Period,
+  timeZone: string,
+): number {
+  const dayOf = getDayInZone(timeZone);
+  return applications.filter((application) => {
+    const createdAt = getDraftCreatedAt(application);
+    return createdAt !== null && isInPeriod(dayOf(createdAt), period);
+  }).length;
 }
 
-export function buildSummary(
-  sent: readonly DashboardApplication[],
-  drafts: readonly DashboardApplication[],
-): Summary {
+/** The totals of the chart's lines, as statuses, and the drafts. */
+export function buildSummary(lines: readonly ChartLine[], drafts: number): Summary {
+  const sent = lines.find(({ series }) => series === ChartSeries.Sent)?.total ?? 0;
   return {
-    total: sent.length + drafts.length,
-    sent: sent.length,
-    drafts: drafts.length,
-    statuses: applicationStatuses.map((status) => {
-      const count = sent.filter((application) => application.status === status).length;
-      return status === "draft"
-        ? { status, count: count + drafts.length, share: null }
-        : { status, count, share: calculateShare(count, sent.length) };
-    }),
+    total: sent + drafts,
+    sent,
+    drafts,
+    statuses: [
+      { status: "draft", count: drafts },
+      ...lines.map(({ series, total }) => ({
+        status: series === ChartSeries.Sent ? ("applied" as const) : seriesStatus[series],
+        count: total,
+      })),
+    ],
   };
 }
 
@@ -569,9 +589,10 @@ export type Dashboard = {
 };
 
 /**
- * Every card but Waiting now, for `applications` read once. Summary, first
- * response, response rate and the breakdowns count applications sent in the period; the
- * chart counts events by their own day; drafts count in the summary only.
+ * Every card but Waiting now, for `applications` read once. First response,
+ * response rate and the breakdowns count applications sent in the period; the
+ * summary and the chart count events by their own day, whenever the application
+ * was sent; drafts count in the summary only, by the day created.
  */
 export function buildDashboard(
   applications: readonly DashboardApplication[],
@@ -590,6 +611,7 @@ export function buildDashboard(
     ({ appliedAt }) => appliedAt !== null && isInPeriod(dayOf(appliedAt), period),
   );
   const step = chooseStep(period, query.step, maxChartPoints);
+  const overTime = buildOverTime(counted, period, step, timeZone);
 
   return {
     period,
@@ -600,10 +622,10 @@ export function buildDashboard(
       [ChartStep.Month]: findStepRefusal(period, ChartStep.Month, maxChartPoints),
     },
     shouldShowShares: sent.length >= MIN_SENT_FOR_SHARES,
-    summary: buildSummary(sent, counted.filter(isUnsentDraft)),
+    summary: buildSummary(overTime.lines, countDrafts(counted, period, timeZone)),
     firstResponse: summarizeFirstResponses(sent),
     responseRate: calculateResponseRate(sent),
-    overTime: buildOverTime(counted, period, step, timeZone),
+    overTime,
     bySource: buildBreakdown(sent, "source"),
     byCountry: buildBreakdown(sent, "country"),
     byCity: buildBreakdown(sent, "city"),

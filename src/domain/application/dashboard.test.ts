@@ -22,6 +22,7 @@ import {
   findFirstResponse,
   summarizeFirstResponses,
   MIN_SENT_FOR_SHARES,
+  type Period,
   buildOverTime,
   listSeriesEvents,
   calculateShare,
@@ -30,7 +31,7 @@ import {
   calculateResponseRate,
   findWaitingNow,
 } from "./dashboard";
-import type { ApplicationStatus, StatusEvent } from "./model";
+import { type ApplicationStatus, applicationStatuses, type StatusEvent } from "./model";
 import { countDaysWithoutResponse } from "./rules";
 
 const UTC = "UTC";
@@ -579,7 +580,7 @@ describe("calculateDashboardPeriod", () => {
   const applications = [
     buildSentApplication("2026-08-10"),
     buildSentApplication("2026-09-01"),
-    buildDraft(),
+    buildDraft({ history: [event("draft", "2026-08-20")] }),
   ];
 
   it("runs all time from the first day sent to today", () => {
@@ -589,30 +590,48 @@ describe("calculateDashboardPeriod", () => {
     });
   });
 
-  it("is today alone when nothing was sent", () => {
-    expect(calculateDashboardPeriod([buildDraft()], buildQuery(), now, UTC)).toEqual({
+  it("is today alone without applications", () => {
+    expect(calculateDashboardPeriod([], buildQuery(), now, UTC)).toEqual({
       from: "2026-11-10",
       to: "2026-11-10",
     });
   });
 
-  it("counts the last 30 and 90 days with today", () => {
+  it("reaches back to the first draft when nothing was sent, for a custom period too", () => {
+    const drafts = [buildDraft({ history: [event("draft", "2026-08-01")] })];
+    const custom = buildQuery({
+      range: DashboardRange.Custom,
+      from: "2026-08-01",
+      to: "2026-08-31",
+    });
+
+    expect(calculateDashboardPeriod(drafts, buildQuery(), now, UTC)).toEqual({
+      from: "2026-08-01",
+      to: "2026-11-10",
+    });
+    expect(calculateDashboardPeriod(drafts, custom, now, UTC)).toEqual({
+      from: "2026-08-01",
+      to: "2026-08-31",
+    });
+  });
+
+  it.each([
+    [DashboardRange.Today, "2026-11-10"],
+    [DashboardRange.ThisWeek, "2026-11-09"],
+    [DashboardRange.ThisMonth, "2026-11-01"],
+  ])("runs the range %s from its first day to today", (range, from) => {
+    expect(calculateDashboardPeriod(applications, buildQuery({ range }), now, UTC)).toEqual({
+      from,
+      to: "2026-11-10",
+    });
+  });
+
+  it("starts this week on Monday when today is Sunday, in the month before if need be", () => {
+    const sunday = new Date("2026-11-01T12:00:00.000Z");
+
     expect(
-      calculateDashboardPeriod(
-        applications,
-        buildQuery({ range: DashboardRange.Last30Days }),
-        now,
-        UTC,
-      ),
-    ).toEqual({ from: "2026-10-12", to: "2026-11-10" });
-    expect(
-      calculateDashboardPeriod(
-        applications,
-        buildQuery({ range: DashboardRange.Last90Days }),
-        now,
-        UTC,
-      ),
-    ).toEqual({ from: "2026-08-13", to: "2026-11-10" });
+      calculateDashboardPeriod([], buildQuery({ range: DashboardRange.ThisWeek }), sunday, UTC),
+    ).toEqual({ from: "2026-10-26", to: "2026-11-01" });
   });
 
   it("takes today in the viewer's zone", () => {
@@ -773,38 +792,59 @@ describe("calculateShare", () => {
 });
 
 describe("buildSummary", () => {
-  it("counts the sent by current status, every status listed, drafts aside", () => {
-    const sent = [
-      buildSentApplication("2026-09-01", { status: "rejected" }),
-      buildSentApplication("2026-09-02", { status: "rejected" }),
-      buildSentApplication("2026-09-03"),
-    ];
+  const today = { from: "2026-11-10", to: "2026-11-10" };
+  const summarize = (applications: readonly DashboardApplication[], period: Period, drafts = 0) =>
+    buildSummary(buildOverTime(applications, period, ChartStep.Day, UTC).lines, drafts);
 
-    const result = buildSummary(sent, [buildDraft(), buildDraft()]);
+  it("counts what happened in the period, whenever the application was sent", () => {
+    const sentToday = Array.from({ length: 9 }, () => buildSentApplication("2026-11-10"));
+    const buildRejectedToday = (applied: string) =>
+      buildSentApplication(applied, {
+        status: "rejected",
+        history: [event("applied", applied), event("rejected", "2026-11-10")],
+      });
 
-    expect(result).toMatchObject({ total: 5, sent: 3, drafts: 2 });
-    expect(result.statuses).toEqual([
-      { status: "draft", count: 2, share: null },
-      { status: "applied", count: 1, share: null },
-      { status: "screening", count: 0, share: null },
-      { status: "assignment", count: 0, share: null },
-      { status: "interview", count: 0, share: null },
-      { status: "offer", count: 0, share: null },
-      { status: "rejected", count: 2, share: null },
-      { status: "withdrawn", count: 0, share: null },
-    ]);
+    const summary = summarize(
+      [
+        ...sentToday,
+        buildRejectedToday("2026-11-10"),
+        buildRejectedToday("2026-10-01"),
+        buildRejectedToday("2026-09-01"),
+      ],
+      today,
+      2,
+    );
+
+    expect(summary).toEqual({
+      total: 12,
+      sent: 10,
+      drafts: 2,
+      statuses: [
+        { status: "draft", count: 2 },
+        { status: "applied", count: 10 },
+        { status: "screening", count: 0 },
+        { status: "assignment", count: 0 },
+        { status: "interview", count: 0 },
+        { status: "offer", count: 0 },
+        { status: "rejected", count: 3 },
+        { status: "withdrawn", count: 0 },
+      ],
+    });
   });
 
-  it("gives every status but draft a share once twenty were sent", () => {
-    const sent = Array.from({ length: 20 }, (_, index) =>
-      buildSentApplication("2026-09-01", { status: index < 5 ? "interview" : "applied" }),
-    );
+  it("leaves out a move made outside the period, though it gave the current status", () => {
+    const rejectedEarlier = buildSentApplication("2026-10-01", {
+      status: "rejected",
+      history: [event("applied", "2026-10-01"), event("rejected", "2026-11-09")],
+    });
 
-    const shares = Object.fromEntries(
-      buildSummary(sent, [buildDraft()]).statuses.map(({ status, share }) => [status, share]),
+    expect(summarize([rejectedEarlier], today).statuses.every(({ count }) => count === 0)).toBe(
+      true,
     );
+  });
 
-    expect(shares).toMatchObject({ draft: null, applied: 75, interview: 25, offer: 0 });
+  it("lists every status, in process order", () => {
+    expect(summarize([], today).statuses.map(({ status }) => status)).toEqual(applicationStatuses);
   });
 });
 
@@ -907,21 +947,69 @@ describe("buildDashboard", () => {
     buildDraft(),
   ];
 
-  it("counts applications sent in the period in summary, first response and breakdowns", () => {
+  it("counts applications sent in the period in first response, response rate and breakdowns", () => {
     const view = buildDashboard(
       applications,
-      buildQuery({ range: DashboardRange.Last30Days }),
+      buildQuery({ range: DashboardRange.Custom, from: "2026-10-12", to: "2026-11-10" }),
       now,
       UTC,
     );
 
     expect(view.period).toEqual({ from: "2026-10-12", to: "2026-11-10" });
-    expect(view.summary).toMatchObject({ total: 3, sent: 2, drafts: 1 });
+    expect(view.summary).toMatchObject({ total: 2, sent: 2, drafts: 0 });
     expect(view.firstResponse).toEqual({ median: 2, answers: 1 });
     expect(view.responseRate).toEqual({ answered: 1, sent: 2, share: null });
     expect(view.bySource.rows).toEqual([{ label: "LinkedIn", count: 1, share: null }]);
     expect(view.bySource.notSpecified?.count).toBe(1);
     expect(view.shouldShowShares).toBe(false);
+  });
+
+  it("counts drafts created in the period and still not sent", () => {
+    const buildDraftCreated = (instant: string) =>
+      buildDraft({ history: [{ status: "draft", occurredAt: new Date(instant) }] });
+    const drafts = [
+      buildDraftCreated("2026-11-10T09:00:00.000Z"),
+      // Already 10 November in Berlin.
+      buildDraftCreated("2026-11-09T23:30:00.000Z"),
+      buildDraftCreated("2026-10-01T09:00:00.000Z"),
+      buildSentApplication("2026-11-10", {
+        history: [event("draft", "2026-11-10"), event("applied", "2026-11-10")],
+      }),
+    ];
+    const summarizeToday = (timeZone: string) =>
+      buildDashboard(drafts, buildQuery({ range: DashboardRange.Today }), now, timeZone).summary;
+
+    expect(summarizeToday(UTC)).toMatchObject({ total: 2, sent: 1, drafts: 1 });
+    expect(summarizeToday("Europe/Berlin")).toMatchObject({ total: 3, sent: 1, drafts: 2 });
+  });
+
+  it("counts a draft older than the first application sent, for all time and the same custom days", () => {
+    const withOlderDraft = [
+      buildDraft({ history: [event("draft", "2026-08-01")] }),
+      buildSentApplication("2026-08-10"),
+    ];
+    const summarize = (query: Partial<DashboardQuery>) =>
+      buildDashboard(withOlderDraft, buildQuery(query), now, UTC);
+    const sameDays = { range: DashboardRange.Custom, from: "2026-08-01", to: "2026-11-10" };
+
+    expect(summarize({}).period).toEqual({ from: "2026-08-01", to: "2026-11-10" });
+    expect(summarize({}).summary.drafts).toBe(1);
+    expect(summarize(sameDays)).toEqual(summarize({}));
+    expect(summarize({ ...sameDays, from: "2026-08-02" }).summary.drafts).toBe(0);
+  });
+
+  it("gives the summary the chart's totals", () => {
+    const { summary, overTime } = buildDashboard(
+      applications,
+      buildQuery({ shouldIncludeArchived: true }),
+      now,
+      UTC,
+    );
+
+    expect(summary.statuses.slice(1).map(({ count }) => count)).toEqual(
+      overTime.lines.map(({ total }) => total),
+    );
+    expect(summary.statuses).toContainEqual({ status: "rejected", count: 1 });
   });
 
   it("counts archived applications only when asked to", () => {

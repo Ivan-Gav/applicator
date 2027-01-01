@@ -95,6 +95,54 @@ describe("DashboardView", () => {
     expect(within(rate).getByText("1 Oct 2026 – 10 Nov 2026")).toBeVisible();
   });
 
+  it("counts today's answer to an earlier application in the summary of today", () => {
+    renderView(
+      [
+        buildSentApplication("2026-11-10"),
+        buildSentApplication("2026-10-01", "rejected", {
+          history: [
+            { status: "applied", occurredAt: toInstant("2026-10-01") },
+            { status: "rejected", occurredAt: toInstant("2026-11-10") },
+          ],
+        }),
+      ],
+      { range: DashboardRange.Today },
+    );
+
+    const statuses = within(getCard(t.summary.title)).getByRole("list", {
+      name: t.summary.statuses,
+    });
+    const boxes = within(statuses)
+      .getAllByRole("listitem")
+      .map((box) => box.textContent);
+    const statusText = messages.applications.status;
+    expect(boxes).toContain(`${statusText.applied}1`);
+    expect(boxes).toContain(`${statusText.rejected}1`);
+  });
+
+  it("offers all time, today, this week and this month", async () => {
+    const { onQueryChange, user } = renderView([buildSentApplication("2026-10-01")]);
+    const period = screen.getByRole("group", { name: t.period.label });
+
+    expect(
+      within(period)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual([
+      t.period.ranges[DashboardRange.All],
+      t.period.ranges[DashboardRange.Today],
+      t.period.ranges[DashboardRange.ThisWeek],
+      t.period.ranges[DashboardRange.ThisMonth],
+    ]);
+
+    await user.click(
+      within(period).getByRole("button", { name: t.period.ranges[DashboardRange.ThisWeek] }),
+    );
+    expect(onQueryChange).toHaveBeenCalledWith(
+      expect.objectContaining({ range: DashboardRange.ThisWeek, from: null, to: null }),
+    );
+  });
+
   it("says when nothing was answered and nothing waits", () => {
     renderView([]);
 
