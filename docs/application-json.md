@@ -136,7 +136,8 @@ forgiving, so that a slightly different object still fills the form:
   names several currencies.
 - An amount may be a string such as `"60,000"`, `"60 000"` or `"60k"`.
 - `appliedAt` may also be `"01.09.2026"` (day first), `"1 September 2026"`,
-  `"September 1, 2026"`, or a full timestamp (its date part is used). A date
+  `"September 1, 2026"`, the same with a German month name (`"1. März 2026"`),
+  or a full timestamp (its date part is used). A date
   such as `"09/01/2026"`, which could be either 9 January or 1 September, is
   rejected rather than guessed.
 - A day becomes the start of that day in the time zone of the browser it is

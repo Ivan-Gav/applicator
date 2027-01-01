@@ -1,12 +1,14 @@
 # Applicator
 
 A job application tracker. For each application it records the current status and
-its history, the documents that were sent, and how long it has gone without a
-response.
+its history, the job description, the documents that were sent, and how long it
+has gone without a response. A dashboard shows response rates, activity over
+time and the applications still waiting.
 
-<!-- Live demo: add the link here. -->
+**Live demo: [applicator.online](https://applicator.online)** (read-only, with
+invented data; choose "Open the demo").
 
-![The list of applications in the demo, with filters by status and a column of days waited](docs/images/applications.png)
+![The list of applications in the demo, with filters by status, country, city and applied date, and a column of days waited](docs/images/applications.png)
 
 Built with Next.js, TypeScript, Tailwind and shadcn/ui, on Supabase (Postgres,
 sign-in, file storage).
@@ -96,8 +98,10 @@ scripts/        maintenance and city data, run by hand
 
 ## Known limitations
 
-- Files left behind by a deleted document are cleared by an administrative
-  script, not automatically.
+- If storage fails while a document is deleted, its file is left behind until an
+  administrative script is run; nothing clears it automatically.
+- An interview is recorded as a status only. The schema has a table for its date
+  and details, but the app does not use it yet.
 - The demo data ages until the seeding script is run again.
 - There is no registration. The public deployment is a demo; for a real tracker,
   clone the repository and set up your own.

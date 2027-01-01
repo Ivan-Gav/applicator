@@ -66,7 +66,8 @@ from the day it is seeded; reseed to bring it up to date.
 
 **Known limitation:** nothing reseeds the demo on a schedule. Its dates stay
 where the last seed put them, so it slowly goes stale: waiting times grow and
-"Last 30 days" on the dashboard empties out. Run `seed-demo` again to refresh it.
+"This week" and "This month" on the dashboard empty out. Run `seed-demo` again
+to refresh it.
 
 In the demo every control looks and behaves as usual until it would write;
 then nothing is sent and a popover says the demo is read-only. That popover
@@ -131,10 +132,11 @@ again is safe and completes it.
 ## MCP server for an assistant
 
 `/api/mcp` exposes the tracker to an AI assistant over MCP (Streamable
-HTTP), deployed with the app. Six tools: the applications (optionally by company name), one application
-whole (status history, documents sent), the documents with their versions,
-creating an application, asking for permission to upload a document, and
-attaching a document version to an application. Nothing updates or deletes.
+HTTP), deployed with the app. Six tools: the applications (optionally by
+company name, 50 to an answer, without job descriptions), one application whole
+(job description, status history, documents sent), the documents with their
+versions, creating an application, asking for permission to upload a document,
+and attaching a document version to an application. Nothing updates or deletes.
 
 Applications are read and created in one shape: the JSON format of
 [application-json.md](application-json.md), checked by the same
