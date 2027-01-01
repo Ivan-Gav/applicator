@@ -319,6 +319,29 @@ only journals what happened and the CHECKs only list the values.
 by the status history. The `interview` table records conversations; an
 assignment is not one, so it is neither an interview `format` nor a `kind`.
 
+### Actions on several applications
+
+The list can change the status of, archive, restore or delete the selected
+applications. Each is handled on its own (`settleEach`): one that fails leaves
+the others done, and the action returns the ids that succeeded
+(`BulkOutcome`). One call takes up to `MAX_BULK_APPLICATIONS`; the browser
+splits a larger selection into batches. An application already in the chosen
+status is left as it is, unless another round of a repeating status is asked for
+(`isStatusChange`).
+
+### Dashboard
+
+Its figures are computed in `src/domain/application/dashboard.ts` and count two
+different things over the chosen period:
+
+- **The summary and the chart count events by their own day**, whenever the
+  application was sent: a rejection this week counts this week.
+- **First response, response rate and the breakdowns count applications sent in
+  the period**, whenever the answer came.
+
+A draft still not sent counts in the summary only, by the day it was created.
+"Waiting now" ignores the period.
+
 ### Dates and time zones
 
 One rule for every date: it is an **instant** (`timestamptz` in the database,
