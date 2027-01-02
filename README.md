@@ -114,3 +114,14 @@ City suggestions use data from [GeoNames](https://www.geonames.org/), licensed
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The data was
 changed: [`cities.json`](src/adapters/geonames/cities.json) is a selected and
 reformatted extract, and it is provided as is, without warranty.
+
+## License
+
+The source is available under the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md): free to use, change and share
+for noncommercial purposes. Commercial use is not permitted.
+
+Third-party material keeps its own license: the GeoNames data in
+[`cities.json`](src/adapters/geonames/cities.json) (CC BY 4.0, see
+[Attribution](#attribution)) and the [shadcn/ui](https://ui.shadcn.com/)
+components in [`src/ui/kit/`](src/ui/kit/) (MIT).

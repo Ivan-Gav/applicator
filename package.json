@@ -2,6 +2,7 @@
   "name": "applicator",
   "version": "1.1.0",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "engines": {
     "node": "24.x"
   },
